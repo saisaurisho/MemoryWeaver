@@ -1,0 +1,196 @@
+import express from "express";
+import jwt from "jsonwebtoken";
+import bcrypt from "bcryptjs";
+import User from "../models/User.js";
+import { protect } from "../middleware/auth.js";
+import { isMongoConnected, fallbackUsers } from "../models/fallbackDb.js";
+
+const router = express.Router();
+
+// Helper to generate JWT
+const generateToken = (id) => {
+  return jwt.sign({ id }, process.env.JWT_SECRET || "fallback_secret_key", {
+    expiresIn: "30d",
+  });
+};
+
+// @desc    Register a new user
+// @route   POST /api/auth/register
+// @access  Public
+router.post("/register", async (req, res) => {
+  const { name, email, password } = req.body;
+
+  try {
+    if (isMongoConnected()) {
+      const userExists = await User.findOne({ email });
+      if (userExists) {
+        return res.status(400).json({ message: "User already exists with this email" });
+      }
+
+      const user = await User.create({ name, email, password });
+      if (user) {
+        return res.status(201).json({
+          token: generateToken(user._id),
+          user: {
+            id: user._id,
+            name: user.name,
+            email: user.email,
+          },
+        });
+      }
+    } else {
+      const emailLower = email.toLowerCase().trim();
+      const userExists = fallbackUsers.find((u) => u.email === emailLower);
+      if (userExists) {
+        return res.status(400).json({ message: "User already exists with this email" });
+      }
+
+      const salt = await bcrypt.genSalt(10);
+      const hashedPassword = await bcrypt.hash(password, salt);
+      const newUser = {
+        id: `mock-id-${Date.now()}`,
+        name: name.trim(),
+        email: emailLower,
+        password: hashedPassword,
+      };
+      fallbackUsers.push(newUser);
+
+      return res.status(201).json({
+        token: generateToken(newUser.id),
+        user: {
+          id: newUser.id,
+          name: newUser.name,
+          email: newUser.email,
+        },
+      });
+    }
+
+    res.status(400).json({ message: "Invalid user data" });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// @desc    Authenticate a user & get token
+// @route   POST /api/auth/login
+// @access  Public
+router.post("/login", async (req, res) => {
+  const { email, password } = req.body;
+
+  try {
+    if (isMongoConnected()) {
+      const user = await User.findOne({ email });
+      if (user && (await user.comparePassword(password))) {
+        return res.json({
+          token: generateToken(user._id),
+          user: {
+            id: user._id,
+            name: user.name,
+            email: user.email,
+          },
+        });
+      }
+    } else {
+      const emailLower = email.toLowerCase().trim();
+      const user = fallbackUsers.find((u) => u.email === emailLower);
+      if (user && (await bcrypt.compare(password, user.password))) {
+        return res.json({
+          token: generateToken(user.id),
+          user: {
+            id: user.id,
+            name: user.name,
+            email: user.email,
+          },
+        });
+      }
+    }
+
+    res.status(401).json({ message: "Invalid email or password" });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// @desc    Get user profile
+// @route   GET /api/auth/me
+// @access  Private
+router.get("/me", protect, async (req, res) => {
+  res.json({
+    user: {
+      id: req.user._id,
+      name: req.user.name,
+      email: req.user.email,
+    },
+  });
+});
+
+// @desc    Google login (simulated OAuth)
+// @route   POST /api/auth/google
+// @access  Public
+router.post("/google", async (req, res) => {
+  const { email, name } = req.body;
+  const emailLower = email.toLowerCase().trim();
+
+  try {
+    if (isMongoConnected()) {
+      let user = await User.findOne({ email: emailLower });
+      if (!user) {
+        // Create user if not exists
+        const randomPassword = Math.random().toString(36).substring(2, 12);
+        user = await User.create({ name, email: emailLower, password: randomPassword });
+      }
+      return res.json({
+        token: generateToken(user._id),
+        user: {
+          id: user._id,
+          name: user.name,
+          email: user.email,
+        },
+      });
+    } else {
+      let user = fallbackUsers.find((u) => u.email === emailLower);
+      if (!user) {
+        const salt = await bcrypt.genSalt(10);
+        const hashedPassword = await bcrypt.hash(Math.random().toString(36).substring(2, 12), salt);
+        user = {
+          id: `mock-id-${Date.now()}`,
+          name: name.trim(),
+          email: emailLower,
+          password: hashedPassword,
+        };
+        fallbackUsers.push(user);
+      }
+      return res.json({
+        token: generateToken(user.id),
+        user: {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+        },
+      });
+    }
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// @desc    Delete user account
+// @route   DELETE /api/auth/delete
+// @access  Private
+router.delete("/delete", protect, async (req, res) => {
+  try {
+    if (isMongoConnected()) {
+      await User.findByIdAndDelete(req.user._id);
+    } else {
+      const index = fallbackUsers.findIndex((u) => u.id === req.user._id);
+      if (index !== -1) {
+        fallbackUsers.splice(index, 1);
+      }
+    }
+    res.json({ message: "Account deleted successfully" });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+export default router;
