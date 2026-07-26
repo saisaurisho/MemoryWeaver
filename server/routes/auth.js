@@ -193,4 +193,59 @@ router.delete("/delete", protect, async (req, res) => {
   }
 });
 
+// @desc    Generate 2FA Secret & Setup TOTP
+// @route   POST /api/auth/2fa/setup
+// @access  Private
+router.post("/2fa/setup", protect, async (req, res) => {
+  try {
+    const secret = `MW-2FA-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+    const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=otpauth://totp/MemoryWeaver:${encodeURIComponent(req.user.email)}?secret=${secret}&issuer=MemoryWeaver`;
+
+    if (isMongoConnected()) {
+      await User.findByIdAndUpdate(req.user._id, { twoFactorSecret: secret });
+    } else {
+      const user = fallbackUsers.find((u) => u.id === req.user._id);
+      if (user) {
+        user.twoFactorSecret = secret;
+      }
+    }
+
+    res.json({ secret, qrCodeUrl });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// @desc    Verify 2FA TOTP Code
+// @route   POST /api/auth/2fa/verify
+// @access  Private
+router.post("/2fa/verify", protect, async (req, res) => {
+  const { code, enable } = req.body;
+
+  try {
+    // Basic verification - simulate code validation (e.g. accepts 123456 or matches some basic rule)
+    if (enable && code !== "123456" && code !== "000000") {
+      return res.status(400).json({ message: "Invalid 6-digit TOTP verification code" });
+    }
+
+    const setEnabled = !!enable;
+
+    if (isMongoConnected()) {
+      await User.findByIdAndUpdate(req.user._id, { twoFactorEnabled: setEnabled });
+    } else {
+      const user = fallbackUsers.find((u) => u.id === req.user._id);
+      if (user) {
+        user.twoFactorEnabled = setEnabled;
+      }
+    }
+
+    res.json({
+      message: setEnabled ? "Two-Factor Authentication activated successfully" : "Two-Factor Authentication deactivated",
+      twoFactorEnabled: setEnabled
+    });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
 export default router;

@@ -16,36 +16,8 @@ export const MOCK_SOURCES = [
     badgeColor: "success"
   },
   {
-    id: "instagram_archive",
-    name: "Instagram Data Export",
-    category: "Social Platform",
-    description: "Upload official Instagram ZIP export containing posts, stories, captions & timestamps.",
-    icon: "📷",
-    status: "Connected",
-    connectedAccount: "@memory.weaver_user",
-    lastSynced: "1 day ago",
-    itemsSynced: 184,
-    size: "850 MB",
-    supportedTypes: ["JSON Archive", "Posts", "Stories", "Captions"],
-    badgeColor: "success"
-  },
-  {
-    id: "snapchat_mydata",
-    name: "Snapchat 'My Data'",
-    category: "Social Platform",
-    description: "Parse Snapchat Memories ZIP for dates, geofilters, and snaps.",
-    icon: "👻",
-    status: "Ready to Import",
-    connectedAccount: "Not linked",
-    lastSynced: "Never",
-    itemsSynced: 0,
-    size: "0 MB",
-    supportedTypes: ["Memories HTML/ZIP", "Overlay text"],
-    badgeColor: "warning"
-  },
-  {
-    id: "local_gallery",
-    name: "Device & Phone Gallery",
+    id: "device_photos",
+    name: "Device Photos",
     category: "Local Storage",
     description: "Direct folder import from phone, camera SD card, or computer drive.",
     icon: "📱",
@@ -58,23 +30,23 @@ export const MOCK_SOURCES = [
     badgeColor: "success"
   },
   {
-    id: "chat_exports",
-    name: "Chat & Message Exports",
-    category: "Messaging",
-    description: "Import WhatsApp / Telegram text exports to correlate chat context with photos.",
-    icon: "💬",
-    status: "Not Connected",
-    connectedAccount: "No chats uploaded",
+    id: "google_takeout",
+    name: "Google Takeout ZIP",
+    category: "ZIP Archive",
+    description: "Ingest entire Google Takeout ZIP files. Extracts dates, camera descriptions, and metadata.",
+    icon: "📦",
+    status: "Ready to Import",
+    connectedAccount: "No ZIP uploaded yet",
     lastSynced: "Never",
     itemsSynced: 0,
     size: "0 MB",
-    supportedTypes: ["TXT", "ZIP", "Media Attachments"],
-    badgeColor: "neutral"
+    supportedTypes: ["ZIP", "JSON Metadata"],
+    badgeColor: "warning"
   },
   {
     id: "documents_pdf",
-    name: "Documents & Tickets",
-    category: "Documents",
+    name: "Documents",
+    category: "Files",
     description: "OCR flight tickets, hotel reservations, itineraries, and diary notes.",
     icon: "📄",
     status: "Ready to Import",
@@ -84,5 +56,19 @@ export const MOCK_SOURCES = [
     size: "45 MB",
     supportedTypes: ["PDF", "PNG Screenshots", "Docs"],
     badgeColor: "warning"
+  },
+  {
+    id: "invite_contributor",
+    name: "Invite Contributor",
+    category: "Collaboration",
+    description: "Enable friends or family members to sync or upload memories to your timelines.",
+    icon: "👥",
+    status: "Not Connected",
+    connectedAccount: "No contributors active",
+    lastSynced: "Never",
+    itemsSynced: 0,
+    size: "0 MB",
+    supportedTypes: ["Co-author access"],
+    badgeColor: "neutral"
   }
 ];

@@ -6,13 +6,24 @@ import SourceCard from "../components/memory/SourceCard";
 import { MOCK_MEMORIES } from "../data/memoriesData";
 import { MOCK_SOURCES } from "../data/sourcesData";
 
+import { useMemSpace } from "../context/MemSpaceContext";
+
 function DashboardPage() {
   const navigate = useNavigate();
+  const { filterMemory, activeMemSpace } = useMemSpace();
   const [askQuery, setAskQuery] = useState("");
-  const [memories, setMemories] = useState(MOCK_MEMORIES);
+
+  const getInitialMemories = () => {
+    const stored = localStorage.getItem("custom_memories");
+    const customList = stored ? JSON.parse(stored) : [];
+    return [...customList, ...MOCK_MEMORIES];
+  };
+
+  const allMemories = getInitialMemories();
+  const memories = allMemories.filter(filterMemory);
 
   const handleAddMemory = (newMem) => {
-    setMemories([newMem, ...memories]);
+    // Add logic handled in AppLayout / LocalStorage. Just refresh memories page
   };
 
   const handleAskSubmit = (e) => {
@@ -22,7 +33,7 @@ function DashboardPage() {
   };
 
   return (
-    <AppLayout title="Welcome back" subtitle="PERSONAL MEMORY SPACE" onAddMemory={handleAddMemory}>
+    <AppLayout title="Welcome back" subtitle={`MEMSPACE: ${activeMemSpace?.name?.toUpperCase()}`} onAddMemory={handleAddMemory}>
       {/* QUICK ASK HERO CARD */}
       <section className="dashboard-ask-banner">
         <div className="banner-content">
@@ -58,66 +69,48 @@ function DashboardPage() {
         </div>
       </section>
 
-      {/* OVERVIEW STATS */}
-      <section className="dashboard-overview">
-        <div className="memory-stats">
-          <div className="memory-stat-card clickable" onClick={() => navigate("/memories")}>
-            <div className="stat-icon">◫</div>
+
+
+      {/* 2-COLUMN STATS & SOURCES ROW */}
+      <section className="dashboard-content-grid" style={{ display: "grid", gridTemplateColumns: "1.2fr 0.8fr", gap: "20px", marginBottom: "30px" }}>
+        
+        {/* LEFT COLUMN: 2x2 STAT BOXES */}
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "15px" }}>
+          <div className="memory-stat-card clickable" onClick={() => navigate("/memories")} style={{ margin: 0, display: "flex", alignItems: "center", gap: "15px", padding: "20px" }}>
+            <div className="stat-icon" style={{ fontSize: "24px" }}>◫</div>
             <div>
-              <span>Memory Collections</span>
-              <strong>{memories.length} Events</strong>
+              <span style={{ display: "block", fontSize: "12px", color: "var(--text-secondary)" }}>Memory Collections</span>
+              <strong style={{ fontSize: "18px", color: "var(--text-primary)" }}>{memories.length} Events</strong>
             </div>
           </div>
 
-          <div className="memory-stat-card clickable" onClick={() => navigate("/sources")}>
-            <div className="stat-icon">⊕</div>
+          <div className="memory-stat-card clickable" onClick={() => navigate("/sources")} style={{ margin: 0, display: "flex", alignItems: "center", gap: "15px", padding: "20px" }}>
+            <div className="stat-icon" style={{ fontSize: "24px" }}>⊕</div>
             <div>
-              <span>Connected Sources</span>
-              <strong>4 Active</strong>
+              <span style={{ display: "block", fontSize: "12px", color: "var(--text-secondary)" }}>Connected Sources</span>
+              <strong style={{ fontSize: "18px", color: "var(--text-primary)" }}>4 Active</strong>
             </div>
           </div>
 
-          <div className="memory-stat-card clickable" onClick={() => navigate("/people")}>
-            <div className="stat-icon">👥</div>
+          <div className="memory-stat-card clickable" onClick={() => navigate("/people")} style={{ margin: 0, display: "flex", alignItems: "center", gap: "15px", padding: "20px" }}>
+            <div className="stat-icon" style={{ fontSize: "24px" }}>👥</div>
             <div>
-              <span>Recognized People</span>
-              <strong>6 Friends</strong>
+              <span style={{ display: "block", fontSize: "12px", color: "var(--text-secondary)" }}>Recognized People</span>
+              <strong style={{ fontSize: "18px", color: "var(--text-primary)" }}>6 Friends</strong>
             </div>
           </div>
 
-          <div className="memory-stat-card clickable" onClick={() => navigate("/places")}>
-            <div className="stat-icon">📍</div>
+          <div className="memory-stat-card clickable" onClick={() => navigate("/places")} style={{ margin: 0, display: "flex", alignItems: "center", gap: "15px", padding: "20px" }}>
+            <div className="stat-icon" style={{ fontSize: "24px" }}>📍</div>
             <div>
-              <span>Unique Places</span>
-              <strong>5 Locations</strong>
+              <span style={{ display: "block", fontSize: "12px", color: "var(--text-secondary)" }}>Unique Places</span>
+              <strong style={{ fontSize: "18px", color: "var(--text-primary)" }}>5 Locations</strong>
             </div>
           </div>
         </div>
-      </section>
 
-      {/* DASHBOARD GRID */}
-      <section className="dashboard-content-grid">
-        {/* RECENT MEMORIES */}
-        <div className="dashboard-panel recent-memories">
-          <div className="panel-heading">
-            <div>
-              <h3>Recent Memories</h3>
-              <p>Your latest reconstructed moments across platforms.</p>
-            </div>
-            <button className="panel-link" onClick={() => navigate("/memories")}>
-              View all ({memories.length}) →
-            </button>
-          </div>
-
-          <div className="dashboard-cards-grid">
-            {memories.slice(0, 3).map((mem) => (
-              <MemoryCard key={mem.id} memory={mem} />
-            ))}
-          </div>
-        </div>
-
-        {/* SOURCES PANEL */}
-        <div className="dashboard-panel sources-panel">
+        {/* RIGHT COLUMN: SOURCES PANEL */}
+        <div className="dashboard-panel sources-panel" style={{ margin: 0, height: "100%" }}>
           <div className="panel-heading">
             <div>
               <h3>Connected Sources</h3>
@@ -138,6 +131,27 @@ function DashboardPage() {
                 </div>
                 <span className="source-arrow">→</span>
               </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* FULL-WIDTH RECENT MEMORIES ROW */}
+      <section className="dashboard-overview" style={{ marginBottom: "30px" }}>
+        <div className="dashboard-panel recent-memories" style={{ width: "100%" }}>
+          <div className="panel-heading" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div>
+              <h3>Recent Memories</h3>
+              <p>Your latest reconstructed moments across platforms.</p>
+            </div>
+            <button className="panel-link" onClick={() => navigate("/memories")}>
+              View all ({memories.length}) →
+            </button>
+          </div>
+
+          <div className="dashboard-cards-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "20px", marginTop: "15px" }}>
+            {memories.slice(0, 3).map((mem) => (
+              <MemoryCard key={mem.id} memory={mem} />
             ))}
           </div>
         </div>

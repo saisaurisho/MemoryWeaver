@@ -23,7 +23,7 @@ function LandingPage() {
             </h1>
 
             <p className="hero-description">
-              Bring your photos, conversations, documents,
+              Bring your photos, locations, documents,
               and digital moments together into one intelligent
               memory space.
             </p>
@@ -78,7 +78,7 @@ function LandingPage() {
       number="01"
       icon="◫"
       title="Collect"
-      description="Bring photos, conversations, documents, and other digital moments together from different sources."
+      description="Bring photos, device archives, documents, and other digital moments together from different sources."
     />
 
     <FeatureCard
@@ -145,7 +145,7 @@ function LandingPage() {
 
       <p>
         Bring memories from your photos,
-        conversations, documents, and other
+        geolocation logs, documents, and other
         digital sources into one place.
       </p>
 
@@ -235,7 +235,7 @@ function LandingPage() {
 
       <p className="about-description">
         Our memories no longer live in one place. They are
-        scattered across photos, conversations, documents,
+        scattered across photos, timelines, documents,
         platforms, and devices.
       </p>
 
@@ -269,7 +269,7 @@ function LandingPage() {
 
       <div className="memory-source source-two">
         <span>◌</span>
-        <p>Conversations</p>
+        <p>Geotags</p>
       </div>
 
       <div className="memory-source source-three">

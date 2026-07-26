@@ -23,7 +23,78 @@
   --accent-border: rgba(168, 85, 247, 0.3);
 }
 
-/* Light mode overrides */
+/* Memory Theme (Default Cozy Violet Dark) */
+[data-theme="memory"] {
+  --bg-primary: #08080c;
+  --bg-secondary: #0d0c13;
+  --bg-tertiary: #14121f;
+  --bg-card: rgba(168, 85, 247, 0.04);
+  --border-color: rgba(168, 85, 247, 0.12);
+  --border-color-subtle: rgba(168, 85, 247, 0.08);
+  --text-primary: #f5f3ff;
+  --text-secondary: #c084fc;
+  --text-muted: #7e22ce;
+  --accent-primary: #a855f7;
+  --accent-secondary: #7032ff;
+  --accent-gradient: linear-gradient(135deg, #6d36ff, #8c52ff);
+  --accent-gradient-hover: linear-gradient(135deg, #7c4cff, #9c6cff);
+}
+
+/* Professional Theme (Corporate Slate Blue) */
+[data-theme="professional"] {
+  --bg-primary: #0f172a;
+  --bg-secondary: #1e293b;
+  --bg-tertiary: #334155;
+  --bg-card: rgba(255, 255, 255, 0.02);
+  --border-color: rgba(255, 255, 255, 0.08);
+  --border-color-subtle: rgba(255, 255, 255, 0.04);
+  --text-primary: #f8fafc;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --accent-primary: #0284c7;
+  --accent-secondary: #0369a1;
+  --accent-gradient: linear-gradient(135deg, #0369a1, #0284c7);
+  --accent-gradient-hover: linear-gradient(135deg, #0284c7, #38bdf8);
+  --accent-glow: rgba(2, 132, 199, 0.15);
+  --accent-transparent: rgba(2, 132, 199, 0.15);
+  --accent-border: rgba(2, 132, 199, 0.3);
+}
+
+/* Sci-Fi Theme (Neon Cyberpunk Tech) */
+[data-theme="sci-fi"] {
+  --bg-primary: #020808;
+  --bg-secondary: #041414;
+  --bg-tertiary: #082424;
+  --bg-card: rgba(0, 255, 200, 0.02);
+  --border-color: rgba(0, 255, 200, 0.25);
+  --border-color-subtle: rgba(0, 255, 200, 0.12);
+  --text-primary: #e0fcf6;
+  --text-secondary: #00ffc8;
+  --text-muted: #008f70;
+  --accent-primary: #00ffc8;
+  --accent-secondary: #00b38c;
+  --accent-gradient: linear-gradient(135deg, #00b38c, #00ffc8);
+  --accent-gradient-hover: linear-gradient(135deg, #00ffc8, #80ffd5);
+  --accent-glow: rgba(0, 255, 200, 0.15);
+  --accent-transparent: rgba(0, 255, 200, 0.15);
+  --accent-border: rgba(0, 255, 200, 0.3);
+  font-family: 'Courier New', Courier, monospace !important;
+}
+
+/* Pure Dark Theme (OLED Black) */
+[data-theme="dark"] {
+  --bg-primary: #000000;
+  --bg-secondary: #0a0a0a;
+  --bg-tertiary: #141414;
+  --bg-card: rgba(255, 255, 255, 0.04);
+  --border-color: rgba(255, 255, 255, 0.12);
+  --border-color-subtle: rgba(255, 255, 255, 0.06);
+  --text-primary: #ffffff;
+  --text-secondary: #a3a3a3;
+  --text-muted: #525252;
+}
+
+/* Light Mode Overrides */
 [data-theme="light"] {
   --bg-primary: #f8fafc;
   --bg-secondary: #ffffff;
@@ -34,6 +105,13 @@
   --text-primary: #0f172a;
   --text-secondary: #475569;
   --text-muted: #94a3b8;
+  --accent-primary: #7c3aed;
+  --accent-secondary: #6d28d9;
+  --accent-gradient: linear-gradient(135deg, #6d28d9, #7c3aed);
+  --accent-gradient-hover: linear-gradient(135deg, #7c3aed, #a78bfa);
+  --accent-glow: rgba(124, 58, 237, 0.15);
+  --accent-transparent: rgba(124, 58, 237, 0.15);
+  --accent-border: rgba(124, 58, 237, 0.3);
 }
 
 /* Emerald theme override */
@@ -5543,3 +5621,91 @@ button {
 .google-cancel-btn:hover {
   background-color: #f8f9fa;
 }
+
+/* =========================================================
+   DRAG AND DROP FILE UPLOADER & ARCHIVE INGESTION
+   ========================================================= */
+
+.upload-container-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 1.5rem;
+  backdrop-filter: blur(10px);
+}
+
+.drag-drop-zone {
+  border: 2px dashed var(--border-color);
+  border-radius: 10px;
+  padding: 3rem 2rem;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.01);
+  transition: all 0.2s ease-in-out;
+  cursor: pointer;
+}
+
+.drag-drop-zone.dragging {
+  border-color: var(--accent-primary);
+  background: rgba(168, 85, 247, 0.05);
+}
+
+.upload-icon {
+  font-size: 2.5rem;
+  margin-bottom: 1rem;
+  opacity: 0.8;
+}
+
+.drag-drop-zone p {
+  color: var(--text-primary);
+  font-size: 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.drag-drop-zone span {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  margin: 0.5rem 0;
+}
+
+.select-file-btn {
+  margin-top: 0.5rem;
+  display: inline-block;
+  cursor: pointer;
+}
+
+.upload-progress-state,
+.upload-preview-state,
+.upload-success-state {
+  padding: 1rem;
+  background: rgba(255, 255, 255, 0.01);
+  border-radius: 8px;
+}
+
+.preview-badge {
+  display: inline-block;
+  font-size: 0.75rem;
+  background: var(--accent-transparent);
+  color: var(--accent-primary);
+  border: 1px solid var(--accent-border);
+  padding: 2px 8px;
+  border-radius: 20px;
+  margin-bottom: 0.5rem;
+  font-weight: 500;
+}
+
+.preview-header h4 {
+  font-size: 1.2rem;
+  color: var(--text-primary);
+}
+
+.preview-field label {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  margin-bottom: 0.35rem;
+  font-weight: 500;
+}

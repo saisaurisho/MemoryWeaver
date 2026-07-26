@@ -2,11 +2,16 @@ import { useState, useEffect } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import AppLayout from "../components/layout/AppLayout";
 import Lightbox from "../components/common/Lightbox";
-import { SAMPLE_QUESTIONS, getMockAnswer } from "../data/askData";
+import { getMockAnswer } from "../data/askData";
+import { useMemSpace } from "../context/MemSpaceContext";
+import { MOCK_PEOPLE } from "../data/peopleData";
+import { MOCK_PLACES } from "../data/placesData";
+import { MOCK_MEMORIES } from "../data/memoriesData";
 
 function AskMemoriesPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { activeMemSpace, filterMemory } = useMemSpace();
   const initialQuery = searchParams.get("q") || "";
 
   const [inputQuery, setInputQuery] = useState(initialQuery);
@@ -14,6 +19,81 @@ function AskMemoriesPage() {
   const [response, setResponse] = useState(initialQuery ? getMockAnswer(initialQuery) : null);
   const [isThinking, setIsThinking] = useState(false);
   const [selectedMedia, setSelectedMedia] = useState(null);
+  const [dynamicChips, setDynamicChips] = useState([]);
+  const [selectedStoryMemory, setSelectedStoryMemory] = useState("");
+  const [generatedStory, setGeneratedStory] = useState("");
+  const [isGeneratingStory, setIsGeneratingStory] = useState(false);
+
+  const getInitialMemories = () => {
+    const stored = localStorage.getItem("custom_memories");
+    const customList = stored ? JSON.parse(stored) : [];
+    return [...customList, ...MOCK_MEMORIES];
+  };
+
+  const handleGenerateStory = (e) => {
+    e.preventDefault();
+    if (!selectedStoryMemory) return;
+    setIsGeneratingStory(true);
+    setGeneratedStory("");
+    
+    setTimeout(() => {
+      const memories = getInitialMemories();
+      const selectedObj = memories.find(m => m.id === selectedStoryMemory);
+      if (selectedObj) {
+        setGeneratedStory(
+          `📖 A Memory Written in Time:\nWe gathered at ${selectedObj.location} for ${selectedObj.title}. The air was filled with laughter and nostalgic energy. Highlights included exploring scenic spots and capturing ${selectedObj.mediaCount || 1} beautiful snapshots. It remains one of our most treasured milestones.`
+        );
+      } else {
+        setGeneratedStory("Could not find the chosen memory vault.");
+      }
+      setIsGeneratingStory(false);
+    }, 1200);
+  };
+
+  useEffect(() => {
+    const memoriesInSpace = getInitialMemories().filter(filterMemory);
+    const newChips = [];
+
+    if (memoriesInSpace.length > 0) {
+      const recent = memoriesInSpace[0];
+      newChips.push(`What did we do during ${recent.title}?`);
+    }
+
+    const spacePeople = MOCK_PEOPLE.filter(p => 
+      p.sharedMemories.some(id => memoriesInSpace.some(m => m.id === id))
+    );
+    if (spacePeople.length > 0) {
+      newChips.push(`Find memories with ${spacePeople[0].name}`);
+    }
+
+    const spacePlaces = MOCK_PLACES.filter(p => 
+      p.memoryIds.some(id => memoriesInSpace.some(m => m.id === id))
+    );
+    if (spacePlaces.length > 0) {
+      newChips.push(`Show moments from ${spacePlaces[0].name}`);
+    }
+
+    const allTags = Array.from(new Set(memoriesInSpace.flatMap(m => m.tags || [])));
+    if (allTags.length > 0) {
+      newChips.push(`Find memories tagged with ${allTags[0]}`);
+    }
+
+    const defaultFallbacks = [
+      "What did we do on our second day in Goa?",
+      "What was the happiest moment from our Goa trip?",
+      "Find the photo where all 5 of us were together at the beach.",
+      "When did we reach Goa and where did we stay?"
+    ];
+
+    while (newChips.length < 4 && defaultFallbacks.length > 0) {
+      const next = defaultFallbacks.shift();
+      if (!newChips.includes(next)) {
+        newChips.push(next);
+      }
+    }
+
+    setDynamicChips(newChips);
+  }, [activeMemSpace]);
 
   useEffect(() => {
     if (initialQuery) {
@@ -63,9 +143,9 @@ function AskMemoriesPage() {
 
         {/* SUGGESTION CHIPS */}
         <div className="sample-questions-row">
-          <span className="sample-label">Sample Questions:</span>
+          <span className="sample-label">Contextual Suggestions:</span>
           <div className="sample-chips">
-            {SAMPLE_QUESTIONS.map((q, idx) => (
+            {dynamicChips.map((q, idx) => (
               <button
                 key={idx}
                 className="chip-button"
@@ -79,6 +159,57 @@ function AskMemoriesPage() {
             ))}
           </div>
         </div>
+      </div>
+
+      {/* AI STORY GENERATOR */}
+      <div className="settings-card" style={{ maxWidth: "800px", margin: "0 auto 30px auto", border: "1px solid var(--border-color)", padding: "20px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+          <span style={{ fontSize: "24px" }}>✍️</span>
+          <span className="confidence-pill" style={{ background: "var(--accent-transparent)", color: "var(--accent-primary)" }}>Nostalgic AI Stories</span>
+        </div>
+        <h3 style={{ marginTop: "12px", color: "var(--text-primary)" }}>AI Story Generator</h3>
+        <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginBottom: "15px" }}>
+          Select a memory collection to reconstruct a cohesive narrative story.
+        </p>
+        
+        <form onSubmit={handleGenerateStory} style={{ display: "flex", gap: "10px" }}>
+          <select 
+            value={selectedStoryMemory} 
+            onChange={(e) => setSelectedStoryMemory(e.target.value)}
+            style={{
+              flex: 1,
+              padding: "10px",
+              background: "var(--bg-tertiary)",
+              color: "var(--text-primary)",
+              border: "1px solid var(--border-color)",
+              borderRadius: "6px"
+            }}
+          >
+            <option value="">Select a memory vault...</option>
+            {getInitialMemories().filter(filterMemory).map(m => (
+              <option key={m.id} value={m.id}>{m.title}</option>
+            ))}
+          </select>
+          <button type="submit" className="primary-button" disabled={!selectedStoryMemory || isGeneratingStory}>
+            {isGeneratingStory ? "Writing Story..." : "Generate Story"}
+          </button>
+        </form>
+
+        {generatedStory && (
+          <div style={{
+            marginTop: "15px",
+            padding: "12px",
+            background: "var(--bg-tertiary)",
+            borderLeft: "3px solid var(--accent-primary)",
+            borderRadius: "4px",
+            fontSize: "13px",
+            color: "var(--text-primary)",
+            lineHeight: "1.5",
+            whiteSpace: "pre-line"
+          }}>
+            {generatedStory}
+          </div>
+        )}
       </div>
 
       {/* THINKING STATE */}

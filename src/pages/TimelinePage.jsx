@@ -3,16 +3,27 @@ import { useNavigate } from "react-router-dom";
 import AppLayout from "../components/layout/AppLayout";
 import { MOCK_MEMORIES } from "../data/memoriesData";
 
+import { useMemSpace } from "../context/MemSpaceContext";
+
 function TimelinePage() {
   const navigate = useNavigate();
+  const { filterMemory, activeMemSpace } = useMemSpace();
   const [selectedYear, setSelectedYear] = useState("All");
 
   const years = ["All", "2026", "2025"];
 
-  const filteredMemories = MOCK_MEMORIES.filter((m) => {
-    if (selectedYear === "All") return true;
-    return m.dateFormatted.includes(selectedYear);
-  });
+  const getInitialMemories = () => {
+    const stored = localStorage.getItem("custom_memories");
+    const customList = stored ? JSON.parse(stored) : [];
+    return [...customList, ...MOCK_MEMORIES];
+  };
+
+  const filteredMemories = getInitialMemories()
+    .filter(filterMemory)
+    .filter((m) => {
+      if (selectedYear === "All") return true;
+      return m.dateFormatted.includes(selectedYear);
+    });
 
   return (
     <AppLayout title="Chronological Timeline" subtitle="TEMPORAL MEMORY GRAPH">

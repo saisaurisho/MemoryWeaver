@@ -5,11 +5,12 @@ import { BrowserRouter } from "react-router-dom";
 import App from "./App.jsx";
 import "./styles/global.css";
 
+import { applyTheme } from "./utils/theme.js";
+
 // Load persisted theme and accent color on startup
-const savedTheme = localStorage.getItem("mw-theme") || "dark";
+const savedTheme = localStorage.getItem("mw-theme") || "memory";
 const savedAccent = localStorage.getItem("mw-accent") || "amethyst";
-document.documentElement.setAttribute("data-theme", savedTheme);
-document.documentElement.setAttribute("data-accent", savedAccent);
+applyTheme(savedTheme, savedAccent);
 
 createRoot(document.getElementById("root")).render(
   <StrictMode>

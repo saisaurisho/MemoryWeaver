@@ -18,30 +18,35 @@ import SourcesPage from "./pages/SourcesPage";
 import SettingsPage from "./pages/SettingsPage";
 import ProfilePage from "./pages/ProfilePage";
 
+import { MemSpaceProvider } from "./context/MemSpaceContext";
+import ProtectedRoute from "./components/common/ProtectedRoute";
+
 function App() {
   return (
-    <Routes>
-      <Route path="/" element={<LandingPage />} />
-      <Route path="/about" element={<AboutPage />} />
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/signup" element={<SignupPage />} />
-      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+    <MemSpaceProvider>
+      <Routes>
+        <Route path="/" element={<LandingPage />} />
+        <Route path="/about" element={<AboutPage />} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/signup" element={<SignupPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
 
-      {/* Dashboard Application Routes */}
-      <Route path="/dashboard" element={<DashboardPage />} />
-      <Route path="/app" element={<DashboardPage />} />
-      <Route path="/memories" element={<MemoriesPage />} />
-      <Route path="/memories/:id" element={<MemoryDetailPage />} />
-      <Route path="/ask" element={<AskMemoriesPage />} />
-      <Route path="/timeline" element={<TimelinePage />} />
-      <Route path="/people" element={<PeoplePage />} />
-      <Route path="/people/:id" element={<PersonDetailPage />} />
-      <Route path="/places" element={<PlacesPage />} />
-      <Route path="/places/:id" element={<PlaceDetailPage />} />
-      <Route path="/sources" element={<SourcesPage />} />
-      <Route path="/settings" element={<SettingsPage />} />
-      <Route path="/profile" element={<ProfilePage />} />
-    </Routes>
+        {/* Protected Application Routes */}
+        <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
+        <Route path="/app" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
+        <Route path="/memories" element={<ProtectedRoute><MemoriesPage /></ProtectedRoute>} />
+        <Route path="/memories/:id" element={<ProtectedRoute><MemoryDetailPage /></ProtectedRoute>} />
+        <Route path="/ask" element={<ProtectedRoute><AskMemoriesPage /></ProtectedRoute>} />
+        <Route path="/timeline" element={<ProtectedRoute><TimelinePage /></ProtectedRoute>} />
+        <Route path="/people" element={<ProtectedRoute><PeoplePage /></ProtectedRoute>} />
+        <Route path="/people/:id" element={<ProtectedRoute><PersonDetailPage /></ProtectedRoute>} />
+        <Route path="/places" element={<ProtectedRoute><PlacesPage /></ProtectedRoute>} />
+        <Route path="/places/:id" element={<ProtectedRoute><PlaceDetailPage /></ProtectedRoute>} />
+        <Route path="/sources" element={<ProtectedRoute><SourcesPage /></ProtectedRoute>} />
+        <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
+        <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
+      </Routes>
+    </MemSpaceProvider>
   );
 }
 
