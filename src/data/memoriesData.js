@@ -16,6 +16,7 @@ export const MOCK_MEMORIES = [
     videoCount: 38,
     peopleCount: 5,
     peopleIds: ["arjun", "rahul", "priya", "sneha", "vikram"],
+    memSpaceId: "friends",
     sources: [
       { name: "Google Photos", type: "google_photos", count: 142 },
       { name: "Instagram", type: "instagram", count: 48 },
@@ -124,6 +125,7 @@ export const MOCK_MEMORIES = [
     videoCount: 22,
     peopleCount: 14,
     peopleIds: ["arjun", "rahul", "priya", "sneha", "vikram", "ananya"],
+    memSpaceId: "work",
     sources: [
       { name: "Google Photos", type: "google_photos", count: 110 },
       { name: "Snapchat Archive", type: "snapchat", count: 42 },
@@ -176,6 +178,7 @@ export const MOCK_MEMORIES = [
     videoCount: 12,
     peopleCount: 4,
     peopleIds: ["arjun", "rahul", "priya"],
+    memSpaceId: "friends",
     sources: [
       { name: "Instagram Stories", type: "instagram", count: 35 },
       { name: "Google Photos", type: "google_photos", count: 29 }
@@ -218,6 +221,7 @@ export const MOCK_MEMORIES = [
     videoCount: 15,
     peopleCount: 8,
     peopleIds: ["arjun", "rahul", "priya", "sneha"],
+    memSpaceId: "personal",
     sources: [
       { name: "Google Photos", type: "google_photos", count: 60 },
       { name: "Friend Upload (Priya)", type: "friend_upload", count: 35 }
@@ -260,6 +264,7 @@ export const MOCK_MEMORIES = [
     videoCount: 18,
     peopleCount: 4,
     peopleIds: ["arjun", "vikram", "ananya"],
+    memSpaceId: "family",
     sources: [
       { name: "Google Photos", type: "google_photos", count: 82 },
       { name: "Local Gallery", type: "local", count: 30 }
@@ -302,6 +307,7 @@ export const MOCK_MEMORIES = [
     videoCount: 45,
     peopleCount: 6,
     peopleIds: ["arjun", "rahul", "priya", "sneha", "vikram", "ananya"],
+    memSpaceId: "friends",
     sources: [
       { name: "Google Photos", type: "google_photos", count: 210 },
       { name: "Instagram Posts", type: "instagram", count: 65 },

@@ -1,4 +1,4 @@
-import { useParams, Link, useNavigate } from "react-router-dom";
+import { useParams, Link } from "react-router-dom";
 import AppLayout from "../components/layout/AppLayout";
 import MemoryCard from "../components/memory/MemoryCard";
 import { MOCK_PEOPLE } from "../data/peopleData";
@@ -6,7 +6,6 @@ import { MOCK_MEMORIES } from "../data/memoriesData";
 
 function PersonDetailPage() {
   const { id } = useParams();
-  const navigate = useNavigate();
 
   const person = MOCK_PEOPLE.find((p) => p.id === id) || MOCK_PEOPLE[0];
   const sharedMemories = MOCK_MEMORIES.filter((m) =>

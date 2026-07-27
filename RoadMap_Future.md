@@ -12,7 +12,7 @@ Google Maps / Leaflet can visualize memories on an interactive map.
 Google Photos integration should use OAuth.
 
 # COMMENT:
-Google Takeout ZIP imports should parse media and metadata JSON.
+Google Takeout ZIP , snapchat ZIP and maybe other imports should parse media and metadata JSON.
 
 # COMMENT:
 Store large browser media using IndexedDB or Origin Private File System (OPFS) instead of LocalStorage.

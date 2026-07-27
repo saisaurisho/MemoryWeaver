@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import AppLayout from "../components/layout/AppLayout";
 import Lightbox from "../components/common/Lightbox";
@@ -15,7 +15,6 @@ function AskMemoriesPage() {
   const initialQuery = searchParams.get("q") || "";
 
   const [inputQuery, setInputQuery] = useState(initialQuery);
-  const [activeQuery, setActiveQuery] = useState(initialQuery);
   const [response, setResponse] = useState(initialQuery ? getMockAnswer(initialQuery) : null);
   const [isThinking, setIsThinking] = useState(false);
   const [selectedMedia, setSelectedMedia] = useState(null);
@@ -23,6 +22,25 @@ function AskMemoriesPage() {
   const [selectedStoryMemory, setSelectedStoryMemory] = useState("");
   const [generatedStory, setGeneratedStory] = useState("");
   const [isGeneratingStory, setIsGeneratingStory] = useState(false);
+
+  const loadingMessages = [
+    "Gathering Memories...",
+    "Finding Connections...",
+    "Understanding Relationships...",
+    "Writing Your Story...",
+    "Generating Video..."
+  ];
+
+  const [messageIndex, setMessageIndex] = useState(0);
+
+  useEffect(() => {
+    if (!isThinking && !isGeneratingStory) return;
+    setMessageIndex(0);
+    const interval = setInterval(() => {
+      setMessageIndex((prev) => (prev + 1) % loadingMessages.length);
+    }, 700);
+    return () => clearInterval(interval);
+  }, [isThinking, isGeneratingStory, loadingMessages.length]);
 
   const getInitialMemories = () => {
     const stored = localStorage.getItem("custom_memories");
@@ -47,8 +65,19 @@ function AskMemoriesPage() {
         setGeneratedStory("Could not find the chosen memory vault.");
       }
       setIsGeneratingStory(false);
-    }, 1200);
+    }, 3500);
   };
+
+  const handleAsk = useCallback((queryText) => {
+    if (!queryText.trim()) return;
+    setIsThinking(true);
+    setResponse(null);
+
+    setTimeout(() => {
+      setResponse(getMockAnswer(queryText));
+      setIsThinking(false);
+    }, 3500);
+  }, []);
 
   useEffect(() => {
     const memoriesInSpace = getInitialMemories().filter(filterMemory);
@@ -93,25 +122,13 @@ function AskMemoriesPage() {
     }
 
     setDynamicChips(newChips);
-  }, [activeMemSpace]);
+  }, [activeMemSpace, filterMemory]);
 
   useEffect(() => {
     if (initialQuery) {
       handleAsk(initialQuery);
     }
-  }, [initialQuery]);
-
-  const handleAsk = (queryText) => {
-    if (!queryText.trim()) return;
-    setActiveQuery(queryText);
-    setIsThinking(true);
-    setResponse(null);
-
-    setTimeout(() => {
-      setResponse(getMockAnswer(queryText));
-      setIsThinking(false);
-    }, 900);
-  };
+  }, [initialQuery, handleAsk]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -214,10 +231,19 @@ function AskMemoriesPage() {
 
       {/* THINKING STATE */}
       {isThinking && (
-        <div className="rag-thinking-state">
-          <div className="thinking-spinner">◈</div>
-          <h3>Reconstructing Memory Evidence...</h3>
-          <p>Analyzing Google Photos EXIF • Correlating Instagram Timestamps • Parsing OCR</p>
+        <div className="rag-thinking-state" style={{ padding: "30px", borderRadius: "18px", border: "1px solid var(--border-color)", background: "var(--bg-card)", display: "flex", flexDirection: "column", alignItems: "center", gap: "12px", maxWidth: "800px", margin: "0 auto 30px auto", textAlign: "center" }}>
+          <div className="thinking-spinner" style={{ fontSize: "2rem", color: "var(--accent-primary)", animation: "float-core 2s ease-in-out infinite" }}>◈</div>
+          <h3 style={{ fontFamily: "DM Serif Display, serif", fontSize: "1.25rem", color: "var(--text-primary)" }}>{loadingMessages[messageIndex]}</h3>
+          <p style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>Analyzing Google Photos EXIF • Correlating Instagram Timestamps • Parsing OCR</p>
+        </div>
+      )}
+
+      {/* GENERATING STORY STATE */}
+      {isGeneratingStory && (
+        <div className="rag-thinking-state" style={{ padding: "30px", borderRadius: "18px", border: "1px solid var(--border-color)", background: "var(--bg-card)", display: "flex", flexDirection: "column", alignItems: "center", gap: "12px", maxWidth: "800px", margin: "0 auto 30px auto", textAlign: "center" }}>
+          <div className="thinking-spinner" style={{ fontSize: "2rem", color: "var(--accent-secondary)", animation: "float-core 2s ease-in-out infinite" }}>✦</div>
+          <h3 style={{ fontFamily: "DM Serif Display, serif", fontSize: "1.25rem", color: "var(--text-primary)" }}>{loadingMessages[messageIndex]}</h3>
+          <p style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>Drafting narration • Weaving chronological timestamps • Enhancing sentiment highlights</p>
         </div>
       )}
 

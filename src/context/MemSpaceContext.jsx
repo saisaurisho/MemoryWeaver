@@ -56,33 +56,10 @@ export function MemSpaceProvider({ children }) {
     );
   };
 
-  // Helper function to check if a memory belongs to the active space based on title/tags/desc
+  // Helper function to check if a memory belongs to the active space based on memSpaceId
   const filterMemory = (memory) => {
-    if (!activeMemSpace) return true;
-    
-    // Custom checks for spaces
-    const titleLower = memory.title.toLowerCase();
-    const descLower = memory.description.toLowerCase();
-    const activeId = activeMemSpace.id;
-
-    if (activeId === "personal") {
-      // Personal matches anything without strong workspace attributes or containing solo/personal markers
-      return !titleLower.includes("office") && !titleLower.includes("work") && !titleLower.includes("corporate");
-    }
-    if (activeId === "family") {
-      return titleLower.includes("family") || titleLower.includes("parent") || titleLower.includes("reunion") || titleLower.includes("home") || titleLower.includes("holi") || titleLower.includes("diwali") || titleLower.includes("temple") || titleLower.includes("warangal");
-    }
-    if (activeId === "friends") {
-      return titleLower.includes("trip") || titleLower.includes("beach") || titleLower.includes("friend") || titleLower.includes("goa") || titleLower.includes("vizag") || titleLower.includes("college") || titleLower.includes("birthday");
-    }
-    if (activeId === "work") {
-      return titleLower.includes("office") || titleLower.includes("work") || titleLower.includes("milestone") || titleLower.includes("ticket") || titleLower.includes("conference") || titleLower.includes("corporate");
-    }
-
-    // Custom created spaces match tags
-    return activeMemSpace.tags.some(tag => 
-      titleLower.includes(tag.toLowerCase()) || descLower.includes(tag.toLowerCase())
-    );
+    if (!activeMemSpaceId) return true;
+    return memory.memSpaceId === activeMemSpaceId;
   };
 
   return (

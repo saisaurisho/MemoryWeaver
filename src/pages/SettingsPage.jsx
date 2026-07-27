@@ -3,17 +3,53 @@ import AppLayout from "../components/layout/AppLayout";
 import Toast from "../components/common/Toast";
 import { applyTheme } from "../utils/theme";
 import { useMemSpace } from "../context/MemSpaceContext";
+import { authAPI } from "../services/api";
 
 function SettingsPage() {
   const { memSpaces, activeMemSpace, createSpace } = useMemSpace();
   const [theme, setTheme] = useState(() => localStorage.getItem("mw-theme") || "memory");
   const [accent, setAccent] = useState(() => localStorage.getItem("mw-accent") || "amethyst");
   
-  // Custom theme colors state
-  const [customBg, setCustomBg] = useState("#0b0c10");
-  const [customCard, setCustomCard] = useState("rgba(255, 255, 255, 0.03)");
-  const [customText, setCustomText] = useState("#c5c6c7");
-  const [customAccent, setCustomAccent] = useState("#66fcf1");
+  // Custom theme colors state loaded directly from localStorage to prevent side-effect warning
+  const [customBg, setCustomBg] = useState(() => {
+    try {
+      const saved = localStorage.getItem("mw-custom-palette");
+      const parsed = saved ? JSON.parse(saved) : {};
+      return parsed.bgPrimary || "#0b0c10";
+    } catch {
+      return "#0b0c10";
+    }
+  });
+
+  const [customCard, setCustomCard] = useState(() => {
+    try {
+      const saved = localStorage.getItem("mw-custom-palette");
+      const parsed = saved ? JSON.parse(saved) : {};
+      return parsed.bgCard || "rgba(255, 255, 255, 0.03)";
+    } catch {
+      return "rgba(255, 255, 255, 0.03)";
+    }
+  });
+
+  const [customText, setCustomText] = useState(() => {
+    try {
+      const saved = localStorage.getItem("mw-custom-palette");
+      const parsed = saved ? JSON.parse(saved) : {};
+      return parsed.textPrimary || "#c5c6c7";
+    } catch {
+      return "#c5c6c7";
+    }
+  });
+
+  const [customAccent, setCustomAccent] = useState(() => {
+    try {
+      const saved = localStorage.getItem("mw-custom-palette");
+      const parsed = saved ? JSON.parse(saved) : {};
+      return parsed.accentPrimary || "#66fcf1";
+    } catch {
+      return "#66fcf1";
+    }
+  });
 
   const [privacySharing, setPrivacySharing] = useState(true);
   const [autoIndexing, setAutoIndexing] = useState(true);
@@ -46,21 +82,6 @@ function SettingsPage() {
     localStorage.setItem("mw-contributors", JSON.stringify(contributors));
   }, [contributors]);
 
-  useEffect(() => {
-    const savedPalette = localStorage.getItem("mw-custom-palette");
-    if (savedPalette) {
-      try {
-        const palette = JSON.parse(savedPalette);
-        setCustomBg(palette.bgPrimary || "#0b0c10");
-        setCustomCard(palette.bgCard || "rgba(255, 255, 255, 0.03)");
-        setCustomText(palette.textPrimary || "#c5c6c7");
-        setCustomAccent(palette.accentPrimary || "#66fcf1");
-      } catch (e) {
-        console.error("Error parsing custom palette", e);
-      }
-    }
-  }, []);
-
   const handleSave = (e) => {
     e.preventDefault();
     localStorage.setItem("mw-theme", theme);
@@ -90,16 +111,7 @@ function SettingsPage() {
     } else {
       // Fetch simulated/actual setup keys from API
       try {
-        const token = localStorage.getItem("token");
-        const headers = token ? { Authorization: `Bearer ${token}` } : {};
-        const res = await fetch("http://localhost:5000/api/auth/2fa/setup", {
-          method: "POST",
-          headers: {
-            ...headers,
-            "Content-Type": "application/json"
-          }
-        });
-        const data = await res.json();
+        const data = await authAPI.setup2fa();
         setTotpSecret(data.secret || "MW-2FA-ABCD123");
         setTotQrCode(data.qrCodeUrl || `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=otpauth://totp/MemoryWeaver?secret=MW-2FA-ABCD123&issuer=MemoryWeaver`);
         setShow2faSetup(true);
@@ -206,16 +218,17 @@ function SettingsPage() {
             <div className="form-group">
               <label>Application Theme</label>
               <select value={theme} onChange={(e) => setTheme(e.target.value)}>
-                <option value="memory">Memory Theme (Default)</option>
-                <option value="professional">Professional</option>
-                <option value="sci-fi">Sci-Fi (Neon)</option>
-                <option value="dark">Pure Dark</option>
-                <option value="light">Elegant Light</option>
+                <option value="memory">Living Threads (Default)</option>
+                <option value="cinema">Cinema Theme</option>
+                <option value="journal">Journal Theme</option>
+                <option value="constellations">Constellations Theme</option>
+                <option value="seasons">Seasons Theme</option>
+                <option value="flow">Flow Theme</option>
                 <option value="custom">Custom Theme Builder</option>
               </select>
             </div>
 
-            {theme !== "custom" && theme !== "professional" && theme !== "sci-fi" && (
+            {theme !== "custom" && (
               <div className="form-group">
                 <label>Theme Accent Color</label>
                 <select value={accent} onChange={(e) => setAccent(e.target.value)}>

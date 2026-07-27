@@ -2,7 +2,8 @@ import { useState } from "react";
 import { useMemSpace } from "../../context/MemSpaceContext";
 
 function AddMemoryModal({ isOpen, onClose, onAdd }) {
-  const { memSpaces, activeMemSpaceId } = useMemSpace();
+  const { activeMemSpaceId, memSpaces } = useMemSpace();
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [title, setTitle] = useState("");
   const [location, setLocation] = useState("");
   const [date, setDate] = useState("");
@@ -13,7 +14,6 @@ function AddMemoryModal({ isOpen, onClose, onAdd }) {
   const [event, setEvent] = useState("");
   const [tags, setTags] = useState("");
   const [coverImage, setCoverImage] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Dynamic People & Contributor Emails list table state
   const [peopleList, setPeopleList] = useState([{ name: "", email: "" }]);
@@ -123,7 +123,7 @@ function AddMemoryModal({ isOpen, onClose, onAdd }) {
 
   return (
     <div className="search-modal-backdrop" onClick={onClose}>
-      <div className="add-memory-modal" onClick={(e) => e.stopPropagation()} style={{ maxHeight: "90vh", overflowY: "auto", width: "100%", maxWidth: "600px", borderRadius: "12px", background: "var(--bg-secondary)", border: "1px solid var(--border-color)", boxShadow: "0 10px 30px rgba(0,0,0,0.5)" }}>
+      <div className="add-memory-modal" onClick={(e) => e.stopPropagation()} style={{ maxHeight: "90vh", overflowY: "auto", width: "100%", maxWidth: "600px", borderRadius: "20px", background: "var(--bg-card)", border: "1px solid var(--border-color)", boxShadow: "var(--shadow-soft)", backdropFilter: "blur(10px)" }}>
         <div className="modal-header" style={{ padding: "20px", borderBottom: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <h2 style={{ margin: 0, fontSize: "20px", color: "var(--text-primary)" }}>Create New Memory</h2>
           <button className="toast-close" onClick={onClose} style={{ background: "transparent", border: "none", color: "var(--text-secondary)", fontSize: "20px", cursor: "pointer" }}>✕</button>
@@ -142,7 +142,7 @@ function AddMemoryModal({ isOpen, onClose, onAdd }) {
             />
           </div>
 
-          <div className="form-row" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "15px", marginBottom: "15px" }}>
+          <div className="modal-form-row">
             <div className="form-group">
               <label style={{ display: "block", marginBottom: "6px", fontWeight: "600", fontSize: "14px", color: "var(--text-primary)" }}>Location</label>
               <input
@@ -165,7 +165,7 @@ function AddMemoryModal({ isOpen, onClose, onAdd }) {
             </div>
           </div>
 
-          <div className="form-row" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "15px", marginBottom: "15px" }}>
+          <div className="modal-form-row">
             <div className="form-group">
               <label style={{ display: "block", marginBottom: "6px", fontWeight: "600", fontSize: "14px", color: "var(--text-primary)" }}>MemSpace Designation *</label>
               <select value={memSpaceId} onChange={(e) => setMemSpaceId(e.target.value)} style={{ width: "100%", padding: "10px", background: "var(--bg-tertiary)", color: "var(--text-primary)", border: "1px solid var(--border-color)", borderRadius: "6px" }}>
@@ -186,7 +186,7 @@ function AddMemoryModal({ isOpen, onClose, onAdd }) {
             </div>
           </div>
 
-          <div className="form-row" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "15px", marginBottom: "15px" }}>
+          <div className="modal-form-row">
             <div className="form-group">
               <label style={{ display: "block", marginBottom: "6px", fontWeight: "600", fontSize: "14px", color: "var(--text-primary)" }}>Album Association</label>
               <input
@@ -233,7 +233,6 @@ function AddMemoryModal({ isOpen, onClose, onAdd }) {
                         value={person.name} 
                         onChange={(e) => updatePersonRow(index, "name", e.target.value)}
                         style={{ width: "100%", padding: "6px", background: "var(--bg-tertiary)", color: "var(--text-primary)", border: "1px solid var(--border-color)", borderRadius: "4px", fontSize: "12px" }}
-                        required
                       />
                     </td>
                     <td style={{ padding: "6px" }}>
@@ -267,7 +266,7 @@ function AddMemoryModal({ isOpen, onClose, onAdd }) {
             </button>
           </div>
 
-          <div className="form-row" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "15px", marginBottom: "15px" }}>
+          <div className="modal-form-row">
             <div className="form-group">
               <label style={{ display: "block", marginBottom: "6px", fontWeight: "600", fontSize: "14px", color: "var(--text-primary)" }}>General Tags (comma separated)</label>
               <input

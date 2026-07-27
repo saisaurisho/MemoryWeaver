@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useMemSpace } from "../../context/MemSpaceContext";
+import { authAPI } from "../../services/api";
 
 function Sidebar() {
   const location = useLocation();
@@ -15,6 +16,38 @@ function Sidebar() {
 
   const [isCreatingSpace, setIsCreatingSpace] = useState(false);
   const [newSpaceName, setNewSpaceName] = useState("");
+  const [user, setUser] = useState(null);
+  const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    async function fetchUser() {
+      try {
+        const data = await authAPI.getProfile();
+        if (data && data.user) {
+          setUser(data.user);
+        }
+      } catch (err) {
+        console.error("Error loading user profile in sidebar:", err);
+      }
+    }
+    fetchUser();
+  }, []);
+
+  useEffect(() => {
+    const handleOutsideClick = (e) => {
+      if (isProfileMenuOpen && !e.target.closest(".dashboard-sidebar-bottom")) {
+        setIsProfileMenuOpen(false);
+      }
+    };
+    window.addEventListener("click", handleOutsideClick);
+    return () => window.removeEventListener("click", handleOutsideClick);
+  }, [isProfileMenuOpen]);
+
+  const userName = user?.name || "Guest User";
+  const userEmail = user?.email || "guest@memoryweaver.com";
+  const userInitials = user?.name
+    ? user.name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2)
+    : "G";
 
   const navigation = [
     { name: "Home", path: "/app", icon: "⌂" },
@@ -23,8 +56,7 @@ function Sidebar() {
     { name: "Timeline", path: "/timeline", icon: "◷" },
     { name: "People", path: "/people", icon: "👥" },
     { name: "Places", path: "/places", icon: "📍" },
-    { name: "Sources", path: "/sources", icon: "⊕" },
-    { name: "About", path: "/about", icon: "ℹ" }
+    { name: "Sources", path: "/sources", icon: "⊕" }
   ];
 
   const isActive = (path) => {
@@ -46,15 +78,37 @@ function Sidebar() {
   };
 
   return (
-    <aside className="dashboard-sidebar" style={{ display: "flex", flexDirection: "column", height: "100vh", overflowY: "auto" }}>
-      <Link to="/dashboard" className="dashboard-logo">
+    <aside className="dashboard-sidebar" style={{ display: "flex", flexDirection: "column", height: "100vh", position: "relative", overflow: "hidden" }}>
+      <Link to="/dashboard" className="dashboard-logo" style={{ marginBottom: "1.5rem", flexShrink: 0 }}>
         <span className="dashboard-logo-icon">◈</span>
         MemoryWeaver
       </Link>
 
-      {/* MEMSPACE SIDEBAR ACCORDION LIST - FITS NATURALLY */}
-      <div className="memspace-section" style={{ padding: "0 1.2rem", marginBottom: "1.5rem" }}>
-        <p className="dashboard-nav-label" style={{ marginBottom: "0.5rem" }}>MEMSPACE</p>
+      {/* 1. FIXED NAVIGATION AT THE TOP */}
+      <div className="dashboard-nav-container" style={{ flexShrink: 0 }}>
+        <nav className="dashboard-nav" style={{ marginTop: "0", marginBottom: "1.5rem" }}>
+          <p className="dashboard-nav-label" style={{ margin: "0 12px 8px" }}>NAVIGATION</p>
+
+          {navigation.map((item) => (
+            <button
+              key={item.name}
+              className={`dashboard-nav-item ${isActive(item.path) ? "active" : ""}`}
+              onClick={() => navigate(item.path)}
+            >
+              <span className="dashboard-nav-icon">{item.icon}</span>
+              <span className="nav-item-text">{item.name}</span>
+            </button>
+          ))}
+        </nav>
+      </div>
+
+      {/* 2. FIXED MEMSPACES TITLE LABEL */}
+      <div className="memspace-header-container" style={{ flexShrink: 0, marginBottom: "0.5rem" }}>
+        <p className="dashboard-nav-label" style={{ margin: "0 12px 8px" }}>MEMSPACE</p>
+      </div>
+
+      {/* 3. SCROLLABLE MEMSPACES CONTENT AREA */}
+      <div className="memspace-section" style={{ marginBottom: "1.5rem", flexGrow: 1, overflowY: "auto" }}>
         <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
           {memSpaces.map((space) => {
             const isSelected = space.id === activeMemSpaceId;
@@ -62,36 +116,38 @@ function Sidebar() {
               <button
                 key={space.id}
                 onClick={() => setActiveMemSpaceId(space.id)}
+                className={`dashboard-nav-item ${isSelected ? "active" : ""}`}
                 style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "10px",
-                  width: "100%",
-                  padding: "8px 12px",
-                  background: isSelected ? "var(--accent-glow)" : "transparent",
+                  textTransform: "capitalize",
+                  background: isSelected ? "var(--accent-transparent)" : "transparent",
                   border: isSelected ? "1px solid var(--accent-border)" : "1px solid transparent",
-                  borderRadius: "6px",
-                  color: isSelected ? "var(--text-primary)" : "var(--text-secondary)",
-                  fontSize: "13px",
-                  cursor: "pointer",
-                  textAlign: "left",
-                  fontWeight: isSelected ? "600" : "400",
-                  transition: "all 0.15s ease"
+                  height: "38px"
                 }}
               >
-                <span style={{ fontSize: "14px" }}>{space.icon}</span>
-                <span style={{ flexGrow: 1, textTransform: "capitalize" }}>{space.name}</span>
+                <span className="dashboard-nav-icon" style={{ color: isSelected ? "var(--accent-primary)" : "var(--text-secondary)" }}>{space.icon}</span>
+                <span className="nav-item-text" style={{ flexGrow: 1, fontWeight: isSelected ? "600" : "400" }}>{space.name}</span>
                 {!isDefaultSpace(space.id) && (
-                  <span 
+                  <button 
                     onClick={(e) => {
                       e.stopPropagation();
                       deleteSpace(space.id);
                     }}
-                    style={{ color: "var(--text-muted)", fontSize: "12px", padding: "2px" }}
+                    style={{ 
+                      background: "none", 
+                      border: "none", 
+                      color: "var(--text-muted)", 
+                      fontSize: "12px", 
+                      padding: "4px",
+                      cursor: "pointer",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center"
+                    }}
                     title="Delete custom space"
+                    aria-label={`Delete custom space ${space.name}`}
                   >
                     ✕
-                  </span>
+                  </button>
                 )}
               </button>
             );
@@ -99,7 +155,7 @@ function Sidebar() {
         </div>
 
         {isCreatingSpace ? (
-          <form onSubmit={handleCreateSpaceSubmit} style={{ marginTop: "0.5rem" }}>
+          <form onSubmit={handleCreateSpaceSubmit} style={{ marginTop: "0.5rem", padding: "0 13px" }}>
             <input 
               type="text" 
               placeholder="Space name..." 
@@ -116,37 +172,194 @@ function Sidebar() {
         ) : (
           <button 
             onClick={() => setIsCreatingSpace(true)} 
-            style={{ display: "block", marginTop: "0.6rem", background: "none", border: "none", color: "var(--accent-primary)", fontSize: "12px", cursor: "pointer", padding: "0 12px" }}
+            className="dashboard-nav-item"
+            style={{ color: "var(--accent-primary)", background: "transparent", border: "none" }}
           >
-            + Create New Space
+            <span className="dashboard-nav-icon">+</span>
+            <span className="nav-item-text">Create New Space</span>
           </button>
         )}
       </div>
 
-      <nav className="dashboard-nav" style={{ flexGrow: 1 }}>
-        <p className="dashboard-nav-label">NAVIGATION</p>
-
-        {navigation.map((item) => (
-          <button
-            key={item.name}
-            className={`dashboard-nav-item ${isActive(item.path) ? "active" : ""}`}
-            onClick={() => navigate(item.path)}
+      {/* 4. PROFILE MENU POPUP AND FLAT TRIGGER STUCK TO THE BOTTOM */}
+      <div className="dashboard-sidebar-bottom" style={{ borderTop: "1px solid var(--border-color-subtle)", padding: "12px 0 0", display: "flex", flexDirection: "column", gap: "0", marginTop: "auto", position: "relative", flexShrink: 0 }}>
+        
+        {/* Profile Popover Menu like ChatGPT */}
+        {isProfileMenuOpen && (
+          <div 
+            style={{
+              position: "absolute",
+              bottom: "60px",
+              left: "12px",
+              right: "12px",
+              background: "var(--bg-tertiary)",
+              border: "1px solid var(--border-color)",
+              borderRadius: "16px",
+              boxShadow: "0 10px 30px rgba(0, 0, 0, 0.25)",
+              padding: "8px",
+              zIndex: 200,
+              display: "flex",
+              flexDirection: "column",
+              gap: "4px"
+            }}
           >
-            <span className="dashboard-nav-icon">{item.icon}</span>
-            <span className="nav-item-text">{item.name}</span>
-          </button>
-        ))}
-      </nav>
+            {/* User details header */}
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", padding: "8px 12px" }}>
+              <div style={{
+                width: "28px",
+                height: "28px",
+                borderRadius: "50%",
+                background: "var(--accent-gradient)",
+                color: "#ffffff",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                fontWeight: "700",
+                fontSize: "12px",
+                flexShrink: 0
+              }}>
+                {userInitials}
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", overflow: "hidden" }}>
+                <span style={{ fontSize: "12px", fontWeight: "600", color: "var(--text-primary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                  {userName}
+                </span>
+                <span style={{ fontSize: "10px", color: "var(--text-secondary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                  {userEmail}
+                </span>
+              </div>
+            </div>
 
-      <div className="dashboard-sidebar-bottom" style={{ borderTop: "1px solid var(--border-color-subtle)", padding: "10px 0" }}>
-        <button
-          className={`dashboard-nav-item ${location.pathname === "/settings" ? "active" : ""}`}
-          onClick={() => navigate("/settings")}
-          style={{ width: "100%" }}
+            <div style={{ height: "1px", background: "var(--border-color-subtle)", margin: "4px 0" }} />
+
+            {/* Profile option */}
+            <button
+              onClick={() => {
+                setIsProfileMenuOpen(false);
+                navigate("/profile");
+              }}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "10px",
+                padding: "8px 12px",
+                background: "transparent",
+                border: "none",
+                borderRadius: "8px",
+                color: "var(--text-primary)",
+                fontSize: "12px",
+                cursor: "pointer",
+                textAlign: "left",
+                transition: "background 0.15s ease"
+              }}
+              onMouseEnter={(e) => e.currentTarget.style.background = "var(--bg-card)"}
+              onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
+            >
+              <span style={{ fontSize: "14px" }}>👤</span>
+              Profile
+            </button>
+
+            {/* Settings option */}
+            <button
+              onClick={() => {
+                setIsProfileMenuOpen(false);
+                navigate("/settings");
+              }}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "10px",
+                padding: "8px 12px",
+                background: "transparent",
+                border: "none",
+                borderRadius: "8px",
+                color: "var(--text-primary)",
+                fontSize: "12px",
+                cursor: "pointer",
+                textAlign: "left",
+                transition: "background 0.15s ease"
+              }}
+              onMouseEnter={(e) => e.currentTarget.style.background = "var(--bg-card)"}
+              onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
+            >
+              <span style={{ fontSize: "14px" }}>⚙</span>
+              Settings
+            </button>
+
+            <div style={{ height: "1px", background: "var(--border-color-subtle)", margin: "4px 0" }} />
+
+            {/* Log out option */}
+            <button
+              onClick={() => {
+                setIsProfileMenuOpen(false);
+                authAPI.logout();
+                navigate("/login");
+              }}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "10px",
+                padding: "8px 12px",
+                background: "transparent",
+                border: "none",
+                borderRadius: "8px",
+                color: "var(--emotion-color)",
+                fontSize: "12px",
+                cursor: "pointer",
+                textAlign: "left",
+                transition: "background 0.15s ease"
+              }}
+              onMouseEnter={(e) => e.currentTarget.style.background = "var(--bg-card)"}
+              onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
+            >
+              <span style={{ fontSize: "14px" }}>↳</span>
+              Log out
+            </button>
+          </div>
+        )}
+
+        {/* Profile Pill Trigger Button stuck to the bottom */}
+        <div 
+          onClick={() => setIsProfileMenuOpen(prev => !prev)}
+          className={`dashboard-nav-item ${isProfileMenuOpen || location.pathname === "/profile" ? "active" : ""}`}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "12px",
+            padding: "14px 18px",
+            borderRadius: "0",
+            cursor: "pointer",
+            width: "100%",
+            height: "auto",
+            border: "none",
+            borderTop: "1px solid var(--border-color-subtle)",
+            background: isProfileMenuOpen || location.pathname === "/profile" ? "var(--accent-transparent)" : "transparent"
+          }}
         >
-          <span className="dashboard-nav-icon">⚙</span>
-          <span className="nav-item-text">Settings</span>
-        </button>
+          <div style={{
+            width: "32px",
+            height: "32px",
+            borderRadius: "50%",
+            background: "var(--accent-gradient)",
+            color: "#ffffff",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            fontWeight: "700",
+            fontSize: "13px",
+            flexShrink: 0
+          }}>
+            {userInitials}
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", overflow: "hidden", flexGrow: 1, textAlign: "left" }}>
+            <span style={{ fontSize: "13px", fontWeight: "600", color: "var(--text-primary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", lineHeight: "1.2" }}>
+              {userName}
+            </span>
+            <span style={{ fontSize: "11px", color: "var(--text-secondary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", lineHeight: "1.2" }}>
+              {userEmail}
+            </span>
+          </div>
+        </div>
       </div>
     </aside>
   );

@@ -105,6 +105,20 @@ export const authAPI = {
     return data;
   },
 
+  // Setup 2FA
+  setup2fa: async () => {
+    const token = getToken();
+    const headers = token ? { Authorization: `Bearer ${token}` } : {};
+    const response = await fetch(`${API_URL}/auth/2fa/setup`, {
+      method: "POST",
+      headers: {
+        ...headers,
+        "Content-Type": "application/json"
+      }
+    });
+    return handleResponse(response);
+  },
+
   // Logout user
   logout: () => {
     setToken(null);
