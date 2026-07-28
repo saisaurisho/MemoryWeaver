@@ -74,13 +74,13 @@ export const authAPI = {
   },
 
   // Google login
-  googleLogin: async (name, email) => {
+  googleLogin: async (credential) => {
     const response = await fetch(`${API_URL}/auth/google`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ name, email }),
+      body: JSON.stringify({ credential }),
     });
     const data = await handleResponse(response);
     if (data.token) {
