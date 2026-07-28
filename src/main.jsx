@@ -9,7 +9,7 @@ import { applyTheme } from "./utils/theme.js";
 
 // Load persisted theme and accent color on startup
 const savedTheme = localStorage.getItem("mw-theme") || "memory";
-const savedAccent = localStorage.getItem("mw-accent") || "amethyst";
+const savedAccent = localStorage.getItem("mw-accent") || "default";
 applyTheme(savedTheme, savedAccent);
 
 createRoot(document.getElementById("root")).render(

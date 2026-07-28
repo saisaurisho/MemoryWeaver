@@ -141,13 +141,58 @@ function AnimatedMemoryNetwork() {
           <text y="48" textAnchor="middle" fill="var(--text-secondary)" fontSize="11" fontWeight="700" fontFamily="'Manrope', sans-serif">People</text>
         </g>
 
-        {/* Central Core: MemoryWeaver Core */}
-        <g transform="translate(250, 250)" className="floating-node-core" style={{ animation: "float-core 6s ease-in-out infinite alternate" }}>
-          <circle r="52" fill="var(--bg-card)" stroke="var(--accent-primary)" strokeWidth="1.5" filter="url(#glow)" />
-          <circle r="44" fill="none" stroke="var(--accent-secondary)" strokeWidth="1.2" strokeDasharray="5, 5" />
-          {/* Handcrafted organic M icon in core */}
-          <path d="M-15,12 C-10,12 -8,-14 -2,2 C4,18 6,-14 11,2 C13,12 15,12 15,12" fill="none" stroke="var(--accent-color)" strokeWidth="4" strokeLinecap="round" />
-          <text y="30" textAnchor="middle" fill="var(--text-primary)" fontSize="10" fontWeight="800" letterSpacing="0.8" fontFamily="'Manrope', sans-serif">MemoryWeaver</text>
+        {/* Central Core: Weaving Picture & Video Frame */}
+        <g transform="translate(250, 250)" className="floating-node-core">
+          <defs>
+            <clipPath id="centerClip">
+              <rect x="-42" y="-42" width="84" height="84" rx="16" />
+            </clipPath>
+          </defs>
+
+          {/* Glow backdrop behind frame */}
+          <rect x="-47" y="-47" width="94" height="94" rx="20" fill="none" stroke="var(--accent-primary)" strokeWidth="1.5" filter="url(#glow)" />
+          <rect x="-44" y="-44" width="88" height="88" rx="18" fill="none" stroke="var(--accent-secondary)" strokeWidth="1.2" strokeDasharray="6, 6" style={{ animation: "spin 20s linear infinite" }} />
+
+          {/* Cycling picture gallery */}
+          <g clipPath="url(#centerClip)">
+            <image
+              href="https://images.unsplash.com/photo-1507525428034-b723cf961d3e?q=80&w=150&auto=format&fit=crop"
+              x="-42"
+              y="-42"
+              width="84"
+              height="84"
+              preserveAspectRatio="xMidYMid slice"
+              style={{ animation: "imageFade1 12s infinite", position: "absolute" }}
+            />
+            <image
+              href="https://images.unsplash.com/photo-1517486808906-6ca8b3f04846?q=80&w=150&auto=format&fit=crop"
+              x="-42"
+              y="-42"
+              width="84"
+              height="84"
+              preserveAspectRatio="xMidYMid slice"
+              style={{ animation: "imageFade2 12s infinite", position: "absolute" }}
+            />
+            <image
+              href="https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?q=80&w=150&auto=format&fit=crop"
+              x="-42"
+              y="-42"
+              width="84"
+              height="84"
+              preserveAspectRatio="xMidYMid slice"
+              style={{ animation: "imageFade3 12s infinite", position: "absolute" }}
+            />
+            {/* Video overlay shade */}
+            <rect x="-42" y="-42" width="84" height="84" fill="rgba(0, 0, 0, 0.2)" />
+          </g>
+
+          {/* Video play trigger symbol */}
+          <g transform="translate(0, 0)" style={{ filter: "drop-shadow(0 2px 6px rgba(0,0,0,0.3))" }}>
+            <circle cx="0" cy="0" r="14" fill="rgba(255, 255, 255, 0.95)" />
+            <polygon points="-3,-5 6,0 -3,5" fill="var(--accent-primary)" />
+          </g>
+
+          <text y="58" textAnchor="middle" fill="var(--text-primary)" fontSize="9" fontWeight="800" letterSpacing="0.8" fontFamily="'Manrope', sans-serif">WEAVING STORY...</text>
         </g>
       </svg>
     </div>

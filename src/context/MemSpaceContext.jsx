@@ -56,6 +56,35 @@ export function MemSpaceProvider({ children }) {
     );
   };
 
+  const mergeSpaces = (sourceId, targetId) => {
+    if (sourceId === targetId) return 0;
+    
+    const stored = localStorage.getItem("custom_memories");
+    let customList = stored ? JSON.parse(stored) : [];
+
+    let updatedCount = 0;
+    customList = customList.map((m) => {
+      if (m.memSpaceId === sourceId) {
+        updatedCount++;
+        return { ...m, memSpaceId: targetId };
+      }
+      return m;
+    });
+
+    localStorage.setItem("custom_memories", JSON.stringify(customList));
+    
+    // Delete source space if it's custom
+    if (!DEFAULT_MEM_SPACES.some((s) => s.id === sourceId)) {
+      setMemSpaces((prev) => prev.filter((space) => space.id !== sourceId));
+    }
+    
+    if (activeMemSpaceId === sourceId) {
+      setActiveMemSpaceId(targetId);
+    }
+    
+    return updatedCount;
+  };
+
   // Helper function to check if a memory belongs to the active space based on memSpaceId
   const filterMemory = (memory) => {
     if (!activeMemSpaceId) return true;
@@ -72,6 +101,7 @@ export function MemSpaceProvider({ children }) {
         createSpace,
         deleteSpace,
         renameSpace,
+        mergeSpaces,
         filterMemory
       }}
     >
@@ -87,3 +117,4 @@ export function useMemSpace() {
   }
   return context;
 }
+

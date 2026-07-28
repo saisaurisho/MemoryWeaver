@@ -7,7 +7,7 @@ git config user.email "saisaurish9@gmail.com"
 if (!(Test-Path .git)) {
     Write-Host "Initializing Git repository..." -ForegroundColor Cyan
     git init
-    git branch -M main
+    git branch -M maste
 } else {
     Write-Host "Git repository already initialized." -ForegroundColor Green
 }
@@ -17,7 +17,7 @@ Write-Host "Staging files..." -ForegroundColor Cyan
 git add .
 
 Write-Host "Committing changes..." -ForegroundColor Cyan
-git commit -m "Initial commit: MemoryWeaver codebase and progress documentation"
+git commit -m "Addeed different themes, sidebar changes, default themes changes"
 
 # Check if GitHub CLI is installed to automate creation
 $ghInstalled = Get-Command gh -ErrorAction SilentlyContinue

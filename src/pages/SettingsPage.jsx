@@ -8,7 +8,7 @@ import { authAPI } from "../services/api";
 function SettingsPage() {
   const { memSpaces, activeMemSpace, createSpace } = useMemSpace();
   const [theme, setTheme] = useState(() => localStorage.getItem("mw-theme") || "memory");
-  const [accent, setAccent] = useState(() => localStorage.getItem("mw-accent") || "amethyst");
+  const [accent, setAccent] = useState(() => localStorage.getItem("mw-accent") || "default");
   
   // Custom theme colors state loaded directly from localStorage to prevent side-effect warning
   const [customBg, setCustomBg] = useState(() => {
@@ -232,6 +232,7 @@ function SettingsPage() {
               <div className="form-group">
                 <label>Theme Accent Color</label>
                 <select value={accent} onChange={(e) => setAccent(e.target.value)}>
+                  <option value="default">Theme Default</option>
                   <option value="amethyst">Amethyst (Purple)</option>
                   <option value="emerald">Emerald (Green)</option>
                   <option value="ruby">Ruby (Red)</option>

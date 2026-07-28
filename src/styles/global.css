@@ -439,6 +439,42 @@ h1, h2, h3, h4, h5, h6 {
 
 
 /* =========================================================
+   LANDING PAGE DARK THEME OVERRIDE
+   ========================================================= */
+.landing-page {
+  --bg-primary: #0A0A0C;
+  --bg-secondary: #121216;
+  --bg-tertiary: #191E30;
+  --bg-card: rgba(28, 28, 36, 0.75);
+  --border-color: rgba(255, 255, 255, 0.1);
+  --border-color-subtle: rgba(255, 255, 255, 0.05);
+  --text-primary: #FFFFFF;
+  --text-secondary: #A0A9D0;
+  --text-muted: #5C648E;
+
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  min-height: 100vh;
+}
+
+@keyframes imageFade1 {
+  0%, 100% { opacity: 1; }
+  30%, 90% { opacity: 0; }
+}
+@keyframes imageFade2 {
+  0%, 30%, 70%, 100% { opacity: 0; }
+  40%, 60% { opacity: 1; }
+}
+@keyframes imageFade3 {
+  0%, 70% { opacity: 0; }
+  80%, 95% { opacity: 1; }
+}
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* =========================================================
    HERO
    ========================================================= */
 
@@ -2670,7 +2706,7 @@ h1, h2, h3, h4, h5, h6 {
   display: flex;
   align-items: center;
   gap: 13px;
-  border: none;
+  border: 1px solid transparent;
   border-radius: 8px;
   text-align: left;
   font-size: 0.82rem;
@@ -2709,6 +2745,16 @@ h1, h2, h3, h4, h5, h6 {
 
 .dashboard-sidebar-bottom {
   margin-top: auto;
+}
+
+/* Memspace Selector Dropdown & Pill Card */
+.memspace-pill-card:hover {
+  background: var(--bg-secondary) !important;
+  border-color: var(--accent-border) !important;
+}
+
+.memspace-dropdown-menu button:hover {
+  color: var(--text-primary) !important;
 }
 
 
@@ -3736,8 +3782,8 @@ h1, h2, h3, h4, h5, h6 {
   align-items: center;
   gap: 16px;
   flex-wrap: wrap;
-  background: rgba(18, 18, 26, 0.7);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
   padding: 14px 20px;
   border-radius: 14px;
 }
@@ -3748,8 +3794,8 @@ h1, h2, h3, h4, h5, h6 {
   gap: 10px;
   flex: 1;
   min-width: 260px;
-  background: rgba(0, 0, 0, 0.4);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-color-subtle);
   border-radius: 10px;
   padding: 8px 14px;
 }
@@ -3757,7 +3803,7 @@ h1, h2, h3, h4, h5, h6 {
   flex: 1;
   background: transparent;
   border: none;
-  color: #fff;
+  color: var(--text-primary);
   outline: none;
   font-size: 0.9rem;
 }
@@ -3980,14 +4026,14 @@ h1, h2, h3, h4, h5, h6 {
 .event-marker .line {
   width: 2px;
   flex: 1;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--border-color);
   margin-top: 6px;
 }
 
 .event-content {
   flex: 1;
-  background: rgba(18, 18, 26, 0.7);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
   border-radius: 14px;
   padding: 20px;
 }
@@ -4361,27 +4407,27 @@ h1, h2, h3, h4, h5, h6 {
   display: flex;
   align-items: center;
   gap: 16px;
-  background: rgba(18, 18, 26, 0.7);
+  background: var(--bg-card);
   padding: 14px 20px;
   border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border-color);
 }
 .year-tabs {
   display: flex;
   gap: 8px;
 }
 .year-tab {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: #a1a1aa;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
   padding: 6px 16px;
   border-radius: 12px;
   font-size: 0.85rem;
 }
 .year-tab.active {
-  background: #a855f7;
+  background: var(--accent-primary);
   color: #ffffff;
-  border-color: #a855f7;
+  border-color: var(--accent-primary);
 }
 
 .timeline-stream-container {
@@ -4416,14 +4462,14 @@ h1, h2, h3, h4, h5, h6 {
 .stream-line {
   width: 2px;
   flex: 1;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--border-color);
   margin-top: 8px;
 }
 
 .stream-card {
   flex: 1;
-  background: rgba(18, 18, 26, 0.7);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
   border-radius: 16px;
   overflow: hidden;
   display: flex;
@@ -4515,8 +4561,8 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .person-card {
-  background: rgba(18, 18, 26, 0.7);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
   border-radius: 16px;
   padding: 24px;
   cursor: pointer;
@@ -4590,7 +4636,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 .person-stats .stat strong {
   font-size: 0.88rem;
-  color: #ffffff;
+  color: var(--text-primary);
 }
 .person-stats .stat span {
   font-size: 0.72rem;
@@ -4599,8 +4645,8 @@ h1, h2, h3, h4, h5, h6 {
 
 /* PERSON PROFILE BANNER */
 .person-profile-header {
-  background: rgba(18, 18, 26, 0.7);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
   border-radius: 20px;
   padding: 32px;
 }
@@ -4620,7 +4666,7 @@ h1, h2, h3, h4, h5, h6 {
 
 .profile-hero-info h1 {
   font-size: 2rem;
-  color: #ffffff;
+  color: var(--text-primary);
   margin-top: 4px;
   margin-bottom: 6px;
 }
@@ -4645,7 +4691,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 .profile-stats-bar strong {
   font-size: 1.1rem;
-  color: #ffffff;
+  color: var(--text-primary);
 }
 .profile-stats-bar span {
   font-size: 0.75rem;
@@ -4737,8 +4783,8 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .place-card {
-  background: rgba(18, 18, 26, 0.7);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
   border-radius: 16px;
   overflow: hidden;
   cursor: pointer;
@@ -4811,13 +4857,13 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .spots-container-box {
-  background: rgba(18, 18, 26, 0.7);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
   border-radius: 16px;
   padding: 20px;
 }
 .spots-container-box h3 {
-  color: #fff;
+  color: var(--text-primary);
   font-size: 1rem;
   margin-bottom: 12px;
 }
@@ -4837,8 +4883,8 @@ h1, h2, h3, h4, h5, h6 {
 
 /* SOURCES PAGE */
 .sources-intro-box {
-  background: rgba(18, 18, 26, 0.7);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
   border-radius: 18px;
   padding: 28px;
 }
@@ -4850,8 +4896,8 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .source-card {
-  background: rgba(18, 18, 26, 0.7);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
   border-radius: 16px;
   padding: 24px;
   display: flex;
@@ -4879,11 +4925,11 @@ h1, h2, h3, h4, h5, h6 {
 }
 .source-title-meta h3 {
   font-size: 1.1rem;
-  color: #ffffff;
+  color: var(--text-primary);
 }
 .category-label {
   font-size: 0.75rem;
-  color: #a1a1aa;
+  color: var(--text-muted);
 }
 
 .status-pill {
@@ -4908,7 +4954,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .source-desc {
-  color: #a1a1aa;
+  color: var(--text-secondary);
   font-size: 0.85rem;
   margin-bottom: 16px;
 }
@@ -4941,7 +4987,8 @@ h1, h2, h3, h4, h5, h6 {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  background: rgba(0,0,0,0.4);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
   padding: 12px;
   border-radius: 10px;
   margin-bottom: 18px;
@@ -4952,10 +4999,10 @@ h1, h2, h3, h4, h5, h6 {
   justify-content: space-between;
 }
 .source-stats-row span {
-  color: #a1a1aa;
+  color: var(--text-secondary);
 }
 .source-stats-row strong {
-  color: #ffffff;
+  color: var(--text-primary);
 }
 
 .source-actions {
@@ -4978,8 +5025,8 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .settings-card {
-  background: rgba(18, 18, 26, 0.7);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
   border-radius: 16px;
   padding: 24px;
   display: flex;
@@ -4987,9 +5034,8 @@ h1, h2, h3, h4, h5, h6 {
   gap: 16px;
 }
 .settings-card h3 {
-  color: #ffffff;
-  font-size: 1.1rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  color: var(--text-primary);
+  border-bottom: 1px solid var(--border-color-subtle);
   padding-bottom: 10px;
 }
 
@@ -5000,16 +5046,16 @@ h1, h2, h3, h4, h5, h6 {
 }
 .form-group label {
   font-size: 0.85rem;
-  color: #d4d4d8;
+  color: var(--text-secondary);
   font-weight: 500;
 }
 .form-group input[type="text"],
 .form-group input[type="email"],
 .form-group select,
 .form-group textarea {
-  background: rgba(0, 0, 0, 0.5);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #ffffff;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
   padding: 10px 14px;
   border-radius: 10px;
   outline: none;
@@ -5018,7 +5064,7 @@ h1, h2, h3, h4, h5, h6 {
 
 .field-hint {
   font-size: 0.75rem;
-  color: #a1a1aa;
+  color: var(--text-muted);
 }
 
 .toggle-group {
@@ -5028,11 +5074,11 @@ h1, h2, h3, h4, h5, h6 {
 }
 .toggle-group strong {
   font-size: 0.9rem;
-  color: #ffffff;
+  color: var(--text-primary);
 }
 .toggle-group p {
   font-size: 0.8rem;
-  color: #a1a1aa;
+  color: var(--text-secondary);
 }
 .toggle-group input[type="checkbox"] {
   width: 20px;

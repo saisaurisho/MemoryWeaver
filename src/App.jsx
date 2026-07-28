@@ -7,7 +7,6 @@ import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import DashboardPage from "./pages/DashboardPage";
 import MemoriesPage from "./pages/MemoriesPage";
 import MemoryDetailPage from "./pages/MemoryDetailPage";
-import AskMemoriesPage from "./pages/AskMemoriesPage";
 import TimelinePage from "./pages/TimelinePage";
 import PeoplePage from "./pages/PeoplePage";
 import PersonDetailPage from "./pages/PersonDetailPage";
@@ -34,7 +33,6 @@ function App() {
         <Route path="/app" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
         <Route path="/memories" element={<ProtectedRoute><MemoriesPage /></ProtectedRoute>} />
         <Route path="/memories/:id" element={<ProtectedRoute><MemoryDetailPage /></ProtectedRoute>} />
-        <Route path="/ask" element={<ProtectedRoute><AskMemoriesPage /></ProtectedRoute>} />
         <Route path="/timeline" element={<ProtectedRoute><TimelinePage /></ProtectedRoute>} />
         <Route path="/people" element={<ProtectedRoute><PeoplePage /></ProtectedRoute>} />
         <Route path="/people/:id" element={<ProtectedRoute><PersonDetailPage /></ProtectedRoute>} />

@@ -26,7 +26,7 @@ function DashboardPage() {
   const handleAskSubmit = (e) => {
     e.preventDefault();
     if (!askQuery.trim()) return;
-    navigate(`/ask?q=${encodeURIComponent(askQuery)}`);
+    navigate(`/memories?q=${encodeURIComponent(askQuery)}`);
   };
 
   // Mock Stories in Progress
@@ -81,7 +81,9 @@ function DashboardPage() {
       }}>
         <div style={{ position: "relative", zIndex: 2 }}>
           <span className="sparkle-pill" style={{
-            display: "inline-block",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "5px",
             fontSize: "0.75rem",
             fontWeight: "700",
             letterSpacing: "1px",
@@ -91,7 +93,12 @@ function DashboardPage() {
             borderRadius: "20px",
             marginBottom: "15px",
             fontFamily: "Manrope, sans-serif"
-          }}>✦ AI WEAVER CHIPS</span>
+          }}>
+            <svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor" stroke="none">
+              <path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/>
+            </svg>
+            AI WEAVER CHIPS
+          </span>
           <h2 style={{ fontFamily: "DM Serif Display, serif", fontSize: "2rem", color: "var(--text-primary)", marginBottom: "8px", fontWeight: "400" }}>Ask your memories anything</h2>
           <p style={{ color: "var(--text-secondary)", fontSize: "1rem", marginBottom: "25px" }}>Retrieve moments using natural language, dates, locations, or friends tagged.</p>
 
@@ -105,7 +112,12 @@ function DashboardPage() {
             border: "1px solid var(--border-color)",
             boxShadow: "0 4px 15px rgba(0, 0, 0, 0.02)"
           }}>
-            <span style={{ fontSize: "1.2rem", color: "var(--text-muted)", marginLeft: "8px" }}>⌕</span>
+            <span style={{ display: "flex", alignItems: "center", color: "var(--text-muted)", marginLeft: "8px" }}>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+            </span>
             <input
               type="text"
               placeholder="e.g., 'What did we do on the second day of the Goa trip?'"
@@ -127,10 +139,10 @@ function DashboardPage() {
 
           <div style={{ marginTop: "20px", display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
             <span style={{ fontSize: "0.82rem", fontWeight: "600", color: "var(--text-muted)", fontFamily: "Manrope, sans-serif" }}>Try asking:</span>
-            <button onClick={() => navigate("/ask?q=second%20day%20in%20goa")} style={{ background: "transparent", border: "1px solid var(--border-color)", padding: "6px 12px", borderRadius: "10px", fontSize: "0.8rem", color: "var(--text-secondary)", cursor: "pointer", transition: "all 0.2s" }}>
+            <button onClick={() => navigate("/memories?q=second%20day%20in%20goa")} style={{ background: "transparent", border: "1px solid var(--border-color)", padding: "6px 12px", borderRadius: "10px", fontSize: "0.8rem", color: "var(--text-secondary)", cursor: "pointer", transition: "all 0.2s" }}>
               "Second day in Goa"
             </button>
-            <button onClick={() => navigate("/ask?q=happiest%20moment")} style={{ background: "transparent", border: "1px solid var(--border-color)", padding: "6px 12px", borderRadius: "10px", fontSize: "0.8rem", color: "var(--text-secondary)", cursor: "pointer", transition: "all 0.2s" }}>
+            <button onClick={() => navigate("/memories?q=happiest%20moment")} style={{ background: "transparent", border: "1px solid var(--border-color)", padding: "6px 12px", borderRadius: "10px", fontSize: "0.8rem", color: "var(--text-secondary)", cursor: "pointer", transition: "all 0.2s" }}>
               "Happiest moment"
             </button>
           </div>
@@ -226,7 +238,12 @@ function DashboardPage() {
             <h3 style={{ fontFamily: "DM Serif Display, serif", fontSize: "1.35rem", color: "var(--text-primary)", fontWeight: "400", marginBottom: "20px" }}>Memory Workspace</h3>            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
               
               <div onClick={() => navigate("/timeline")} style={{ padding: "10px 14px", borderRadius: "14px", background: "var(--bg-tertiary)", border: "1px solid var(--border-color)", cursor: "pointer", display: "flex", alignItems: "center", gap: "12px" }} className="clickable-hover">
-                <span style={{ fontSize: "1.4rem", flexShrink: 0 }}>◷</span>
+                <span style={{ display: "flex", alignItems: "center", color: "var(--accent-primary)", flexShrink: 0 }}>
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <polyline points="12 6 12 12 16 14"></polyline>
+                  </svg>
+                </span>
                 <div style={{ textAlign: "left", overflow: "hidden" }}>
                   <strong style={{ display: "block", fontSize: "0.85rem", color: "var(--text-primary)", fontFamily: "Manrope, sans-serif", lineHeight: "1.2", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Timeline</strong>
                   <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", lineHeight: "1.2", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Organic nodes</span>
@@ -234,7 +251,14 @@ function DashboardPage() {
               </div>
 
               <div onClick={() => navigate("/people")} style={{ padding: "10px 14px", borderRadius: "14px", background: "var(--bg-tertiary)", border: "1px solid var(--border-color)", cursor: "pointer", display: "flex", alignItems: "center", gap: "12px" }} className="clickable-hover">
-                <span style={{ fontSize: "1.4rem", flexShrink: 0 }}>👥</span>
+                <span style={{ display: "flex", alignItems: "center", color: "var(--accent-primary)", flexShrink: 0 }}>
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                    <circle cx="9" cy="7" r="4"></circle>
+                    <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                    <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                  </svg>
+                </span>
                 <div style={{ textAlign: "left", overflow: "hidden" }}>
                   <strong style={{ display: "block", fontSize: "0.85rem", color: "var(--text-primary)", fontFamily: "Manrope, sans-serif", lineHeight: "1.2", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>People</strong>
                   <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", lineHeight: "1.2", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Relationships</span>
@@ -242,7 +266,12 @@ function DashboardPage() {
               </div>
 
               <div onClick={() => navigate("/places")} style={{ padding: "10px 14px", borderRadius: "14px", background: "var(--bg-tertiary)", border: "1px solid var(--border-color)", cursor: "pointer", display: "flex", alignItems: "center", gap: "12px" }} className="clickable-hover">
-                <span style={{ fontSize: "1.4rem", flexShrink: 0 }}>📍</span>
+                <span style={{ display: "flex", alignItems: "center", color: "var(--accent-primary)", flexShrink: 0 }}>
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                    <circle cx="12" cy="10" r="3"></circle>
+                  </svg>
+                </span>
                 <div style={{ textAlign: "left", overflow: "hidden" }}>
                   <strong style={{ display: "block", fontSize: "0.85rem", color: "var(--text-primary)", fontFamily: "Manrope, sans-serif", lineHeight: "1.2", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Places</strong>
                   <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", lineHeight: "1.2", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Connected Maps</span>
@@ -250,7 +279,13 @@ function DashboardPage() {
               </div>
 
               <div onClick={() => navigate("/memories")} style={{ padding: "10px 14px", borderRadius: "14px", background: "var(--bg-tertiary)", border: "1px solid var(--border-color)", cursor: "pointer", display: "flex", alignItems: "center", gap: "12px" }} className="clickable-hover">
-                <span style={{ fontSize: "1.4rem", flexShrink: 0 }}>⛵</span>
+                <span style={{ display: "flex", alignItems: "center", color: "var(--accent-primary)", flexShrink: 0 }}>
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M22 18H2a10 10 0 0 1 20 0Z"></path>
+                    <path d="M12 2v16"></path>
+                    <path d="M12 2a10 10 0 0 1 10 10H12"></path>
+                  </svg>
+                </span>
                 <div style={{ textAlign: "left", overflow: "hidden" }}>
                   <strong style={{ display: "block", fontSize: "0.85rem", color: "var(--text-primary)", fontFamily: "Manrope, sans-serif", lineHeight: "1.2", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Trips</strong>
                   <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", lineHeight: "1.2", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Scenic logs</span>
