@@ -2,7 +2,6 @@ import express from "express";
 import Memory from "../models/Memory.js";
 import Notification from "../models/Notification.js";
 import { protect } from "../middleware/auth.js";
-import { isMongoConnected, fallbackMemories, fallbackNotifications } from "../models/fallbackDb.js";
 
 const router = express.Router();
 
@@ -83,36 +82,15 @@ router.post("/upload", protect, async (req, res) => {
       memSpaceId: memSpaceId || "personal"
     };
 
-    let savedMemory;
-
     // 3. Store in DB
-    if (isMongoConnected()) {
-      savedMemory = await Memory.create(memoryData);
-      
-      // Create notification
-      await Notification.create({
-        userId,
-        message: `Import completed: "${fileName}" processed successfully into ${metadata.title}.`,
-        type: "success"
-      });
-    } else {
-      savedMemory = {
-        id: `mock-mem-${Date.now()}`,
-        ...memoryData,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString()
-      };
-      fallbackMemories.push(savedMemory);
-
-      fallbackNotifications.push({
-        id: `mock-notif-${Date.now()}`,
-        userId,
-        message: `Import completed: "${fileName}" processed successfully into ${metadata.title}.`,
-        type: "success",
-        read: false,
-        createdAt: new Date().toISOString()
-      });
-    }
+    const savedMemory = await Memory.create(memoryData);
+    
+    // Create notification
+    await Notification.create({
+      userId,
+      message: `Import completed: "${fileName}" processed successfully into ${metadata.title}.`,
+      type: "success"
+    });
 
     return res.status(201).json({
       message: "File imported and metadata extracted successfully",

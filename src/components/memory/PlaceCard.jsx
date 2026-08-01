@@ -1,4 +1,5 @@
 import { useNavigate } from "react-router-dom";
+import { MapPin } from "lucide-react";
 
 function PlaceCard({ place }) {
   const navigate = useNavigate();
@@ -12,7 +13,7 @@ function PlaceCard({ place }) {
       </div>
 
       <div className="place-details">
-        <h3>📍 {place.name}</h3>
+        <h3 style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}><MapPin size={18} strokeWidth={2} />{place.name}</h3>
         <p className="place-visited">Last visited: {place.lastVisited}</p>
 
         <div className="place-spots">

@@ -3,77 +3,43 @@ import { Link } from "react-router-dom";
 
 import Input from "../components/Input";
 import Button from "../components/Button";
-
+import BrandLogo from "../components/BrandLogo";
+import forgotPasswordBackground from "../assets/Forgot-Password-Background.png";
 
 function ForgotPasswordPage() {
-
   const [email, setEmail] = useState("");
-
   const [error, setError] = useState("");
-
   const [isSubmitted, setIsSubmitted] = useState(false);
 
-
   function handleChange(event) {
-
     setEmail(event.target.value);
 
-    // Remove old error while user starts correcting input
     if (error) {
       setError("");
     }
-
   }
-
 
   function validateEmail() {
-
     if (!email.trim()) {
-
-      setError(
-        "Please enter your email."
-      );
-
+      setError("Please enter your email.");
       return false;
-
     }
 
-
-    if (
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-    ) {
-
-      setError(
-        "Please enter a valid email address."
-      );
-
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setError("Please enter a valid email address.");
       return false;
-
     }
-
 
     setError("");
-
     return true;
-
   }
 
-
   function handleSubmit(event) {
-
     event.preventDefault();
-
 
     if (!validateEmail()) {
       return;
     }
-
-
-    console.log(
-      "Password reset requested for:",
-      email
-    );
-
 
     /*
       Backend integration later:
@@ -85,125 +51,65 @@ function ForgotPasswordPage() {
       }
     */
 
-
     setIsSubmitted(true);
-
   }
 
-
   return (
-    <div className="auth-page">
-
-      {/* LEFT SIDE */}
-
+    <div
+      className="auth-page auth-page-forgot"
+      style={{ backgroundImage: `url(${forgotPasswordBackground})` }}
+    >
       <div className="auth-visual">
-
-        <Link
-          to="/"
-          className="auth-logo"
-        >
-          MemoryWeaver
+        <Link to="/" className="auth-logo">
+          <BrandLogo />
         </Link>
 
-
         <div className="auth-visual-content">
-
-          <p className="auth-eyebrow">
-            FIND YOUR WAY BACK
-          </p>
-
+          <p className="auth-eyebrow">FIND YOUR WAY BACK</p>
           <h1>
             Your memories aren't
             <span> going anywhere.</span>
           </h1>
-
           <p>
-            Reset your password and get back
-            to exploring the moments and stories
-            you've brought together.
+            Reset your password and get back to exploring the moments and
+            stories you've brought together.
           </p>
-
         </div>
-
 
         <div className="auth-memory-visual">
-
           <div className="auth-orbit orbit-one"></div>
-
           <div className="auth-orbit orbit-two"></div>
-
-
           <div className="auth-memory-core">
-            <span>◈</span>
+            <span>M</span>
           </div>
-
-
-          <div className="auth-memory-node node-one">
-            ✦
-          </div>
-
-
-          <div className="auth-memory-node node-two">
-            ◫
-          </div>
-
-
-          <div className="auth-memory-node node-three">
-            ◌
-          </div>
-
+          <div className="auth-memory-node node-one">*</div>
+          <div className="auth-memory-node node-two">o</div>
+          <div className="auth-memory-node node-three">+</div>
         </div>
-
       </div>
 
-
-      {/* RIGHT SIDE */}
-
       <div className="auth-form-side">
-
         <div className="auth-form-container">
-
           <div className="auth-form-heading">
-
-            <p className="auth-mobile-logo">
-              MemoryWeaver
-            </p>
-
+            <div className="auth-mobile-logo">
+              <BrandLogo />
+            </div>
 
             {!isSubmitted ? (
               <>
-                <h2>
-                  Forgot your password?
-                </h2>
-
-                <p>
-                  Enter your email and we'll send
-                  you instructions to reset it.
-                </p>
+                <h2>Forgot your password?</h2>
+                <p>Enter your email and we'll send you instructions to reset it.</p>
               </>
             ) : (
               <>
-                <h2>
-                  Check your inbox
-                </h2>
-
-                <p>
-                  We've sent password reset
-                  instructions to your email.
-                </p>
+                <h2>Check your inbox</h2>
+                <p>We've sent password reset instructions to your email.</p>
               </>
             )}
-
           </div>
 
-
           {!isSubmitted ? (
-
-            <form
-              className="auth-form"
-              onSubmit={handleSubmit}
-            >
-
+            <form className="auth-form" onSubmit={handleSubmit}>
               <Input
                 label="Email"
                 type="email"
@@ -215,82 +121,46 @@ function ForgotPasswordPage() {
                 autoComplete="email"
               />
 
-
-              <Button
-                type="submit"
-                className="auth-submit"
-              >
+              <Button type="submit" className="auth-submit">
                 Send Reset Link
               </Button>
-
             </form>
-
           ) : (
-
             <div className="reset-success">
-
-              <div className="success-icon">
-                ✓
-              </div>
-
+              <div className="success-icon">✓</div>
 
               <p>
                 If an account exists for
-                <strong> {email}</strong>,
-                you'll receive a password reset
-                link shortly.
+                <strong> {email}</strong>, you'll receive a password reset link
+                shortly.
               </p>
 
-
-              <Button
-                type="button"
-                className="auth-submit"
-              >
-                <Link
-                  to="/login"
-                  className="button-link"
-                >
+              <Button type="button" className="auth-submit">
+                <Link to="/login" className="button-link">
                   Back to Login
                 </Link>
               </Button>
 
-
               <button
                 type="button"
                 className="resend-button"
-                onClick={() =>
-                  setIsSubmitted(false)
-                }
+                onClick={() => setIsSubmitted(false)}
               >
                 Try another email
               </button>
-
             </div>
-
           )}
-
 
           {!isSubmitted && (
-
             <p className="auth-switch">
-
               Remember your password?
-
-              <Link to="/login">
-                Back to Login
-              </Link>
-
+              <Link to="/login">Back to Login</Link>
             </p>
-
           )}
-
         </div>
-
       </div>
-
     </div>
   );
 }
-
 
 export default ForgotPasswordPage;

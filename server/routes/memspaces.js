@@ -1,7 +1,6 @@
 import express from "express";
 import MemSpace from "../models/MemSpace.js";
 import { protect } from "../middleware/auth.js";
-import { isMongoConnected, fallbackMemSpaces } from "../models/fallbackDb.js";
 
 const router = express.Router();
 
@@ -20,13 +19,8 @@ router.get("/", protect, async (req, res) => {
   const userId = req.user._id.toString();
 
   try {
-    if (isMongoConnected()) {
-      const customSpaces = await MemSpace.find({ userId });
-      return res.json([...defaultSpaces, ...customSpaces]);
-    } else {
-      const customSpaces = fallbackMemSpaces.filter((s) => s.userId === userId);
-      return res.json([...defaultSpaces, ...customSpaces]);
-    }
+    const customSpaces = await MemSpace.find({ userId });
+    return res.json([...defaultSpaces, ...customSpaces]);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -40,27 +34,14 @@ router.post("/", protect, async (req, res) => {
   const { name, icon, description, tags } = req.body;
 
   try {
-    if (isMongoConnected()) {
-      const memSpace = await MemSpace.create({
-        userId,
-        name,
-        icon: icon || "📁",
-        description: description || `Custom memory space for ${name}`,
-        tags: tags || [name]
-      });
-      return res.status(201).json(memSpace);
-    } else {
-      const memSpace = {
-        id: name.toLowerCase().replace(/\s+/g, "-") + `-${Date.now()}`,
-        userId,
-        name,
-        icon: icon || "📁",
-        description: description || `Custom memory space for ${name}`,
-        tags: tags || [name]
-      };
-      fallbackMemSpaces.push(memSpace);
-      return res.status(201).json(memSpace);
-    }
+    const memSpace = await MemSpace.create({
+      userId,
+      name,
+      icon: icon || "📁",
+      description: description || `Custom memory space for ${name}`,
+      tags: tags || [name]
+    });
+    return res.status(201).json(memSpace);
   } catch (error) {
     res.status(400).json({ message: error.message });
   }
@@ -79,28 +60,15 @@ router.put("/:id", protect, async (req, res) => {
   }
 
   try {
-    if (isMongoConnected()) {
-      const memSpace = await MemSpace.findOneAndUpdate(
-        { _id: id, userId },
-        req.body,
-        { new: true, runValidators: true }
-      );
-      if (!memSpace) {
-        return res.status(404).json({ message: "Memory space not found" });
-      }
-      return res.json(memSpace);
-    } else {
-      const index = fallbackMemSpaces.findIndex((s) => s.id === id && s.userId === userId);
-      if (index === -1) {
-        return res.status(404).json({ message: "Memory space not found" });
-      }
-      const updated = {
-        ...fallbackMemSpaces[index],
-        ...req.body,
-      };
-      fallbackMemSpaces[index] = updated;
-      return res.json(updated);
+    const memSpace = await MemSpace.findOneAndUpdate(
+      { _id: id, userId },
+      req.body,
+      { new: true, runValidators: true }
+    );
+    if (!memSpace) {
+      return res.status(404).json({ message: "Memory space not found" });
     }
+    return res.json(memSpace);
   } catch (error) {
     res.status(400).json({ message: error.message });
   }
@@ -118,20 +86,11 @@ router.delete("/:id", protect, async (req, res) => {
   }
 
   try {
-    if (isMongoConnected()) {
-      const memSpace = await MemSpace.findOneAndDelete({ _id: id, userId });
-      if (!memSpace) {
-        return res.status(404).json({ message: "Memory space not found" });
-      }
-      return res.json({ message: "Memory space deleted successfully" });
-    } else {
-      const index = fallbackMemSpaces.findIndex((s) => s.id === id && s.userId === userId);
-      if (index === -1) {
-        return res.status(404).json({ message: "Memory space not found" });
-      }
-      fallbackMemSpaces.splice(index, 1);
-      return res.json({ message: "Memory space deleted successfully" });
+    const memSpace = await MemSpace.findOneAndDelete({ _id: id, userId });
+    if (!memSpace) {
+      return res.status(404).json({ message: "Memory space not found" });
     }
+    return res.json({ message: "Memory space deleted successfully" });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -152,30 +111,22 @@ router.post("/:id/invite", protect, async (req, res) => {
   try {
     const inviteInfo = { email, role: role || "viewer", status: "pending" };
 
-    if (isMongoConnected()) {
-      const memSpace = await MemSpace.findOneAndUpdate(
-        { _id: id, userId },
-        { $push: { contributors: inviteInfo } },
-        { new: true }
-      );
-      if (!memSpace) {
-        return res.status(404).json({ message: "Memory space not found" });
+    const memSpace = await MemSpace.findOneAndUpdate(
+      { _id: id, userId },
+      { $push: { contributors: inviteInfo } },
+      { new: true }
+    );
+    if (!memSpace) {
+      // In case it's a default space, let's return success message representing simulated invite
+      if (defaultSpaces.some((s) => s.id === id)) {
+        return res.json({
+          message: `Simulated invitation email successfully sent to ${email}`,
+          memSpace: { id, userId, name: id.charAt(0).toUpperCase() + id.slice(1) + " Space", contributors: [inviteInfo] }
+        });
       }
-      return res.json({ message: `Simulated invitation email successfully sent to ${email}`, memSpace });
-    } else {
-      const index = fallbackMemSpaces.findIndex((s) => s.id === id && s.userId === userId);
-      if (index === -1) {
-        return res.status(404).json({ message: "Memory space not found" });
-      }
-      if (!fallbackMemSpaces[index].contributors) {
-        fallbackMemSpaces[index].contributors = [];
-      }
-      fallbackMemSpaces[index].contributors.push(inviteInfo);
-      return res.json({
-        message: `Simulated invitation email successfully sent to ${email}`,
-        memSpace: fallbackMemSpaces[index]
-      });
+      return res.status(404).json({ message: "Memory space not found" });
     }
+    return res.json({ message: `Simulated invitation email successfully sent to ${email}`, memSpace });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

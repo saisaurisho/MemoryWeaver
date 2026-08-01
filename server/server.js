@@ -8,14 +8,20 @@ import memspacesRoutes from "./routes/memspaces.js";
 import notificationsRoutes from "./routes/notifications.js";
 import searchRoutes from "./routes/search.js";
 import importsRoutes from "./routes/imports.js";
+import peopleRoutes from "./routes/people.js";
+import placesRoutes from "./routes/places.js";
 
 dotenv.config();
 
 const app = express();
 
+const CORS_ORIGINS = process.env.CORS_ORIGINS
+  ? process.env.CORS_ORIGINS.split(",").map((origin) => origin.trim())
+  : ["http://localhost:5173", "http://localhost:5174"];
+
 // Middleware
 app.use(cors({
-  origin: ["http://localhost:5173", "http://localhost:5174"],
+  origin: CORS_ORIGINS,
   credentials: true,
 }));
 app.use(express.json());
@@ -27,6 +33,8 @@ app.use("/api/memspaces", memspacesRoutes);
 app.use("/api/notifications", notificationsRoutes);
 app.use("/api/search", searchRoutes);
 app.use("/api/imports", importsRoutes);
+app.use("/api/people", peopleRoutes);
+app.use("/api/places", placesRoutes);
 
 // Health check endpoint
 app.get("/api/health", (req, res) => {
@@ -40,12 +48,13 @@ const MONGODB_URI = process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/memory
 mongoose
   .connect(MONGODB_URI)
   .then(() => {
-    console.log("Connected to MongoDB successfully!");
+    console.log("MongoDB connected successfully");
   })
   .catch((err) => {
-    console.warn("MongoDB connection failed. Running server in fallback memory-mode:", err.message);
+    console.error("MongoDB connection failed:", err.message);
+    process.exit(1);
   });
 
 app.listen(PORT, () => {
-  console.log(`Server is running on port ${PORT}`);
+  console.log(`Server running on port ${PORT}`);
 });

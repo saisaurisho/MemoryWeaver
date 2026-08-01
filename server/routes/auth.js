@@ -3,13 +3,18 @@ import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
 import User from "../models/User.js";
 import { protect } from "../middleware/auth.js";
-import { isMongoConnected, fallbackUsers } from "../models/fallbackDb.js";
+import { seedUserData } from "../utils/seeder.js";
 
 const router = express.Router();
 
 // Helper to generate JWT
 const generateToken = (id) => {
-  return jwt.sign({ id }, process.env.JWT_SECRET || "fallback_secret_key", {
+  const jwtSecret = process.env.JWT_SECRET;
+  if (!jwtSecret) {
+    throw new Error("JWT_SECRET must be set in environment variables.");
+  }
+
+  return jwt.sign({ id }, jwtSecret, {
     expiresIn: "30d",
   });
 };
@@ -21,46 +26,22 @@ router.post("/register", async (req, res) => {
   const { name, email, password } = req.body;
 
   try {
-    if (isMongoConnected()) {
-      const userExists = await User.findOne({ email });
-      if (userExists) {
-        return res.status(400).json({ message: "User already exists with this email" });
-      }
+    const userExists = await User.findOne({ email });
+    if (userExists) {
+      return res.status(400).json({ message: "User already exists with this email" });
+    }
 
-      const user = await User.create({ name, email, password });
-      if (user) {
-        return res.status(201).json({
-          token: generateToken(user._id),
-          user: {
-            id: user._id,
-            name: user.name,
-            email: user.email,
-          },
-        });
-      }
-    } else {
-      const emailLower = email.toLowerCase().trim();
-      const userExists = fallbackUsers.find((u) => u.email === emailLower);
-      if (userExists) {
-        return res.status(400).json({ message: "User already exists with this email" });
-      }
-
-      const salt = await bcrypt.genSalt(10);
-      const hashedPassword = await bcrypt.hash(password, salt);
-      const newUser = {
-        id: `mock-id-${Date.now()}`,
-        name: name.trim(),
-        email: emailLower,
-        password: hashedPassword,
-      };
-      fallbackUsers.push(newUser);
+    const user = await User.create({ name, email, password });
+    if (user) {
+      // Seed default memories, people, places for the user
+      await seedUserData(user._id.toString());
 
       return res.status(201).json({
-        token: generateToken(newUser.id),
+        token: generateToken(user._id),
         user: {
-          id: newUser.id,
-          name: newUser.name,
-          email: newUser.email,
+          id: user._id,
+          name: user.name,
+          email: user.email,
         },
       });
     }
@@ -78,31 +59,16 @@ router.post("/login", async (req, res) => {
   const { email, password } = req.body;
 
   try {
-    if (isMongoConnected()) {
-      const user = await User.findOne({ email });
-      if (user && (await user.comparePassword(password))) {
-        return res.json({
-          token: generateToken(user._id),
-          user: {
-            id: user._id,
-            name: user.name,
-            email: user.email,
-          },
-        });
-      }
-    } else {
-      const emailLower = email.toLowerCase().trim();
-      const user = fallbackUsers.find((u) => u.email === emailLower);
-      if (user && (await bcrypt.compare(password, user.password))) {
-        return res.json({
-          token: generateToken(user.id),
-          user: {
-            id: user.id,
-            name: user.name,
-            email: user.email,
-          },
-        });
-      }
+    const user = await User.findOne({ email });
+    if (user && (await user.comparePassword(password))) {
+      return res.json({
+        token: generateToken(user._id),
+        user: {
+          id: user._id,
+          name: user.name,
+          email: user.email,
+        },
+      });
     }
 
     res.status(401).json({ message: "Invalid email or password" });
@@ -132,43 +98,27 @@ router.post("/google", async (req, res) => {
   const emailLower = email.toLowerCase().trim();
 
   try {
-    if (isMongoConnected()) {
-      let user = await User.findOne({ email: emailLower });
-      if (!user) {
-        // Create user if not exists
-        const randomPassword = Math.random().toString(36).substring(2, 12);
-        user = await User.create({ name, email: emailLower, password: randomPassword });
-      }
-      return res.json({
-        token: generateToken(user._id),
-        user: {
-          id: user._id,
-          name: user.name,
-          email: user.email,
-        },
-      });
-    } else {
-      let user = fallbackUsers.find((u) => u.email === emailLower);
-      if (!user) {
-        const salt = await bcrypt.genSalt(10);
-        const hashedPassword = await bcrypt.hash(Math.random().toString(36).substring(2, 12), salt);
-        user = {
-          id: `mock-id-${Date.now()}`,
-          name: name.trim(),
-          email: emailLower,
-          password: hashedPassword,
-        };
-        fallbackUsers.push(user);
-      }
-      return res.json({
-        token: generateToken(user.id),
-        user: {
-          id: user.id,
-          name: user.name,
-          email: user.email,
-        },
-      });
+    let user = await User.findOne({ email: emailLower });
+    let isNewUser = false;
+    if (!user) {
+      // Create user if not exists
+      const randomPassword = Math.random().toString(36).substring(2, 12);
+      user = await User.create({ name, email: emailLower, password: randomPassword });
+      isNewUser = true;
     }
+    
+    if (isNewUser) {
+      await seedUserData(user._id.toString());
+    }
+
+    return res.json({
+      token: generateToken(user._id),
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+      },
+    });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -179,14 +129,7 @@ router.post("/google", async (req, res) => {
 // @access  Private
 router.delete("/delete", protect, async (req, res) => {
   try {
-    if (isMongoConnected()) {
-      await User.findByIdAndDelete(req.user._id);
-    } else {
-      const index = fallbackUsers.findIndex((u) => u.id === req.user._id);
-      if (index !== -1) {
-        fallbackUsers.splice(index, 1);
-      }
-    }
+    await User.findByIdAndDelete(req.user._id);
     res.json({ message: "Account deleted successfully" });
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -201,14 +144,7 @@ router.post("/2fa/setup", protect, async (req, res) => {
     const secret = `MW-2FA-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
     const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=otpauth://totp/MemoryWeaver:${encodeURIComponent(req.user.email)}?secret=${secret}&issuer=MemoryWeaver`;
 
-    if (isMongoConnected()) {
-      await User.findByIdAndUpdate(req.user._id, { twoFactorSecret: secret });
-    } else {
-      const user = fallbackUsers.find((u) => u.id === req.user._id);
-      if (user) {
-        user.twoFactorSecret = secret;
-      }
-    }
+    await User.findByIdAndUpdate(req.user._id, { twoFactorSecret: secret });
 
     res.json({ secret, qrCodeUrl });
   } catch (error) {
@@ -230,14 +166,7 @@ router.post("/2fa/verify", protect, async (req, res) => {
 
     const setEnabled = !!enable;
 
-    if (isMongoConnected()) {
-      await User.findByIdAndUpdate(req.user._id, { twoFactorEnabled: setEnabled });
-    } else {
-      const user = fallbackUsers.find((u) => u.id === req.user._id);
-      if (user) {
-        user.twoFactorEnabled = setEnabled;
-      }
-    }
+    await User.findByIdAndUpdate(req.user._id, { twoFactorEnabled: setEnabled });
 
     res.json({
       message: setEnabled ? "Two-Factor Authentication activated successfully" : "Two-Factor Authentication deactivated",

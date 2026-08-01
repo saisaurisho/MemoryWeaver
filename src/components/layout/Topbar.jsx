@@ -1,8 +1,18 @@
 
-import { useLocation } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { Bell, Search, Plus } from "lucide-react";
 
 function Topbar({ title, subtitle, onOpenSearch, onOpenAddModal }) {
   const location = useLocation();
+  const navigate = useNavigate();
+  const [unreadCount, setUnreadCount] = useState(() => Number(localStorage.getItem("mw-notification-unread") || 3));
+
+  useEffect(() => {
+    const refreshUnreadCount = () => setUnreadCount(Number(localStorage.getItem("mw-notification-unread") || 0));
+    window.addEventListener("mw-notifications-changed", refreshUnreadCount);
+    return () => window.removeEventListener("mw-notifications-changed", refreshUnreadCount);
+  }, []);
 
   const getSearchPlaceholder = () => {
     const path = location.pathname;
@@ -23,17 +33,21 @@ function Topbar({ title, subtitle, onOpenSearch, onOpenAddModal }) {
       </div>
 
       <div className="dashboard-top-actions">
+        <button className="notification-bell-button" aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`} onClick={() => navigate("/notifications")}>
+          <Bell size={19} strokeWidth={2} />
+          {unreadCount > 0 && <span className="notification-bell-badge">{unreadCount > 9 ? "9+" : unreadCount}</span>}
+        </button>
         <button
           className="dashboard-search-button"
           aria-label="Search"
           onClick={onOpenSearch}
         >
-          <span className="search-icon">⌕</span>
+          <span className="search-icon"><Search size={18} strokeWidth={2} /></span>
           <span className="search-text">{getSearchPlaceholder()}</span>
         </button>
 
         <button className="add-memory-button" onClick={onOpenAddModal}>
-          <span>+</span>
+          <Plus size={18} strokeWidth={2} />
           <span className="add-text">Add Memory</span>
         </button>
       </div>

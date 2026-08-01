@@ -1,15 +1,29 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { X } from "lucide-react";
 import AppLayout from "../components/layout/AppLayout";
 import PlaceCard from "../components/memory/PlaceCard";
-import { MOCK_PLACES } from "../data/placesData";
 import { useMemSpace } from "../context/MemSpaceContext";
+import { placesAPI } from "../services/api";
 
 function PlacesPage() {
   const [selectedPlace, setSelectedPlace] = useState(null);
   const { activeMemSpaceId } = useMemSpace();
+  const [places, setPlaces] = useState([]);
+
+  useEffect(() => {
+    const fetchPlaces = async () => {
+      try {
+        const data = await placesAPI.list();
+        setPlaces(data.map((p) => ({ ...p, id: p.key })));
+      } catch (err) {
+        console.error("Failed to fetch places", err);
+      }
+    };
+    fetchPlaces();
+  }, [activeMemSpaceId]);
 
   // Correct place mapping
-  const filteredPlaces = MOCK_PLACES.filter((p) => {
+  const filteredPlaces = places.filter((p) => {
     if (activeMemSpaceId === "family") {
       if (p.id !== "warangal" && p.id !== "hyderabad") return false;
     }
@@ -228,10 +242,13 @@ function PlacesPage() {
                   color: "var(--accent-primary)",
                   border: "none",
                   cursor: "pointer",
-                  padding: 0
+                  padding: 0,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "4px"
                 }}
               >
-                Clear Filter ✕
+                Clear Filter <X size={12} strokeWidth={2} />
               </button>
             </div>
           </div>
@@ -239,11 +256,36 @@ function PlacesPage() {
       </div>
 
       {/* PLACES GRID */}
-      <div className="places-page-grid">
-        {(selectedPlace ? [selectedPlace] : filteredPlaces).map((place) => (
-          <PlaceCard key={place.id} place={place} />
-        ))}
-      </div>
+      {filteredPlaces.length === 0 ? (
+        <div style={{ background: "var(--bg-card)", border: "1px solid var(--border-color)", borderRadius: "20px", boxShadow: "0 8px 24px rgba(0,0,0,0.03)" }}>
+          <div className="empty-state-container">
+            <div className="empty-state-icon-ring">
+              <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+                <circle cx="12" cy="10" r="3"/>
+              </svg>
+            </div>
+            <h3 className="empty-state-title">No places discovered yet</h3>
+            <p className="empty-state-body">
+              Import your photo library or Google Takeout archive to automatically extract geolocation data and pin your memories on the map.
+            </p>
+            <div className="empty-state-actions">
+              <button className="secondary-button compact" onClick={() => window.location.href = "/memories"}>
+                Browse Memories
+              </button>
+              <button className="primary-button compact" onClick={() => window.location.href = "/sources"}>
+                Import Photos
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="places-page-grid">
+          {(selectedPlace ? [selectedPlace] : filteredPlaces).map((place) => (
+            <PlaceCard key={place.id} place={place} />
+          ))}
+        </div>
+      )}
 
       {/* Embedded animation support */}
       <style>{`
@@ -257,3 +299,4 @@ function PlacesPage() {
 }
 
 export default PlacesPage;
+

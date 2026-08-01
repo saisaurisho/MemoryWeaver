@@ -1,4 +1,5 @@
 import { useNavigate } from "react-router-dom";
+import { Sparkles } from "lucide-react";
 
 function PersonCard({ person }) {
   const navigate = useNavigate();
@@ -7,7 +8,7 @@ function PersonCard({ person }) {
     <div className="person-card" onClick={() => navigate(`/people/${person.id}`)}>
       <div className="person-avatar-wrapper">
         <img src={person.avatar} alt={person.name} />
-        <span className="shared-badge">✦ {person.sharedMemoriesCount} Shared</span>
+        <span className="shared-badge" style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}><Sparkles size={14} strokeWidth={2} />{person.sharedMemoriesCount} Shared</span>
       </div>
 
       <div className="person-info">

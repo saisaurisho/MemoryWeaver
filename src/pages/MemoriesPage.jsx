@@ -1,19 +1,25 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import AppLayout from "../components/layout/AppLayout";
 import MemoryCard from "../components/memory/MemoryCard";
 import Lightbox from "../components/common/Lightbox";
 import Toast from "../components/common/Toast";
-import { MOCK_MEMORIES } from "../data/memoriesData";
 import { useMemSpace } from "../context/MemSpaceContext";
 import { getMockAnswer } from "../data/askData";
-import { MOCK_PEOPLE } from "../data/peopleData";
-import { MOCK_PLACES } from "../data/placesData";
+import { memoriesAPI, peopleAPI, placesAPI } from "../services/api";
+
+const loadingMessages = [
+  "Gathering Memories...",
+  "Finding Connections...",
+  "Understanding Relationships...",
+  "Writing Your Story...",
+  "Generating Video..."
+];
 
 function MemoriesPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { filterMemory, activeMemSpace, activeMemSpaceId } = useMemSpace();
+  const { filterMemory } = useMemSpace();
   const initialQuery = searchParams.get("q") || "";
 
   // Standard Memories States
@@ -33,62 +39,131 @@ function MemoriesPage() {
   const [response, setResponse] = useState(initialQuery ? getMockAnswer(initialQuery) : null);
   const [isThinking, setIsThinking] = useState(false);
   const [selectedMedia, setSelectedMedia] = useState(null);
-  const [dynamicChips, setDynamicChips] = useState([]);
   const [selectedStoryMemory, setSelectedStoryMemory] = useState("");
   const [generatedStory, setGeneratedStory] = useState("");
   const [isGeneratingStory, setIsGeneratingStory] = useState(false);
-
-  const loadingMessages = [
-    "Gathering Memories...",
-    "Finding Connections...",
-    "Understanding Relationships...",
-    "Writing Your Story...",
-    "Generating Video..."
-  ];
 
   const [messageIndex, setMessageIndex] = useState(0);
 
   useEffect(() => {
     if (!isThinking && !isGeneratingStory) return;
-    setMessageIndex(0);
     const interval = setInterval(() => {
       setMessageIndex((prev) => (prev + 1) % loadingMessages.length);
     }, 700);
     return () => clearInterval(interval);
   }, [isThinking, isGeneratingStory]);
 
-  const getInitialMemories = () => {
-    const stored = localStorage.getItem("custom_memories");
-    const customList = stored ? JSON.parse(stored) : [];
-    return [...customList, ...MOCK_MEMORIES].map(m => ({
-      ...m,
-      favorite: m.favorite || false,
-      archived: m.archived || false
-    }));
+  const [memoriesList, setMemoriesList] = useState([]);
+  const [people, setPeople] = useState([]);
+  const [places, setPlaces] = useState([]);
+
+  const loadMemories = async () => {
+    try {
+      const data = await memoriesAPI.list();
+      // Normalize _id to id
+      const normalized = data.map((m) => ({
+        ...m,
+        id: m._id,
+        favorite: m.isFavorite || false,
+        archived: m.isArchived || false
+      }));
+      setMemoriesList(normalized);
+    } catch (err) {
+      console.error("Failed to load memories", err);
+    }
   };
 
-  const [memoriesList, setMemoriesList] = useState(getInitialMemories);
-
-  const handleAddMemory = (newMem) => {
-    setMemoriesList([newMem, ...memoriesList]);
+  const loadPeopleAndPlaces = async () => {
+    try {
+      const ppl = await peopleAPI.list();
+      const plc = await placesAPI.list();
+      setPeople(ppl.map((p) => ({ ...p, id: p.key })));
+      setPlaces(plc.map((p) => ({ ...p, id: p.key })));
+    } catch (err) {
+      console.error("Failed to load people and places", err);
+    }
   };
 
-  const handleFavoriteToggle = (id) => {
-    setMemoriesList((prev) => {
-      const updated = prev.map((m) => m.id === id ? { ...m, favorite: !m.favorite } : m);
-      const custom = updated.filter(m => m.id.startsWith("custom-") || m.id.startsWith("imported-"));
-      localStorage.setItem("custom_memories", JSON.stringify(custom));
-      return updated;
-    });
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadMemories();
+    loadPeopleAndPlaces();
+  }, []);
+
+  const dynamicChips = useMemo(() => {
+    const memoriesInSpace = memoriesList.filter(filterMemory);
+    const newChips = [];
+
+    if (memoriesInSpace.length > 0) {
+      const recent = memoriesInSpace[0];
+      newChips.push(`What did we do during ${recent.title}?`);
+    }
+
+    const spacePeople = people.filter((p) =>
+      p.sharedMemories && p.sharedMemories.some((id) => memoriesInSpace.some((m) => m.id === id || m._id === id))
+    );
+    if (spacePeople.length > 0) {
+      newChips.push(`Find memories with ${spacePeople[0].name}`);
+    }
+
+    const spacePlaces = places.filter((p) =>
+      p.memoryIds && p.memoryIds.some((id) => memoriesInSpace.some((m) => m.id === id || m._id === id))
+    );
+    if (spacePlaces.length > 0) {
+      newChips.push(`Show moments from ${spacePlaces[0].name}`);
+    }
+
+    const allTags = Array.from(new Set(memoriesInSpace.flatMap((m) => m.tags || [])));
+    if (allTags.length > 0) {
+      newChips.push(`Find memories tagged with ${allTags[0]}`);
+    }
+
+    const defaultFallbacks = [
+      "What did we do on our second day in Goa?",
+      "What was the happiest moment from our Goa trip?",
+      "Find the photo where all 5 of us were together at the beach.",
+      "When did we reach Goa and where did we stay?"
+    ];
+
+    while (newChips.length < 4 && defaultFallbacks.length > 0) {
+      const next = defaultFallbacks.shift();
+      if (!newChips.includes(next)) {
+        newChips.push(next);
+      }
+    }
+
+    return newChips;
+  }, [filterMemory, memoriesList, people, places]);
+
+  const handleAddMemory = async (newMem) => {
+    try {
+      await memoriesAPI.create(newMem);
+      await loadMemories();
+    } catch (err) {
+      console.error("Failed to add memory", err);
+    }
   };
 
-  const handleArchiveToggle = (id) => {
-    setMemoriesList((prev) => {
-      const updated = prev.map((m) => m.id === id ? { ...m, archived: !m.archived } : m);
-      const custom = updated.filter(m => m.id.startsWith("custom-") || m.id.startsWith("imported-"));
-      localStorage.setItem("custom_memories", JSON.stringify(custom));
-      return updated;
-    });
+  const handleFavoriteToggle = async (id) => {
+    const found = memoriesList.find((m) => m.id === id);
+    if (!found) return;
+    try {
+      await memoriesAPI.update(id, { isFavorite: !found.favorite });
+      await loadMemories();
+    } catch (err) {
+      console.error("Failed to toggle favorite", err);
+    }
+  };
+
+  const handleArchiveToggle = async (id) => {
+    const found = memoriesList.find((m) => m.id === id);
+    if (!found) return;
+    try {
+      await memoriesAPI.update(id, { isArchived: !found.archived });
+      await loadMemories();
+    } catch (err) {
+      console.error("Failed to toggle archive", err);
+    }
   };
 
   const handleSelectToggle = (id) => {
@@ -97,47 +172,54 @@ function MemoriesPage() {
     );
   };
 
-  const handleBulkDelete = () => {
-    setMemoriesList((prev) => {
-      const updated = prev.filter((m) => !selectedIds.includes(m.id));
-      const custom = updated.filter(m => m.id.startsWith("custom-") || m.id.startsWith("imported-"));
-      localStorage.setItem("custom_memories", JSON.stringify(custom));
-      return updated;
-    });
-    setSelectedIds([]);
-    setIsMultiSelectActive(false);
+  const handleBulkDelete = async () => {
+    try {
+      for (const id of selectedIds) {
+        await memoriesAPI.delete(id);
+      }
+      await loadMemories();
+      setSelectedIds([]);
+      setIsMultiSelectActive(false);
+    } catch (err) {
+      console.error("Failed to bulk delete", err);
+    }
   };
 
-  const handleBulkArchive = () => {
-    setMemoriesList((prev) => {
-      const updated = prev.map((m) => selectedIds.includes(m.id) ? { ...m, archived: true } : m);
-      const custom = updated.filter(m => m.id.startsWith("custom-") || m.id.startsWith("imported-"));
-      localStorage.setItem("custom_memories", JSON.stringify(custom));
-      return updated;
-    });
-    setSelectedIds([]);
-    setIsMultiSelectActive(false);
+  const handleBulkArchive = async () => {
+    try {
+      for (const id of selectedIds) {
+        await memoriesAPI.update(id, { isArchived: true });
+      }
+      await loadMemories();
+      setSelectedIds([]);
+      setIsMultiSelectActive(false);
+    } catch (err) {
+      console.error("Failed to bulk archive", err);
+    }
   };
 
   const handleShare = () => {
     setToast({ message: "Share links generated for chosen memory assets!", type: "success" });
   };
 
-  const handleMoveMemories = (targetSpaceId) => {
+  const handleMoveMemories = async (targetSpaceId) => {
     if (!targetSpaceId) return;
-    setMemoriesList((prev) => {
-      const updated = prev.map((m) => selectedIds.includes(m.id) ? { ...m, memSpaceId: targetSpaceId } : m);
-      const custom = updated.filter(m => m.id.startsWith("custom-") || m.id.startsWith("imported-"));
-      localStorage.setItem("custom_memories", JSON.stringify(custom));
-      return updated;
-    });
-    setSelectedIds([]);
-    setIsMultiSelectActive(false);
+    try {
+      for (const id of selectedIds) {
+        await memoriesAPI.update(id, { memSpaceId: targetSpaceId });
+      }
+      await loadMemories();
+      setSelectedIds([]);
+      setIsMultiSelectActive(false);
+    } catch (err) {
+      console.error("Failed to move memories", err);
+    }
   };
 
   const handleGenerateStory = (e) => {
     e.preventDefault();
     if (!selectedStoryMemory) return;
+    setMessageIndex(0);
     setIsGeneratingStory(true);
     setGeneratedStory("");
     
@@ -164,58 +246,6 @@ function MemoriesPage() {
       setIsThinking(false);
     }, 3500);
   }, []);
-
-  useEffect(() => {
-    const memoriesInSpace = memoriesList.filter(filterMemory);
-    const newChips = [];
-
-    if (memoriesInSpace.length > 0) {
-      const recent = memoriesInSpace[0];
-      newChips.push(`What did we do during ${recent.title}?`);
-    }
-
-    const spacePeople = MOCK_PEOPLE.filter(p => 
-      p.sharedMemories.some(id => memoriesInSpace.some(m => m.id === id))
-    );
-    if (spacePeople.length > 0) {
-      newChips.push(`Find memories with ${spacePeople[0].name}`);
-    }
-
-    const spacePlaces = MOCK_PLACES.filter(p => 
-      p.memoryIds.some(id => memoriesInSpace.some(m => m.id === id))
-    );
-    if (spacePlaces.length > 0) {
-      newChips.push(`Show moments from ${spacePlaces[0].name}`);
-    }
-
-    const allTags = Array.from(new Set(memoriesInSpace.flatMap(m => m.tags || [])));
-    if (allTags.length > 0) {
-      newChips.push(`Find memories tagged with ${allTags[0]}`);
-    }
-
-    const defaultFallbacks = [
-      "What did we do on our second day in Goa?",
-      "What was the happiest moment from our Goa trip?",
-      "Find the photo where all 5 of us were together at the beach.",
-      "When did we reach Goa and where did we stay?"
-    ];
-
-    while (newChips.length < 4 && defaultFallbacks.length > 0) {
-      const next = defaultFallbacks.shift();
-      if (!newChips.includes(next)) {
-        newChips.push(next);
-      }
-    }
-
-    setDynamicChips(newChips);
-  }, [activeMemSpaceId, filterMemory, memoriesList]);
-
-  useEffect(() => {
-    if (initialQuery) {
-      setInputQuery(initialQuery);
-      handleAsk(initialQuery);
-    }
-  }, [initialQuery, handleAsk]);
 
   const handleAskSubmit = (e) => {
     e.preventDefault();
@@ -330,7 +360,7 @@ function MemoriesPage() {
               fontSize: "0.95rem"
             }}
           />
-          <button type="submit" className="primary-button" style={{ minHeight: "38px", padding: "0 18px" }} disabled={isThinking}>
+          <button type="submit" className="primary-button" disabled={isThinking}>
             {isThinking ? "Thinking..." : "Ask AI"}
           </button>
         </form>
@@ -737,27 +767,35 @@ function MemoriesPage() {
             ))}
           </div>
         ) : (
-          <div className="empty-memory-state" style={{ margin: 0 }}>
-            <div className="empty-memory-icon" style={{ display: "inline-flex", justifyContent: "center", marginBottom: "15px", color: "var(--accent-primary)" }}>
-              <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 2L2 12l10 10 10-10z"></path>
+          <div className="empty-state-container">
+            <div className="empty-state-icon-ring">
+              <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <path d="m3 9 9-6 9 6" />
+                <path d="M9 22V12h6v10" />
               </svg>
             </div>
-            <h4 style={{ color: "var(--text-primary)" }}>No memories found matching your criteria</h4>
-            <p style={{ color: "var(--text-secondary)" }}>Try clearing filters or search for another term.</p>
-            <button
-              className="empty-state-button"
-              onClick={() => {
-                setSearchTerm("");
-                setSelectedYear("All");
-                setSelectedLocation("All");
-                setViewFilter("all");
-              }}
-            >
-              Reset Filters
-            </button>
+            <h3 className="empty-state-title">
+              {memoriesList.length === 0 ? "Your memory library is empty" : "No memories match your search"}
+            </h3>
+            <p className="empty-state-body">
+              {memoriesList.length === 0
+                ? "Add your first memory to start building your personal archive. Every photo, place and story deserves a home."
+                : "Try adjusting your filters, search terms, or clearing the current selection to see more results."}
+            </p>
+            <div className="empty-state-actions">
+              {(searchTerm || selectedYear !== "All" || selectedLocation !== "All" || viewFilter !== "all") && (
+                <button
+                  className="secondary-button compact"
+                  onClick={() => { setSearchTerm(""); setSelectedYear("All"); setSelectedLocation("All"); setViewFilter("all"); }}
+                >
+                  Clear All Filters
+                </button>
+              )}
+            </div>
           </div>
         )}
+
       </div>
 
       {/* 5. AI STORY GENERATOR (LAYERED CARD) */}
@@ -804,7 +842,7 @@ function MemoriesPage() {
               <option key={m.id} value={m.id}>{m.title}</option>
             ))}
           </select>
-          <button type="submit" className="primary-button" style={{ minHeight: "38px" }} disabled={!selectedStoryMemory || isGeneratingStory}>
+          <button type="submit" className="primary-button" disabled={!selectedStoryMemory || isGeneratingStory}>
             {isGeneratingStory ? "Writing Story..." : "Generate Story"}
           </button>
         </form>

@@ -1,4 +1,4 @@
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+export const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
 // Get auth token from localStorage
 export const getToken = () => localStorage.getItem("token");
@@ -119,8 +119,234 @@ export const authAPI = {
     return handleResponse(response);
   },
 
+  // Verify/Toggle 2FA
+  verify2fa: async (code, enable) => {
+    const token = getToken();
+    const headers = token ? { Authorization: `Bearer ${token}` } : {};
+    const response = await fetch(`${API_URL}/auth/2fa/verify`, {
+      method: "POST",
+      headers: {
+        ...headers,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ code, enable })
+    });
+    return handleResponse(response);
+  },
+
   // Logout user
   logout: () => {
     setToken(null);
+  },
+};
+
+export const memoriesAPI = {
+  list: async (memSpaceId) => {
+    const token = getToken();
+    const url = memSpaceId ? `${API_URL}/memories?memSpaceId=${memSpaceId}` : `${API_URL}/memories`;
+    const response = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    return handleResponse(response);
+  },
+
+  get: async (id) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/memories/${id}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    return handleResponse(response);
+  },
+
+  create: async (data) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/memories`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify(data)
+    });
+    return handleResponse(response);
+  },
+
+  update: async (id, data) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/memories/${id}`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify(data)
+    });
+    return handleResponse(response);
+  },
+
+  delete: async (id) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/memories/${id}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    return handleResponse(response);
+  }
+};
+
+export const memspacesAPI = {
+  list: async () => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/memspaces`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    return handleResponse(response);
+  },
+
+  create: async (data) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/memspaces`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify(data)
+    });
+    return handleResponse(response);
+  },
+
+  update: async (id, data) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/memspaces/${id}`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify(data)
+    });
+    return handleResponse(response);
+  },
+
+  delete: async (id) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/memspaces/${id}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    return handleResponse(response);
+  },
+
+  invite: async (memSpaceId, email, role = "viewer") => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/memspaces/${memSpaceId || "personal"}/invite`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ email, role }),
+    });
+    return handleResponse(response);
+  },
+};
+
+export const peopleAPI = {
+  list: async () => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/people`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    return handleResponse(response);
+  },
+
+  get: async (key) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/people/${key}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    return handleResponse(response);
+  }
+};
+
+export const placesAPI = {
+  list: async () => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/places`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    return handleResponse(response);
+  },
+
+  get: async (key) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/places/${key}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    return handleResponse(response);
+  }
+};
+
+export const searchAPI = {
+  query: async (q) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/search?q=${encodeURIComponent(q)}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    return handleResponse(response);
+  }
+};
+
+export const importsAPI = {
+  upload: async (fileName, fileSize, fileType, memSpaceId) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/imports/upload`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({ fileName, fileSize, fileType, memSpaceId })
+    });
+    return handleResponse(response);
+  }
+};
+
+export const notificationsAPI = {
+  list: async () => {
+    const token = getToken();
+    if (!token) throw new Error("No token found");
+    const response = await fetch(`${API_URL}/notifications`, { headers: { Authorization: `Bearer ${token}` } });
+    return handleResponse(response);
+  },
+
+  markRead: async (id) => {
+    const response = await fetch(`${API_URL}/notifications/${id}/read`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${getToken()}` },
+    });
+    return handleResponse(response);
+  },
+
+  remove: async (id) => {
+    const response = await fetch(`${API_URL}/notifications/${id}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${getToken()}` },
+    });
+    return handleResponse(response);
+  },
+
+  send: async (message, type = "info") => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/notifications`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ message, type }),
+    });
+    return handleResponse(response);
   },
 };

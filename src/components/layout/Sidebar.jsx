@@ -1,8 +1,10 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Home, Image, Clock3, UsersRound, MapPin, FolderOpen, ChevronDown, Pencil, Shuffle, Plus, Trash2, User, Settings, LogOut } from "lucide-react";
 import { useMemSpace } from "../../context/MemSpaceContext";
 import { authAPI } from "../../services/api";
 import CustomDialog from "../common/CustomDialog";
+import BrandLogo from "../BrandLogo";
 
 function Sidebar() {
   const location = useLocation();
@@ -18,8 +20,6 @@ function Sidebar() {
     mergeSpaces
   } = useMemSpace();
 
-  const [isCreatingSpace, setIsCreatingSpace] = useState(false);
-  const [newSpaceName, setNewSpaceName] = useState("");
   const [user, setUser] = useState(null);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -91,47 +91,12 @@ function Sidebar() {
     : "G";
 
   const navigation = [
-    { name: "Home", path: "/app", icon: (
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ display: "block" }}>
-        <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
-        <polyline points="9 22 9 12 15 12 15 22"></polyline>
-      </svg>
-    )},
-    { name: "Memories", path: "/memories", icon: (
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ display: "block" }}>
-        <rect x="3" y="3" width="7" height="9"></rect>
-        <rect x="14" y="3" width="7" height="5"></rect>
-        <rect x="14" y="12" width="7" height="9"></rect>
-        <rect x="3" y="16" width="7" height="5"></rect>
-      </svg>
-    )},
-    { name: "Timeline", path: "/timeline", icon: (
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ display: "block" }}>
-        <circle cx="12" cy="12" r="10"></circle>
-        <polyline points="12 6 12 12 16 14"></polyline>
-      </svg>
-    )},
-    { name: "People", path: "/people", icon: (
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ display: "block" }}>
-        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-        <circle cx="9" cy="7" r="4"></circle>
-        <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-        <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-      </svg>
-    )},
-    { name: "Places", path: "/places", icon: (
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ display: "block" }}>
-        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
-        <circle cx="12" cy="10" r="3"></circle>
-      </svg>
-    )},
-    { name: "Sources", path: "/sources", icon: (
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ display: "block" }}>
-        <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
-        <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
-        <path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"></path>
-      </svg>
-    )}
+    { name: "Home", path: "/app", icon: <Home size={20} strokeWidth={2} /> },
+    { name: "Memories", path: "/memories", icon: <Image size={20} strokeWidth={2} /> },
+    { name: "Timeline", path: "/timeline", icon: <Clock3 size={20} strokeWidth={2} /> },
+    { name: "People", path: "/people", icon: <UsersRound size={20} strokeWidth={2} /> },
+    { name: "Places", path: "/places", icon: <MapPin size={20} strokeWidth={2} /> },
+    { name: "Sources", path: "/sources", icon: <FolderOpen size={20} strokeWidth={2} /> }
   ];
 
   const isActive = (path) => {
@@ -140,34 +105,20 @@ function Sidebar() {
     return false;
   };
 
-  const handleCreateSpaceSubmit = (e) => {
-    e.preventDefault();
-    if (!newSpaceName.trim()) return;
-    createSpace(newSpaceName);
-    setNewSpaceName("");
-    setIsCreatingSpace(false);
-  };
-
   const isDefaultSpace = (id) => {
     return ["personal", "family", "friends", "work"].includes(id);
   };
 
+  const ActiveMemSpaceIcon = activeMemSpace?.icon || Home;
+
   return (
-    <aside className="dashboard-sidebar" style={{ display: "flex", flexDirection: "column", height: "100vh", position: "relative", overflow: "hidden", padding: "30px 0 0 0" }}>
-      <div style={{ padding: "0 18px", flexShrink: 0 }}>
-        <Link to="/dashboard" className="dashboard-logo" style={{ marginBottom: "1.5rem", padding: "0 12px" }}>
-          <span className="dashboard-logo-icon" style={{ display: "flex", alignItems: "center" }}>
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 2L2 12l10 10 10-10z"></path>
-              <path d="M12 6l-6 6 6 6 6-6z" opacity="0.5"></path>
-            </svg>
-          </span>
-          MemoryWeaver
-        </Link>
+    <aside className="dashboard-sidebar">
+      <div style={{ padding: "0 20px", flexShrink: 0, marginBottom: "8px" }}>
+        <Link to="/dashboard" className="dashboard-logo dashboard-brand-logo" style={{ padding: "0" }}><BrandLogo compact /></Link>
       </div>
 
       {/* 1. FIXED NAVIGATION AT THE TOP */}
-      <div className="dashboard-nav-container" style={{ flexShrink: 0, padding: "0 18px" }}>
+      <div className="dashboard-nav-container" style={{ flexShrink: 0, padding: "0 12px" }}>
         <nav className="dashboard-nav" style={{ marginTop: "0", marginBottom: "1.5rem" }}>
           <p className="dashboard-nav-label" style={{ margin: "0 12px 8px" }}>NAVIGATION</p>
 
@@ -184,14 +135,15 @@ function Sidebar() {
         </nav>
       </div>
 
-      {/* 2. FIXED MEMSPACES TITLE LABEL */}
-      <div className="memspace-header-container" style={{ flexShrink: 0, marginBottom: "0.5rem", padding: "0 18px" }}>
+      {/* 2. MEMSPACES TITLE LABEL */}
+      <div className="memspace-header-container" style={{ flexShrink: 0, marginBottom: "0.5rem", padding: "0 12px" }}>
         <p className="dashboard-nav-label" style={{ margin: "0 12px 8px" }}>MEMSPACE</p>
       </div>
 
       {/* 3. SCROLLABLE MEMSPACES CONTENT AREA */}
       <div className="memspace-section" style={{ marginBottom: "1.5rem", flexGrow: 1, position: "relative", overflow: "visible" }}>
         {/* Active MemSpace Pill Card */}
+
         <div 
           className="memspace-pill-card"
           style={{
@@ -209,13 +161,11 @@ function Sidebar() {
           onClick={() => setIsDropdownOpen(prev => !prev)}
         >
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <span style={{ fontSize: "1.1rem" }}>{activeMemSpace?.icon || "📁"}</span>
+            <ActiveMemSpaceIcon size={20} strokeWidth={2} />
             <span style={{ fontSize: "0.85rem", fontWeight: "600", textTransform: "capitalize", color: "var(--text-primary)" }}>{activeMemSpace?.name}</span>
           </div>
           <span style={{ display: "flex", alignItems: "center", color: "var(--text-muted)", transition: "transform 0.2s", transform: isDropdownOpen ? "rotate(180deg)" : "rotate(0deg)" }}>
-            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="6 9 12 15 18 9"></polyline>
-            </svg>
+            <ChevronDown size={18} strokeWidth={2} />
           </span>
         </div>
 
@@ -268,7 +218,7 @@ function Sidebar() {
                   onMouseEnter={(e) => e.currentTarget.style.background = "var(--bg-card)"}
                   onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
                 >
-                  <span>{space.icon}</span>
+                  <span>{space.icon ? <space.icon size={18} strokeWidth={2} /> : null}</span>
                   <span>{space.name}</span>
                 </button>
               );
@@ -310,9 +260,7 @@ function Sidebar() {
               onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
             >
               <span style={{ display: "flex", alignItems: "center" }}>
-                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
-                </svg>
+                <Pencil size={13} strokeWidth={2.5} />
               </span>
               Rename Space
             </button>
@@ -376,10 +324,7 @@ function Sidebar() {
               onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
             >
               <span style={{ display: "flex", alignItems: "center" }}>
-                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
-                  <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
-                </svg>
+                <Shuffle size={13} strokeWidth={2.5} />
               </span>
               Combine Space
             </button>
@@ -418,10 +363,7 @@ function Sidebar() {
               onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
             >
               <span style={{ display: "flex", alignItems: "center" }}>
-                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="12" y1="5" x2="12" y2="19"></line>
-                  <line x1="5" y1="12" x2="19" y2="12"></line>
-                </svg>
+                <Plus size={13} strokeWidth={2.5} />
               </span>
               Create Space
             </button>
@@ -459,12 +401,7 @@ function Sidebar() {
                 onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
               >
                 <span style={{ display: "flex", alignItems: "center" }}>
-                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="3 6 5 6 21 6"></polyline>
-                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                    <line x1="10" y1="11" x2="10" y2="17"></line>
-                    <line x1="14" y1="11" x2="14" y2="17"></line>
-                  </svg>
+                  <Trash2 size={13} strokeWidth={2.5} />
                 </span>
                 Delete Space
               </button>
@@ -474,201 +411,99 @@ function Sidebar() {
       </div>
 
       {/* 4. PROFILE MENU POPUP AND FLAT TRIGGER STUCK TO THE BOTTOM */}
-      <div className="dashboard-sidebar-bottom" style={{ borderTop: "1px solid var(--border-color-subtle)", padding: "0", display: "flex", flexDirection: "column", gap: "0", marginTop: "auto", position: "relative", flexShrink: 0 }}>
+      <div className="dashboard-sidebar-bottom" style={{ position: "relative" }}>
         
-        {/* Profile Popover Menu like ChatGPT */}
+        {/* Profile Popover Menu */}
         {isProfileMenuOpen && (
           <div 
             style={{
               position: "absolute",
-              bottom: "65px",
+              bottom: "100%",
               left: "12px",
               right: "12px",
               background: "var(--bg-tertiary)",
               border: "1px solid var(--border-color)",
               borderRadius: "16px",
-              boxShadow: "0 10px 30px rgba(0, 0, 0, 0.25)",
+              boxShadow: "0 -4px 24px rgba(0, 0, 0, 0.10), 0 8px 24px rgba(0,0,0,0.08)",
               padding: "8px",
               zIndex: 200,
               display: "flex",
               flexDirection: "column",
-              gap: "4px"
+              gap: "2px",
+              marginBottom: "4px"
             }}
           >
             {/* User details header */}
-            <div style={{ display: "flex", alignItems: "center", gap: "10px", padding: "8px 12px" }}>
-              <div style={{
-                width: "28px",
-                height: "28px",
-                borderRadius: "50%",
-                background: "var(--accent-gradient)",
-                color: "#ffffff",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontWeight: "700",
-                fontSize: "12px",
-                flexShrink: 0
-              }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", padding: "8px 12px 10px" }}>
+              <div className="sidebar-profile-avatar" style={{ width: "32px", height: "32px", fontSize: "12px", borderRadius: "8px" }}>
                 {userInitials}
               </div>
               <div style={{ display: "flex", flexDirection: "column", overflow: "hidden" }}>
                 <span style={{ fontSize: "12px", fontWeight: "600", color: "var(--text-primary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                   {userName}
                 </span>
-                <span style={{ fontSize: "10px", color: "var(--text-secondary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                <span style={{ fontSize: "10px", color: "var(--text-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                   {userEmail}
                 </span>
               </div>
             </div>
 
-            <div style={{ height: "1px", background: "var(--border-color-subtle)", margin: "4px 0" }} />
+            <div style={{ height: "1px", background: "var(--border-color-subtle)", margin: "2px 0" }} />
 
-            {/* Profile option */}
             <button
-              onClick={() => {
-                setIsProfileMenuOpen(false);
-                navigate("/profile");
-              }}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "10px",
-                padding: "8px 12px",
-                background: "transparent",
-                border: "none",
-                borderRadius: "8px",
-                color: "var(--text-primary)",
-                fontSize: "12px",
-                cursor: "pointer",
-                textAlign: "left",
-                transition: "background 0.15s ease"
-              }}
+              onClick={() => { setIsProfileMenuOpen(false); navigate("/profile"); }}
+              style={{ display: "flex", alignItems: "center", gap: "10px", padding: "8px 12px", background: "transparent", border: "none", borderRadius: "8px", color: "var(--text-primary)", fontSize: "12px", cursor: "pointer", textAlign: "left", transition: "background 0.15s ease", width: "100%" }}
               onMouseEnter={(e) => e.currentTarget.style.background = "var(--bg-card)"}
               onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
             >
-              <span style={{ display: "flex", alignItems: "center" }}>
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                  <circle cx="12" cy="7" r="4"></circle>
-                </svg>
-              </span>
+              <User size={14} strokeWidth={2.5} />
               Profile
             </button>
 
-            {/* Settings option */}
             <button
-              onClick={() => {
-                setIsProfileMenuOpen(false);
-                navigate("/settings");
-              }}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "10px",
-                padding: "8px 12px",
-                background: "transparent",
-                border: "none",
-                borderRadius: "8px",
-                color: "var(--text-primary)",
-                fontSize: "12px",
-                cursor: "pointer",
-                textAlign: "left",
-                transition: "background 0.15s ease"
-              }}
+              onClick={() => { setIsProfileMenuOpen(false); navigate("/settings"); }}
+              style={{ display: "flex", alignItems: "center", gap: "10px", padding: "8px 12px", background: "transparent", border: "none", borderRadius: "8px", color: "var(--text-primary)", fontSize: "12px", cursor: "pointer", textAlign: "left", transition: "background 0.15s ease", width: "100%" }}
               onMouseEnter={(e) => e.currentTarget.style.background = "var(--bg-card)"}
               onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
             >
-              <span style={{ display: "flex", alignItems: "center" }}>
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="12" cy="12" r="3"></circle>
-                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-                </svg>
-              </span>
+              <Settings size={14} strokeWidth={2.5} />
               Settings
             </button>
 
-            <div style={{ height: "1px", background: "var(--border-color-subtle)", margin: "4px 0" }} />
+            <div style={{ height: "1px", background: "var(--border-color-subtle)", margin: "2px 0" }} />
 
-            {/* Log out option */}
             <button
-              onClick={() => {
-                setIsProfileMenuOpen(false);
-                authAPI.logout();
-                navigate("/login");
-              }}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "10px",
-                padding: "8px 12px",
-                background: "transparent",
-                border: "none",
-                borderRadius: "8px",
-                color: "var(--emotion-color)",
-                fontSize: "12px",
-                cursor: "pointer",
-                textAlign: "left",
-                transition: "background 0.15s ease"
-              }}
+              onClick={() => { setIsProfileMenuOpen(false); authAPI.logout(); navigate("/login"); }}
+              style={{ display: "flex", alignItems: "center", gap: "10px", padding: "8px 12px", background: "transparent", border: "none", borderRadius: "8px", color: "var(--emotion-color)", fontSize: "12px", cursor: "pointer", textAlign: "left", transition: "background 0.15s ease", width: "100%" }}
               onMouseEnter={(e) => e.currentTarget.style.background = "var(--bg-card)"}
               onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
             >
-              <span style={{ display: "flex", alignItems: "center" }}>
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
-                  <polyline points="16 17 21 12 16 7"></polyline>
-                  <line x1="21" y1="12" x2="9" y2="12"></line>
-                </svg>
-              </span>
+              <LogOut size={14} strokeWidth={2.5} />
               Log out
             </button>
           </div>
         )}
 
-        {/* Profile Pill Trigger Button stuck to the bottom */}
-        <div 
+        {/* Profile Trigger Row */}
+        <div
           onClick={() => setIsProfileMenuOpen(prev => !prev)}
-          className={`dashboard-nav-item ${isProfileMenuOpen || location.pathname === "/profile" ? "active" : ""}`}
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "12px",
-            padding: "14px 18px",
-            borderRadius: "0",
-            cursor: "pointer",
-            width: "100%",
-            height: "auto",
-            border: "none",
-            borderTop: "1px solid var(--border-color-subtle)",
-            background: isProfileMenuOpen || location.pathname === "/profile" ? "var(--accent-transparent)" : "transparent"
-          }}
+          className={`sidebar-profile-trigger ${isProfileMenuOpen ? "is-open" : ""}`}
+          role="button"
+          tabIndex={0}
+          aria-expanded={isProfileMenuOpen}
+          onKeyDown={(e) => e.key === "Enter" && setIsProfileMenuOpen(prev => !prev)}
         >
-          <div style={{
-            width: "32px",
-            height: "32px",
-            borderRadius: "50%",
-            background: "var(--accent-gradient)",
-            color: "#ffffff",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            fontWeight: "700",
-            fontSize: "13px",
-            flexShrink: 0
-          }}>
-            {userInitials}
+          <div className="sidebar-profile-avatar">{userInitials}</div>
+          <div className="sidebar-profile-info">
+            <span className="sidebar-profile-name">{userName}</span>
+            <span className="sidebar-profile-email">{userEmail}</span>
           </div>
-          <div style={{ display: "flex", flexDirection: "column", overflow: "hidden", flexGrow: 1, textAlign: "left" }}>
-            <span style={{ fontSize: "13px", fontWeight: "600", color: "var(--text-primary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", lineHeight: "1.2" }}>
-              {userName}
-            </span>
-            <span style={{ fontSize: "11px", color: "var(--text-secondary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", lineHeight: "1.2" }}>
-              {userEmail}
-            </span>
-          </div>
+          <span className={`sidebar-profile-chevron ${isProfileMenuOpen ? "open" : ""}`}>
+            <ChevronDown size={15} strokeWidth={2.5} />
+          </span>
         </div>
       </div>
+
       <CustomDialog
         isOpen={dialogConfig.isOpen}
         type={dialogConfig.type}

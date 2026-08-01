@@ -84,3 +84,11 @@ As outlined in `RoadMap_Future.md`:
 1. **Google Takeout ZIP parser**: Parse media files and JSON metadata from takeout archives directly on import.
 2. **IndexedDB / OPFS Storage**: Shift from `localStorage` to IndexedDB or Origin Private File System for storing large media assets in-browser.
 3. **Collaborative Sharing**: Add invite links and shared workspace syncing.
+
+## Frontend Design Authority
+
+The frontend follows the design system defined in `DESIGN_RULES.md`.
+
+The approved UI screenshots inside `reference images/` are the visual source of truth.
+
+All frontend work should reference those images before implementation.

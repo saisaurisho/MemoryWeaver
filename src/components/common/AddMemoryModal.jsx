@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { X } from "lucide-react";
 import { useMemSpace } from "../../context/MemSpaceContext";
+import { notificationsAPI } from "../../services/api";
 
 function AddMemoryModal({ isOpen, onClose, onAdd }) {
   const { activeMemSpaceId, memSpaces } = useMemSpace();
@@ -87,23 +89,12 @@ function AddMemoryModal({ isOpen, onClose, onAdd }) {
       localStorage.setItem("custom_memories", JSON.stringify(list));
 
       if (emailString) {
-        console.info(`Triggered email invites requesting access for: ${emailString}`);
-        // Notify backend / simulated action
-        try {
-          fetch("http://localhost:5000/api/notifications", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${localStorage.getItem("token")}`
-            },
-            body: JSON.stringify({
-              message: `Requested shared memory media access from contributors: ${emailString}`,
-              type: "info"
-            })
-          });
-        } catch (err) {
+        void notificationsAPI.send(
+          `Requested shared memory media access from contributors: ${emailString}`,
+          "info"
+        ).catch(() => {
           // ignore API error during testing
-        }
+        });
       }
 
       setIsSubmitting(false);
@@ -126,7 +117,9 @@ function AddMemoryModal({ isOpen, onClose, onAdd }) {
       <div className="add-memory-modal" onClick={(e) => e.stopPropagation()} style={{ maxHeight: "90vh", overflowY: "auto", width: "100%", maxWidth: "600px", borderRadius: "20px", background: "var(--bg-card)", border: "1px solid var(--border-color)", boxShadow: "var(--shadow-soft)", backdropFilter: "blur(10px)" }}>
         <div className="modal-header" style={{ padding: "20px", borderBottom: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <h2 style={{ margin: 0, fontSize: "20px", color: "var(--text-primary)" }}>Create New Memory</h2>
-          <button className="toast-close" onClick={onClose} style={{ background: "transparent", border: "none", color: "var(--text-secondary)", fontSize: "20px", cursor: "pointer" }}>✕</button>
+          <button className="toast-close" onClick={onClose} style={{ background: "transparent", border: "none", color: "var(--text-secondary)", cursor: "pointer", padding: "6px" }}>
+            <X size={18} strokeWidth={2} />
+          </button>
         </div>
 
         <form onSubmit={handleSubmit} className="add-memory-form" style={{ padding: "20px" }}>
@@ -220,7 +213,9 @@ function AddMemoryModal({ isOpen, onClose, onAdd }) {
                 <tr style={{ background: "rgba(255, 255, 255, 0.03)", borderBottom: "1px solid var(--border-color)", textAlign: "left", fontSize: "11px", color: "var(--text-secondary)" }}>
                   <th style={{ padding: "8px" }}>Friend Name</th>
                   <th style={{ padding: "8px" }}>Email (Optional)</th>
-                  <th style={{ padding: "8px", width: "50px", textAlign: "center" }}>✕</th>
+                  <th style={{ padding: "8px", width: "50px", textAlign: "center" }}>
+                    <X size={14} strokeWidth={2} />
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -248,9 +243,9 @@ function AddMemoryModal({ isOpen, onClose, onAdd }) {
                       <button 
                         type="button" 
                         onClick={() => removePersonRow(index)}
-                        style={{ background: "transparent", border: "none", color: "#ef4444", cursor: "pointer", fontSize: "14px" }}
+                        style={{ background: "transparent", border: "none", color: "#ef4444", cursor: "pointer", padding: "4px" }}
                       >
-                        ✕
+                        <X size={16} strokeWidth={2} />
                       </button>
                     </td>
                   </tr>
@@ -301,10 +296,10 @@ function AddMemoryModal({ isOpen, onClose, onAdd }) {
           </div>
 
           <div className="modal-actions" style={{ display: "flex", justifyContent: "flex-end", gap: "10px", borderTop: "1px solid var(--border-color)", paddingTop: "15px" }}>
-            <button type="button" className="secondary-button" onClick={onClose} style={{ padding: "10px 20px", background: "transparent", color: "var(--text-secondary)", border: "1px solid var(--border-color)", borderRadius: "6px", cursor: "pointer" }}>
+            <button type="button" className="secondary-button compact" onClick={onClose}>
               Cancel
             </button>
-            <button type="submit" className="primary-button" disabled={isSubmitting} style={{ padding: "10px 20px", background: "var(--accent-gradient)", color: "white", border: "none", borderRadius: "6px", cursor: "pointer", fontWeight: "bold" }}>
+            <button type="submit" className="primary-button compact" disabled={isSubmitting}>
               {isSubmitting ? "Weaving Memory..." : "Create Memory"}
             </button>
           </div>

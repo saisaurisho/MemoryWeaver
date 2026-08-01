@@ -1,85 +1,139 @@
+/* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useState, useEffect } from "react";
 import { DEFAULT_MEM_SPACES } from "../data/memSpacesData";
+import { memspacesAPI, memoriesAPI } from "../services/api";
 
 const MemSpaceContext = createContext();
 
 export function MemSpaceProvider({ children }) {
-  const [memSpaces, setMemSpaces] = useState(() => {
-    const stored = localStorage.getItem("user_mem_spaces");
-    return stored ? JSON.parse(stored) : DEFAULT_MEM_SPACES;
-  });
-
+  const [memSpaces, setMemSpaces] = useState(DEFAULT_MEM_SPACES);
   const [activeMemSpaceId, setActiveMemSpaceId] = useState(() => {
     const stored = localStorage.getItem("active_mem_space_id");
     return stored || "personal";
   });
 
+  const loadSpaces = async () => {
+    await Promise.resolve();
+    try {
+      const token = localStorage.getItem("token");
+      if (token) {
+        const data = await memspacesAPI.list();
+        if (data && data.length > 0) {
+          setMemSpaces(data);
+        } else {
+          setMemSpaces(DEFAULT_MEM_SPACES);
+        }
+      } else {
+        setMemSpaces(DEFAULT_MEM_SPACES);
+      }
+    } catch (err) {
+      console.error("Failed to load spaces from DB", err);
+      setMemSpaces(DEFAULT_MEM_SPACES);
+    }
+  };
+
   useEffect(() => {
-    localStorage.setItem("user_mem_spaces", JSON.stringify(memSpaces));
-  }, [memSpaces]);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadSpaces();
+  }, [activeMemSpaceId]);
 
   useEffect(() => {
     localStorage.setItem("active_mem_space_id", activeMemSpaceId);
   }, [activeMemSpaceId]);
 
-  const activeMemSpace = memSpaces.find((space) => space.id === activeMemSpaceId) || memSpaces[0];
+  const activeMemSpace = memSpaces.find((space) => space.id === activeMemSpaceId || space._id === activeMemSpaceId) || memSpaces[0];
 
-  const createSpace = (name, icon = "📁") => {
-    const id = name.toLowerCase().replace(/\s+/g, "-") + `-${Date.now()}`;
-    const newSpace = {
-      id,
-      name,
-      description: `Custom memory space for ${name}`,
-      icon,
-      tags: [name]
-    };
-    setMemSpaces((prev) => [...prev, newSpace]);
-    setActiveMemSpaceId(id);
-    return id;
-  };
-
-  const deleteSpace = (id) => {
-    if (DEFAULT_MEM_SPACES.some((s) => s.id === id)) return; // Prevent deleting default spaces
-    setMemSpaces((prev) => prev.filter((space) => space.id !== id));
-    if (activeMemSpaceId === id) {
-      setActiveMemSpaceId("personal");
+  const createSpace = async (name, icon = "📁") => {
+    try {
+      const response = await memspacesAPI.create({
+        name,
+        icon,
+        description: `Custom memory space for ${name}`,
+        tags: [name]
+      });
+      await loadSpaces();
+      if (response && response._id) {
+        setActiveMemSpaceId(response._id);
+        return response._id;
+      }
+      return null;
+    } catch (err) {
+      console.error("Failed to create space in DB", err);
+      // Local fallback for safety
+      const id = name.toLowerCase().replace(/\s+/g, "-") + `-${Date.now()}`;
+      const newSpace = {
+        id,
+        name,
+        description: `Custom memory space for ${name}`,
+        icon,
+        tags: [name]
+      };
+      setMemSpaces((prev) => [...prev, newSpace]);
+      setActiveMemSpaceId(id);
+      return id;
     }
   };
 
-  const renameSpace = (id, newName) => {
-    setMemSpaces((prev) =>
-      prev.map((space) =>
-        space.id === id
-          ? { ...space, name: newName, tags: [newName] }
-          : space
-      )
-    );
+  const deleteSpace = async (id) => {
+    if (DEFAULT_MEM_SPACES.some((s) => s.id === id)) return; // Prevent deleting default spaces
+    try {
+      await memspacesAPI.delete(id);
+      await loadSpaces();
+      if (activeMemSpaceId === id) {
+        setActiveMemSpaceId("personal");
+      }
+    } catch (err) {
+      console.error("Failed to delete space in DB", err);
+      setMemSpaces((prev) => prev.filter((space) => space.id !== id && space._id !== id));
+      if (activeMemSpaceId === id) {
+        setActiveMemSpaceId("personal");
+      }
+    }
   };
 
-  const mergeSpaces = (sourceId, targetId) => {
+  const renameSpace = async (id, newName) => {
+    if (DEFAULT_MEM_SPACES.some((s) => s.id === id)) return;
+    try {
+      await memspacesAPI.update(id, { name: newName, tags: [newName] });
+      await loadSpaces();
+    } catch (err) {
+      console.error("Failed to rename space in DB", err);
+      setMemSpaces((prev) =>
+        prev.map((space) =>
+          space.id === id || space._id === id
+            ? { ...space, name: newName, tags: [newName] }
+            : space
+        )
+      );
+    }
+  };
+
+  const mergeSpaces = async (sourceId, targetId) => {
     if (sourceId === targetId) return 0;
     
-    const stored = localStorage.getItem("custom_memories");
-    let customList = stored ? JSON.parse(stored) : [];
-
     let updatedCount = 0;
-    customList = customList.map((m) => {
-      if (m.memSpaceId === sourceId) {
+    try {
+      // Fetch all memories and update their space IDs
+      const memories = await memoriesAPI.list();
+      const matchedMemories = memories.filter(m => m.memSpaceId === sourceId);
+      
+      for (const m of matchedMemories) {
+        await memoriesAPI.update(m._id, { memSpaceId: targetId });
         updatedCount++;
-        return { ...m, memSpaceId: targetId };
       }
-      return m;
-    });
-
-    localStorage.setItem("custom_memories", JSON.stringify(customList));
-    
-    // Delete source space if it's custom
-    if (!DEFAULT_MEM_SPACES.some((s) => s.id === sourceId)) {
-      setMemSpaces((prev) => prev.filter((space) => space.id !== sourceId));
-    }
-    
-    if (activeMemSpaceId === sourceId) {
-      setActiveMemSpaceId(targetId);
+      
+      // Delete source space if it's custom
+      if (!DEFAULT_MEM_SPACES.some((s) => s.id === sourceId)) {
+        await memspacesAPI.delete(sourceId);
+      }
+      
+      await loadSpaces();
+      
+      if (activeMemSpaceId === sourceId) {
+        setActiveMemSpaceId(targetId);
+      }
+    } catch (err) {
+      console.error("Failed to merge spaces in DB", err);
     }
     
     return updatedCount;
@@ -88,7 +142,8 @@ export function MemSpaceProvider({ children }) {
   // Helper function to check if a memory belongs to the active space based on memSpaceId
   const filterMemory = (memory) => {
     if (!activeMemSpaceId) return true;
-    return memory.memSpaceId === activeMemSpaceId;
+    const currentId = activeMemSpace?._id || activeMemSpace?.id;
+    return memory.memSpaceId === activeMemSpaceId || memory.memSpaceId === currentId;
   };
 
   return (
@@ -102,7 +157,8 @@ export function MemSpaceProvider({ children }) {
         deleteSpace,
         renameSpace,
         mergeSpaces,
-        filterMemory
+        filterMemory,
+        loadSpaces
       }}
     >
       {children}
@@ -117,4 +173,3 @@ export function useMemSpace() {
   }
   return context;
 }
-

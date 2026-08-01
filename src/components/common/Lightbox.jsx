@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { X } from "lucide-react";
 
 function Lightbox({ item, onClose }) {
   const [showMetadata, setShowMetadata] = useState(true);
@@ -9,7 +10,7 @@ function Lightbox({ item, onClose }) {
     <div className="lightbox-backdrop" onClick={onClose}>
       <div className="lightbox-container" onClick={(e) => e.stopPropagation()}>
         <button className="lightbox-close" onClick={onClose} aria-label="Close Lightbox">
-          ✕
+          <X size={18} strokeWidth={2} />
         </button>
 
         <div className="lightbox-media-wrapper">

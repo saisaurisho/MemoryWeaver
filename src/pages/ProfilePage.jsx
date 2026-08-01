@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import AppLayout from "../components/layout/AppLayout";
 import { authAPI } from "../services/api";
+import { Loader2, User, Mail, Shield, Calendar, BookOpen, LogOut, Trash2, Camera, ChevronRight, Check } from "lucide-react";
 import Toast from "../components/common/Toast";
 
 function ProfilePage() {
@@ -21,7 +22,6 @@ function ProfilePage() {
         }
       } catch (err) {
         setError(err.message || "Failed to load user profile.");
-        // Redirect to login if unauthorized
         setTimeout(() => navigate("/login"), 2000);
       } finally {
         setIsLoading(false);
@@ -49,75 +49,194 @@ function ProfilePage() {
 
   const userInitials = userProfile?.name
     ? userProfile.name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2)
-    : "G";
+    : "MW";
+
+  const joinedDate = userProfile?.createdAt
+    ? new Date(userProfile.createdAt).toLocaleDateString("en-US", { month: "long", year: "numeric" })
+    : "N/A";
+
+  if (isLoading) {
+    return (
+      <AppLayout title="Profile" subtitle="YOUR ACCOUNT">
+        <div className="empty-state-container" style={{ paddingTop: "80px" }}>
+          <div className="empty-state-icon-ring">
+            <Loader2 size={28} strokeWidth={1.8} style={{ animation: "spin 1s linear infinite" }} />
+          </div>
+          <h3 className="empty-state-title">Loading your profile…</h3>
+        </div>
+      </AppLayout>
+    );
+  }
+
+  if (error) {
+    return (
+      <AppLayout title="Profile" subtitle="YOUR ACCOUNT">
+        <div className="empty-state-container">
+          <div className="empty-state-icon-ring" style={{ borderColor: "rgba(239,68,68,0.4)", color: "#ef4444" }}>
+            <User size={28} strokeWidth={1.8} />
+          </div>
+          <h3 className="empty-state-title">Session Error</h3>
+          <p className="empty-state-body">{error}</p>
+          <p style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>Redirecting to login…</p>
+        </div>
+      </AppLayout>
+    );
+  }
 
   return (
-    <AppLayout title="Profile Workspace" subtitle="USER ACCOUNT ACCOUNTABILITY">
-      <div className="profile-page-container" style={{ maxWidth: "680px", margin: "0 auto" }}>
-        
-        {isLoading ? (
-          <div className="rag-thinking-state">
-            <div className="thinking-spinner">◈</div>
-            <h3>Loading Profile...</h3>
-          </div>
-        ) : error ? (
-          <div className="ai-summary-card" style={{ border: "1px solid rgba(239,68,68,0.4)", background: "rgba(239,68,68,0.05)" }}>
-            <p style={{ color: "#ef4444" }}>{error}</p>
-            <p style={{ fontSize: "0.8rem", color: "#a1a1aa", marginTop: "8px" }}>Redirecting to login portal...</p>
-          </div>
-        ) : (
-          <div className="settings-card">
-            <div style={{ display: "flex", alignItems: "center", gap: "20px", marginBottom: "24px" }}>
-              <div style={{
-                width: "80px",
-                height: "80px",
-                borderRadius: "50%",
-                background: "var(--accent-transparent)",
-                border: "2px solid var(--accent-primary)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontSize: "1.8rem",
-                fontWeight: "bold",
-                color: "var(--accent-primary)"
-              }}>
-                {userInitials}
-              </div>
-              <div>
-                <h2 style={{ color: "#fff", margin: 0, fontSize: "1.6rem" }}>{userProfile.name}</h2>
-                <p style={{ color: "var(--text-secondary)", margin: "4px 0 0 0" }}>{userProfile.email}</p>
-              </div>
+    <AppLayout title="Profile" subtitle="YOUR ACCOUNT">
+      <div className="profile-page-layout">
+
+        {/* ─── PROFILE HEADER CARD ─── */}
+        <div className="profile-header-card">
+          <div className="profile-avatar-area">
+            <div className="profile-avatar-xl">
+              {userInitials}
             </div>
+            <button className="profile-avatar-change-btn" aria-label="Change avatar">
+              <Camera size={14} strokeWidth={2} />
+            </button>
+          </div>
+          <div className="profile-header-info">
+            <h2 className="profile-display-name">{userProfile.name}</h2>
+            <p className="profile-display-email">{userProfile.email}</p>
+            <div className="profile-header-badges">
+              <span className="profile-header-badge">
+                <Calendar size={12} strokeWidth={2} /> Joined {joinedDate}
+              </span>
+              <span className="profile-header-badge">
+                <BookOpen size={12} strokeWidth={2} /> Memory Keeper
+              </span>
+              {userProfile.twoFactorEnabled && (
+                <span className="profile-header-badge green">
+                  <Check size={12} strokeWidth={2.5} /> 2FA Active
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
 
-            <div style={{ borderTop: "1px solid var(--border-color-subtle)", paddingTop: "20px", marginTop: "10px" }}>
-              <h4 style={{ color: "var(--accent-primary)", textTransform: "uppercase", fontSize: "0.75rem", letterSpacing: "1px", marginBottom: "15px" }}>
-                Account Controls
-              </h4>
+        {/* ─── TWO COLUMN GRID ─── */}
+        <div className="profile-sections-grid">
 
-              <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "rgba(255,255,255,0.02)", padding: "16px", borderRadius: "12px", border: "1px solid var(--border-color-subtle)" }}>
-                  <div>
-                    <strong style={{ color: "#fff", fontSize: "0.9rem" }}>Log Out of Session</strong>
-                    <p style={{ color: "var(--text-secondary)", fontSize: "0.78rem", margin: "4px 0 0 0" }}>Safely sign out of your digital memory vault.</p>
+          {/* LEFT COLUMN */}
+          <div className="profile-sections-col">
+
+            {/* Personal Information */}
+            <div className="profile-section-card">
+              <div className="profile-section-header">
+                <span className="profile-section-label">Personal Information</span>
+              </div>
+              <div className="profile-info-rows">
+                <div className="profile-info-row">
+                  <div className="profile-info-icon"><User size={16} strokeWidth={2} /></div>
+                  <div className="profile-info-content">
+                    <span className="profile-info-label">Full Name</span>
+                    <span className="profile-info-value">{userProfile.name}</span>
                   </div>
-                  <button onClick={handleLogout} className="secondary-button compact" style={{ minHeight: "38px", background: "rgba(255,255,255,0.05)" }}>
-                    Logout
-                  </button>
+                  <button className="profile-info-edit-btn"><ChevronRight size={14} strokeWidth={2} /></button>
                 </div>
-
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "rgba(239, 68, 68, 0.03)", padding: "16px", borderRadius: "12px", border: "1px solid rgba(239, 68, 68, 0.15)" }}>
-                  <div>
-                    <strong style={{ color: "#ef4444", fontSize: "0.9rem" }}>Delete Memory Account</strong>
-                    <p style={{ color: "var(--text-secondary)", fontSize: "0.78rem", margin: "4px 0 0 0" }}>Permanently wipe your profile and indices from the databases.</p>
+                <div className="profile-info-row">
+                  <div className="profile-info-icon"><Mail size={16} strokeWidth={2} /></div>
+                  <div className="profile-info-content">
+                    <span className="profile-info-label">Email Address</span>
+                    <span className="profile-info-value">{userProfile.email}</span>
                   </div>
-                  <button onClick={() => setShowDeleteConfirm(true)} className="primary-button compact" style={{ minHeight: "38px", background: "linear-gradient(135deg, #ef4444, #b91c1c)", borderColor: "rgba(239,68,68,0.2)" }}>
-                    Delete Account
-                  </button>
+                  <button className="profile-info-edit-btn"><ChevronRight size={14} strokeWidth={2} /></button>
                 </div>
               </div>
             </div>
+
+            {/* Security */}
+            <div className="profile-section-card">
+              <div className="profile-section-header">
+                <span className="profile-section-label">Security</span>
+              </div>
+              <div className="profile-info-rows">
+                <div className="profile-info-row">
+                  <div className="profile-info-icon"><Shield size={16} strokeWidth={2} /></div>
+                  <div className="profile-info-content">
+                    <span className="profile-info-label">Two-Factor Authentication</span>
+                    <span className="profile-info-value">
+                      {userProfile.twoFactorEnabled ? "Enabled" : "Not Enabled"}
+                    </span>
+                  </div>
+                  <button className="profile-info-edit-btn"><ChevronRight size={14} strokeWidth={2} /></button>
+                </div>
+                <div className="profile-info-row">
+                  <div className="profile-info-icon"><Shield size={16} strokeWidth={2} /></div>
+                  <div className="profile-info-content">
+                    <span className="profile-info-label">Password</span>
+                    <span className="profile-info-value">••••••••••</span>
+                  </div>
+                  <button className="profile-info-edit-btn"><ChevronRight size={14} strokeWidth={2} /></button>
+                </div>
+              </div>
+            </div>
+
           </div>
-        )}
+
+          {/* RIGHT COLUMN */}
+          <div className="profile-sections-col">
+
+            {/* Account Statistics */}
+            <div className="profile-section-card">
+              <div className="profile-section-header">
+                <span className="profile-section-label">Memory Statistics</span>
+              </div>
+              <div className="profile-stats-grid">
+                <div className="profile-stat-item">
+                  <span className="profile-stat-value">—</span>
+                  <span className="profile-stat-label">Memories</span>
+                </div>
+                <div className="profile-stat-item">
+                  <span className="profile-stat-value">—</span>
+                  <span className="profile-stat-label">Media Files</span>
+                </div>
+                <div className="profile-stat-item">
+                  <span className="profile-stat-value">—</span>
+                  <span className="profile-stat-label">Places</span>
+                </div>
+                <div className="profile-stat-item">
+                  <span className="profile-stat-value">—</span>
+                  <span className="profile-stat-label">People</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Account Actions */}
+            <div className="profile-section-card">
+              <div className="profile-section-header">
+                <span className="profile-section-label">Account Actions</span>
+              </div>
+              <div className="profile-action-rows">
+                <div className="profile-action-row">
+                  <div className="profile-action-info">
+                    <span className="profile-action-name">Sign Out</span>
+                    <span className="profile-action-desc">End your current session securely</span>
+                  </div>
+                  <button className="secondary-button compact" onClick={handleLogout}>
+                    <LogOut size={14} strokeWidth={2} /> Log Out
+                  </button>
+                </div>
+                <div className="profile-action-row danger">
+                  <div className="profile-action-info">
+                    <span className="profile-action-name danger">Delete Account</span>
+                    <span className="profile-action-desc">Permanently remove all data and credentials</span>
+                  </div>
+                  <button
+                    className="primary-button compact"
+                    style={{ background: "linear-gradient(135deg, #ef4444, #b91c1c)", borderColor: "rgba(239,68,68,0.2)" }}
+                    onClick={() => setShowDeleteConfirm(true)}
+                  >
+                    <Trash2 size={14} strokeWidth={2} /> Delete
+                  </button>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
       </div>
 
       {/* DELETE CONFIRMATION DIALOG */}
@@ -130,7 +249,7 @@ function ProfilePage() {
             </div>
             <div style={{ margin: "16px 0 24px 0" }}>
               <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem", lineHeight: "1.5" }}>
-                Are you absolutely sure you want to delete your MemoryWeaver account? This operation is irreversible and will delete your credentials and associated index archives.
+                This action is <strong>irreversible</strong>. Your credentials, memories index, and all associated data will be permanently removed from MemoryWeaver.
               </p>
             </div>
             <div className="modal-actions">
@@ -148,6 +267,13 @@ function ProfilePage() {
           </div>
         </div>
       )}
+
+      <style>{`
+        @keyframes spin {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
+        }
+      `}</style>
 
       <Toast message={toast?.message} type={toast?.type} onClose={() => setToast(null)} />
     </AppLayout>

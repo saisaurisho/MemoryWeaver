@@ -15,6 +15,7 @@ import PlaceDetailPage from "./pages/PlaceDetailPage";
 import SourcesPage from "./pages/SourcesPage";
 import SettingsPage from "./pages/SettingsPage";
 import ProfilePage from "./pages/ProfilePage";
+import NotificationsPage from "./pages/NotificationsPage";
 
 import { MemSpaceProvider } from "./context/MemSpaceContext";
 import ProtectedRoute from "./components/common/ProtectedRoute";
@@ -41,6 +42,7 @@ function App() {
         <Route path="/sources" element={<ProtectedRoute><SourcesPage /></ProtectedRoute>} />
         <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
         <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
+        <Route path="/notifications" element={<ProtectedRoute><NotificationsPage /></ProtectedRoute>} />
       </Routes>
     </MemSpaceProvider>
   );

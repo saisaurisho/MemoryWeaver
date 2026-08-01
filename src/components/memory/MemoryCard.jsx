@@ -1,9 +1,10 @@
 import { useNavigate } from "react-router-dom";
+import { MapPin, Camera, Users, Heart, Archive } from "lucide-react";
 
 function MemoryCard({ memory, layout = "grid", isMultiSelectActive = false, isSelected = false, onSelectToggle, onFavoriteToggle, onArchiveToggle }) {
   const navigate = useNavigate();
 
-  const handleCardClick = (e) => {
+  const handleCardClick = () => {
     // If multi-select is active or user clicked a button/checkbox, don't trigger navigate
     if (isMultiSelectActive) {
       if (onSelectToggle) onSelectToggle(memory.id);
@@ -85,10 +86,10 @@ function MemoryCard({ memory, layout = "grid", isMultiSelectActive = false, isSe
         {!isList && (
           <div className="card-top-badges">
             <span className="location-badge">
-              📍 {memory.location}
+              <MapPin size={14} strokeWidth={2} /> {memory.location}
             </span>
             <span className="media-count-badge">
-              📸 {memory.mediaCount}
+              <Camera size={14} strokeWidth={2} /> {memory.mediaCount}
             </span>
           </div>
         )}
@@ -117,7 +118,7 @@ function MemoryCard({ memory, layout = "grid", isMultiSelectActive = false, isSe
                   if (onFavoriteToggle) onFavoriteToggle(memory.id);
                 }}
               >
-                ♥
+                <Heart size={18} strokeWidth={2} fill={memory.favorite ? "#ef4444" : "none"} />
               </button>
               <button 
                 title={memory.archived ? "Unarchive" : "Archive"}
@@ -127,7 +128,7 @@ function MemoryCard({ memory, layout = "grid", isMultiSelectActive = false, isSe
                   if (onArchiveToggle) onArchiveToggle(memory.id);
                 }}
               >
-                📥
+                <Archive size={18} strokeWidth={2} />
               </button>
             </div>
           </div>
@@ -145,8 +146,8 @@ function MemoryCard({ memory, layout = "grid", isMultiSelectActive = false, isSe
           </div>
 
           <div className="card-people-avatars">
-            <span className="people-badge">
-              👥 {memory.peopleCount || memory.peopleIds?.length || 1}
+            <span className="people-badge" style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+              <Users size={16} strokeWidth={2} /> {memory.peopleCount || memory.peopleIds?.length || 1}
             </span>
           </div>
         </div>

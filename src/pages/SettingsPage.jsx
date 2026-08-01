@@ -3,10 +3,10 @@ import AppLayout from "../components/layout/AppLayout";
 import Toast from "../components/common/Toast";
 import { applyTheme } from "../utils/theme";
 import { useMemSpace } from "../context/MemSpaceContext";
-import { authAPI } from "../services/api";
+import { authAPI, memspacesAPI } from "../services/api";
 
 function SettingsPage() {
-  const { memSpaces, activeMemSpace, createSpace } = useMemSpace();
+  const { memSpaces, activeMemSpace } = useMemSpace();
   const [theme, setTheme] = useState(() => localStorage.getItem("mw-theme") || "memory");
   const [accent, setAccent] = useState(() => localStorage.getItem("mw-accent") || "default");
   
@@ -51,7 +51,6 @@ function SettingsPage() {
     }
   });
 
-  const [privacySharing, setPrivacySharing] = useState(true);
   const [autoIndexing, setAutoIndexing] = useState(true);
   const [vectorDbProvider, setVectorDbProvider] = useState("ChromaDB (Local)");
   const [toast, setToast] = useState(null);
@@ -115,7 +114,7 @@ function SettingsPage() {
         setTotpSecret(data.secret || "MW-2FA-ABCD123");
         setTotQrCode(data.qrCodeUrl || `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=otpauth://totp/MemoryWeaver?secret=MW-2FA-ABCD123&issuer=MemoryWeaver`);
         setShow2faSetup(true);
-      } catch (err) {
+      } catch {
         setTotpSecret("MW-2FA-MOCKSECRET");
         setTotQrCode(`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=otpauth://totp/MemoryWeaver?secret=MW-2FA-MOCKSECRET&issuer=MemoryWeaver`);
         setShow2faSetup(true);
@@ -174,18 +173,7 @@ function SettingsPage() {
 
     // Call API / invite route
     try {
-      const token = localStorage.getItem("token");
-      const headers = token ? { Authorization: `Bearer ${token}` } : {};
-      const res = await fetch(`http://localhost:5000/api/memspaces/${activeMemSpace.id || 'personal'}/invite`, {
-        method: "POST",
-        headers: {
-          ...headers,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({ email: inviteEmail, role: inviteRole })
-      });
-      const data = await res.json();
-      
+      const data = await memspacesAPI.invite(activeMemSpace.id || 'personal', inviteEmail, inviteRole);
       const newContributor = {
         email: inviteEmail,
         role: inviteRole,
@@ -194,7 +182,7 @@ function SettingsPage() {
       setContributors(prev => [...prev, newContributor]);
       setInviteEmail("");
       setToast({ message: data.message || `Invite sent to ${inviteEmail}`, type: "success" });
-    } catch (e) {
+    } catch {
       // Fallback local addition
       const newContributor = {
         email: inviteEmail,

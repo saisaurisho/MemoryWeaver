@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import { X } from "lucide-react";
 
 function CustomDialog({
   isOpen,
@@ -14,16 +15,9 @@ function CustomDialog({
   onClose
 }) {
   const [inputValue, setInputValue] = useState(defaultValue);
-  const [selectValue, setSelectValue] = useState("");
-
-  useEffect(() => {
-    if (isOpen) {
-      setInputValue(defaultValue);
-      if (options.length > 0) {
-        setSelectValue(options[0].id || options[0].value || "");
-      }
-    }
-  }, [isOpen, defaultValue, options]);
+  const [selectValue, setSelectValue] = useState(() => {
+    return options.length > 0 ? options[0].id || options[0].value || "" : "";
+  });
 
   if (!isOpen) return null;
 
@@ -73,13 +67,12 @@ function CustomDialog({
               background: "transparent",
               border: "none",
               color: "var(--text-secondary)",
-              fontSize: "20px",
               cursor: "pointer",
               padding: "4px"
             }}
             aria-label="Close"
           >
-            ✕
+            <X size={20} strokeWidth={2} />
           </button>
         </div>
 

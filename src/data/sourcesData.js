@@ -1,3 +1,5 @@
+import { Camera, Smartphone, Package, FileText, UsersRound } from "lucide-react";
+
 // Sources Mock Data for MemoryWeaver
 
 export const MOCK_SOURCES = [
@@ -6,7 +8,7 @@ export const MOCK_SOURCES = [
     name: "Google Photos",
     category: "Cloud Media",
     description: "Import photo libraries, geotags, faces, and album metadata directly.",
-    icon: "📸",
+    icon: Camera,
     status: "Connected",
     connectedAccount: "user.memory@gmail.com",
     lastSynced: "2 hours ago",
@@ -20,7 +22,7 @@ export const MOCK_SOURCES = [
     name: "Device Photos",
     category: "Local Storage",
     description: "Direct folder import from phone, camera SD card, or computer drive.",
-    icon: "📱",
+    icon: Smartphone,
     status: "Connected",
     connectedAccount: "Local Device Folder (/DCIM/Camera)",
     lastSynced: "Just now",
@@ -34,7 +36,7 @@ export const MOCK_SOURCES = [
     name: "Google Takeout ZIP",
     category: "ZIP Archive",
     description: "Ingest entire Google Takeout ZIP files. Extracts dates, camera descriptions, and metadata.",
-    icon: "📦",
+    icon: Package,
     status: "Ready to Import",
     connectedAccount: "No ZIP uploaded yet",
     lastSynced: "Never",
@@ -48,7 +50,7 @@ export const MOCK_SOURCES = [
     name: "Documents",
     category: "Files",
     description: "OCR flight tickets, hotel reservations, itineraries, and diary notes.",
-    icon: "📄",
+    icon: FileText,
     status: "Ready to Import",
     connectedAccount: "PDF / Screenshots Storage",
     lastSynced: "3 days ago",
@@ -62,7 +64,7 @@ export const MOCK_SOURCES = [
     name: "Invite Contributor",
     category: "Collaboration",
     description: "Enable friends or family members to sync or upload memories to your timelines.",
-    icon: "👥",
+    icon: UsersRound,
     status: "Not Connected",
     connectedAccount: "No contributors active",
     lastSynced: "Never",
