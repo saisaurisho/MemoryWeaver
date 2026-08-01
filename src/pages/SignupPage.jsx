@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { GoogleLogin } from "@react-oauth/google";
 
 import Input from "../components/Input";
 import PasswordInput from "../components/PasswordInput";
@@ -20,7 +21,6 @@ function SignupPage() {
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const [isGoogleModalOpen, setIsGoogleModalOpen] = useState(false);
 
   function handleChange(event) {
     const { name, value, type, checked } = event.target;
@@ -90,13 +90,12 @@ function SignupPage() {
     }
   }
 
-  async function handleGoogleLogin(name, email) {
+  async function handleGoogleSuccess(credentialResponse) {
     setIsLoading(true);
-    setIsGoogleModalOpen(false);
     setSubmitError("");
 
     try {
-      await authAPI.googleLogin(name, email);
+      await authAPI.googleLogin(credentialResponse.credential);
       navigate("/dashboard");
     } catch (err) {
       setSubmitError(err.message || "Failed to sign in with Google.");
@@ -138,7 +137,6 @@ function SignupPage() {
           <div className="auth-memory-node node-three">+</div>
         </div>
       </div>
-
       <div className="auth-form-side">
         <div className="auth-form-container">
           <div className="auth-form-heading">
@@ -208,7 +206,10 @@ function SignupPage() {
                 <span>I agree to the Terms of Service and Privacy Policy.</span>
               </label>
 
-              {errors.terms && <span className="error-message">{errors.terms}</span>}
+              {errors.terms && (
+                <span className="error-message">{errors.terms}</span>
+              )}
+
             </div>
 
             <Button type="submit" className="auth-submit" disabled={isLoading}>
@@ -217,71 +218,24 @@ function SignupPage() {
 
             <div
               className="auth-divider"
-              style={{ textAlign: "center", margin: "15px 0", color: "#555560", fontSize: "0.78rem" }}
+              style={{
+                textAlign: "center",
+                margin: "15px 0",
+                color: "#555560",
+                fontSize: "0.78rem",
+              }}
             >
               <span>OR</span>
             </div>
 
-            <button
-              type="button"
-              className="google-login-btn"
-              onClick={() => setIsGoogleModalOpen(true)}
-              disabled={isLoading}
-            >
-              <img
-                src="https://www.svgrepo.com/show/355037/google.svg"
-                alt="Google Logo"
-                className="google-icon"
+            <div style={{ display: "flex", justifyContent: "center" }}>
+              <GoogleLogin
+                onSuccess={handleGoogleSuccess}
+                onError={() => setSubmitError("Google login failed.")}
               />
-              Continue with Google
-            </button>
-          </form>
-
-          {isGoogleModalOpen && (
-            <div className="google-modal-backdrop" onClick={() => setIsGoogleModalOpen(false)}>
-              <div className="google-modal-container" onClick={(e) => e.stopPropagation()}>
-                <div className="google-modal-header">
-                  <img
-                    src="https://www.svgrepo.com/show/355037/google.svg"
-                    alt="Google Logo"
-                    className="google-logo-large"
-                  />
-                  <h3>Sign in with Google</h3>
-                  <p>to continue to MemoryWeaver</p>
-                </div>
-
-                <div className="google-accounts-list">
-                  <button
-                    className="google-account-item"
-                    onClick={() => handleGoogleLogin("Google User", "google.user@gmail.com")}
-                  >
-                    <div className="google-avatar-circle">G</div>
-                    <div className="google-account-details">
-                      <strong>Google User</strong>
-                      <span>google.user@gmail.com</span>
-                    </div>
-                  </button>
-
-                  <button
-                    className="google-account-item"
-                    onClick={() => handleGoogleLogin("Saisaran", "saisaran.dev@gmail.com")}
-                  >
-                    <div className="google-avatar-circle">S</div>
-                    <div className="google-account-details">
-                      <strong>Saisaran</strong>
-                      <span>saisaran.dev@gmail.com</span>
-                    </div>
-                  </button>
-                </div>
-
-                <div className="google-modal-footer">
-                  <button className="google-cancel-btn" onClick={() => setIsGoogleModalOpen(false)}>
-                    Cancel
-                  </button>
-                </div>
-              </div>
             </div>
-          )}
+
+          </form>
 
           <p className="auth-switch">
             Already have an account?

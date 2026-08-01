@@ -1,11 +1,14 @@
 import express from "express";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
+import { OAuth2Client } from "google-auth-library";
 import User from "../models/User.js";
 import { protect } from "../middleware/auth.js";
 import { seedUserData } from "../utils/seeder.js";
 
 const router = express.Router();
+
+const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 // Helper to generate JWT
 const generateToken = (id) => {
@@ -90,14 +93,18 @@ router.get("/me", protect, async (req, res) => {
   });
 });
 
-// @desc    Google login (simulated OAuth)
+// @desc    Google login (real OAuth verification)
 // @route   POST /api/auth/google
 // @access  Public
 router.post("/google", async (req, res) => {
-  const { email, name } = req.body;
-  const emailLower = email.toLowerCase().trim();
+  const { credential } = req.body;
+
+  if (!credential) {
+    return res.status(400).json({ message: "Missing Google credential" });
+  }
 
   try {
+<<<<<<< HEAD
     let user = await User.findOne({ email: emailLower });
     let isNewUser = false;
     if (!user) {
@@ -105,6 +112,52 @@ router.post("/google", async (req, res) => {
       const randomPassword = Math.random().toString(36).substring(2, 12);
       user = await User.create({ name, email: emailLower, password: randomPassword });
       isNewUser = true;
+=======
+    const ticket = await googleClient.verifyIdToken({
+      idToken: credential,
+      audience: process.env.GOOGLE_CLIENT_ID,
+    });
+
+    const payload = ticket.getPayload();
+    const emailLower = payload.email.toLowerCase().trim();
+    const name = payload.name;
+
+    if (isMongoConnected()) {
+      let user = await User.findOne({ email: emailLower });
+      if (!user) {
+        const randomPassword = Math.random().toString(36).substring(2, 12);
+        user = await User.create({ name, email: emailLower, password: randomPassword });
+      }
+      return res.json({
+        token: generateToken(user._id),
+        user: {
+          id: user._id,
+          name: user.name,
+          email: user.email,
+        },
+      });
+    } else {
+      let user = fallbackUsers.find((u) => u.email === emailLower);
+      if (!user) {
+        const salt = await bcrypt.genSalt(10);
+        const hashedPassword = await bcrypt.hash(Math.random().toString(36).substring(2, 12), salt);
+        user = {
+          id: `mock-id-${Date.now()}`,
+          name: name.trim(),
+          email: emailLower,
+          password: hashedPassword,
+        };
+        fallbackUsers.push(user);
+      }
+      return res.json({
+        token: generateToken(user.id),
+        user: {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+        },
+      });
+>>>>>>> b061d513bbbf261a6e4b321e60d9d8be4c5beaad
     }
     
     if (isNewUser) {
@@ -120,7 +173,8 @@ router.post("/google", async (req, res) => {
       },
     });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error("Google verification failed:", error.message);
+    res.status(401).json({ message: "Invalid Google token" });
   }
 });
 
@@ -159,7 +213,6 @@ router.post("/2fa/verify", protect, async (req, res) => {
   const { code, enable } = req.body;
 
   try {
-    // Basic verification - simulate code validation (e.g. accepts 123456 or matches some basic rule)
     if (enable && code !== "123456" && code !== "000000") {
       return res.status(400).json({ message: "Invalid 6-digit TOTP verification code" });
     }
