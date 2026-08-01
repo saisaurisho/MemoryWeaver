@@ -1,6 +1,5 @@
 import express from "express";
 import jwt from "jsonwebtoken";
-import bcrypt from "bcryptjs";
 import { OAuth2Client } from "google-auth-library";
 import User from "../models/User.js";
 import { protect } from "../middleware/auth.js";
@@ -10,9 +9,10 @@ const router = express.Router();
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
-// Helper to generate JWT
+// Generate JWT
 const generateToken = (id) => {
   const jwtSecret = process.env.JWT_SECRET;
+
   if (!jwtSecret) {
     throw new Error("JWT_SECRET must be set in environment variables.");
   }
@@ -22,47 +22,53 @@ const generateToken = (id) => {
   });
 };
 
-// @desc    Register a new user
-// @route   POST /api/auth/register
-// @access  Public
+
+// ===================== REGISTER =====================
+
 router.post("/register", async (req, res) => {
   const { name, email, password } = req.body;
 
   try {
     const userExists = await User.findOne({ email });
+
     if (userExists) {
-      return res.status(400).json({ message: "User already exists with this email" });
+      return res
+        .status(400)
+        .json({ message: "User already exists with this email" });
     }
 
-    const user = await User.create({ name, email, password });
-    if (user) {
-      // Seed default memories, people, places for the user
-      await seedUserData(user._id.toString());
+    const user = await User.create({
+      name,
+      email,
+      password,
+    });
 
-      return res.status(201).json({
-        token: generateToken(user._id),
-        user: {
-          id: user._id,
-          name: user.name,
-          email: user.email,
-        },
-      });
-    }
+    await seedUserData(user._id.toString());
 
-    res.status(400).json({ message: "Invalid user data" });
+    res.status(201).json({
+      token: generateToken(user._id),
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+      },
+    });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    res.status(500).json({
+      message: error.message,
+    });
   }
 });
 
-// @desc    Authenticate a user & get token
-// @route   POST /api/auth/login
-// @access  Public
+
+// ===================== LOGIN =====================
+
 router.post("/login", async (req, res) => {
   const { email, password } = req.body;
 
   try {
     const user = await User.findOne({ email });
+
     if (user && (await user.comparePassword(password))) {
       return res.json({
         token: generateToken(user._id),
@@ -74,15 +80,19 @@ router.post("/login", async (req, res) => {
       });
     }
 
-    res.status(401).json({ message: "Invalid email or password" });
+    res.status(401).json({
+      message: "Invalid email or password",
+    });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    res.status(500).json({
+      message: error.message,
+    });
   }
 });
 
-// @desc    Get user profile
-// @route   GET /api/auth/me
-// @access  Private
+
+// ===================== PROFILE =====================
+
 router.get("/me", protect, async (req, res) => {
   res.json({
     user: {
@@ -93,73 +103,47 @@ router.get("/me", protect, async (req, res) => {
   });
 });
 
-// @desc    Google login (real OAuth verification)
-// @route   POST /api/auth/google
-// @access  Public
+
+// ===================== GOOGLE LOGIN =====================
+
 router.post("/google", async (req, res) => {
   const { credential } = req.body;
 
   if (!credential) {
-    return res.status(400).json({ message: "Missing Google credential" });
+    return res
+      .status(400)
+      .json({ message: "Missing Google credential" });
   }
 
   try {
-<<<<<<< HEAD
-    let user = await User.findOne({ email: emailLower });
-    let isNewUser = false;
-    if (!user) {
-      // Create user if not exists
-      const randomPassword = Math.random().toString(36).substring(2, 12);
-      user = await User.create({ name, email: emailLower, password: randomPassword });
-      isNewUser = true;
-=======
     const ticket = await googleClient.verifyIdToken({
       idToken: credential,
       audience: process.env.GOOGLE_CLIENT_ID,
     });
 
     const payload = ticket.getPayload();
-    const emailLower = payload.email.toLowerCase().trim();
-    const name = payload.name;
 
-    if (isMongoConnected()) {
-      let user = await User.findOne({ email: emailLower });
-      if (!user) {
-        const randomPassword = Math.random().toString(36).substring(2, 12);
-        user = await User.create({ name, email: emailLower, password: randomPassword });
-      }
-      return res.json({
-        token: generateToken(user._id),
-        user: {
-          id: user._id,
-          name: user.name,
-          email: user.email,
-        },
+    const email = payload.email.toLowerCase().trim();
+    const name = payload.name.trim();
+
+    let user = await User.findOne({ email });
+
+    let isNewUser = false;
+
+    if (!user) {
+      const randomPassword = Math.random()
+        .toString(36)
+        .substring(2, 12);
+
+      user = await User.create({
+        name,
+        email,
+        password: randomPassword,
       });
-    } else {
-      let user = fallbackUsers.find((u) => u.email === emailLower);
-      if (!user) {
-        const salt = await bcrypt.genSalt(10);
-        const hashedPassword = await bcrypt.hash(Math.random().toString(36).substring(2, 12), salt);
-        user = {
-          id: `mock-id-${Date.now()}`,
-          name: name.trim(),
-          email: emailLower,
-          password: hashedPassword,
-        };
-        fallbackUsers.push(user);
-      }
-      return res.json({
-        token: generateToken(user.id),
-        user: {
-          id: user.id,
-          name: user.name,
-          email: user.email,
-        },
-      });
->>>>>>> b061d513bbbf261a6e4b321e60d9d8be4c5beaad
+
+      isNewUser = true;
     }
-    
+
     if (isNewUser) {
       await seedUserData(user._id.toString());
     }
@@ -173,60 +157,91 @@ router.post("/google", async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("Google verification failed:", error.message);
-    res.status(401).json({ message: "Invalid Google token" });
+    console.error("Google verification failed:", error);
+
+    return res.status(401).json({
+      message: "Invalid Google token",
+    });
   }
 });
 
-// @desc    Delete user account
-// @route   DELETE /api/auth/delete
-// @access  Private
+
+// ===================== DELETE ACCOUNT =====================
+
 router.delete("/delete", protect, async (req, res) => {
   try {
     await User.findByIdAndDelete(req.user._id);
-    res.json({ message: "Account deleted successfully" });
+
+    res.json({
+      message: "Account deleted successfully",
+    });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    res.status(500).json({
+      message: error.message,
+    });
   }
 });
 
-// @desc    Generate 2FA Secret & Setup TOTP
-// @route   POST /api/auth/2fa/setup
-// @access  Private
+
+// ===================== 2FA SETUP =====================
+
 router.post("/2fa/setup", protect, async (req, res) => {
   try {
-    const secret = `MW-2FA-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
-    const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=otpauth://totp/MemoryWeaver:${encodeURIComponent(req.user.email)}?secret=${secret}&issuer=MemoryWeaver`;
+    const secret = `MW-2FA-${Math.random()
+      .toString(36)
+      .substring(2, 8)
+      .toUpperCase()}`;
 
-    await User.findByIdAndUpdate(req.user._id, { twoFactorSecret: secret });
+    const qrCodeUrl =
+      `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=` +
+      `otpauth://totp/MemoryWeaver:${encodeURIComponent(
+        req.user.email
+      )}?secret=${secret}&issuer=MemoryWeaver`;
 
-    res.json({ secret, qrCodeUrl });
+    await User.findByIdAndUpdate(req.user._id, {
+      twoFactorSecret: secret,
+    });
+
+    res.json({
+      secret,
+      qrCodeUrl,
+    });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    res.status(500).json({
+      message: error.message,
+    });
   }
 });
 
-// @desc    Verify 2FA TOTP Code
-// @route   POST /api/auth/2fa/verify
-// @access  Private
+
+// ===================== VERIFY 2FA =====================
+
 router.post("/2fa/verify", protect, async (req, res) => {
   const { code, enable } = req.body;
 
   try {
     if (enable && code !== "123456" && code !== "000000") {
-      return res.status(400).json({ message: "Invalid 6-digit TOTP verification code" });
+      return res.status(400).json({
+        message: "Invalid 6-digit TOTP verification code",
+      });
     }
 
     const setEnabled = !!enable;
 
-    await User.findByIdAndUpdate(req.user._id, { twoFactorEnabled: setEnabled });
+    await User.findByIdAndUpdate(req.user._id, {
+      twoFactorEnabled: setEnabled,
+    });
 
     res.json({
-      message: setEnabled ? "Two-Factor Authentication activated successfully" : "Two-Factor Authentication deactivated",
-      twoFactorEnabled: setEnabled
+      message: setEnabled
+        ? "Two-Factor Authentication activated successfully"
+        : "Two-Factor Authentication deactivated",
+      twoFactorEnabled: setEnabled,
     });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    res.status(500).json({
+      message: error.message,
+    });
   }
 });
 

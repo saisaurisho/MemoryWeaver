@@ -223,13 +223,13 @@
   box-sizing: border-box;
 }
 
-html {
+/* html {
   scroll-behavior: smooth;
   zoom: 80%;
   min-height: 100dvh;
   height: 100%;
   scrollbar-gutter: stable;
-}
+} */
 
 html,
 body,
