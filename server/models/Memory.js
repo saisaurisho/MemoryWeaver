@@ -44,6 +44,9 @@ const MemorySchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    // NEW: flat list of every uploaded photo/video for this memory
+    // (separate from timeline[].media, which is for grouped timeline events)
+    media: [MediaItemSchema],
     aiSummary: String,
     sources: [MemorySourceSchema],
     timeline: [TimelineEventSchema],

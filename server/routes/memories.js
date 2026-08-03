@@ -1,6 +1,12 @@
 import express from "express";
 import Memory from "../models/Memory.js";
 import { protect } from "../middleware/auth.js";
+import { upload, getAlbumUrlPath } from "../middleware/upload.js";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const router = express.Router();
 
@@ -41,7 +47,7 @@ router.get("/:id", protect, async (req, res) => {
   }
 });
 
-// @desc    Create a new memory
+// @desc    Create a new memory (no media - JSON body only)
 // @route   POST /api/memories
 // @access  Private
 router.post("/", protect, async (req, res) => {
@@ -55,6 +61,115 @@ router.post("/", protect, async (req, res) => {
     res.status(400).json({ message: error.message });
   }
 });
+
+// @desc    Create a new memory WITH uploaded media (device files + Google Photos)
+// @route   POST /api/memories/upload
+// @access  Private
+// @body    multipart/form-data:
+//            - album        (string, required)  -> becomes Memory.title
+//            - description  (string, optional)
+//            - keepPrivate  ("true" | "false", optional string)
+//            - memSpaceId   (string, optional)
+//            - tags         (JSON stringified array, optional e.g. '["trip","family"]')
+//            - media        (files)  -> device-uploaded files
+//            - googleMedia  (files)  -> files sourced from Google Photos
+router.post(
+  "/upload",
+  protect,
+  upload.fields([
+    { name: "media", maxCount: 50 },
+    { name: "googleMedia", maxCount: 50 },
+  ]),
+  async (req, res) => {
+    const userId = req.user._id.toString();
+    const {
+      album,
+      description,
+      keepPrivate,
+      memSpaceId,
+      tags,
+    } = req.body;
+
+    if (!album || !album.trim()) {
+      return res.status(400).json({ message: "Album name is required" });
+    }
+
+    try {
+      const deviceFiles = req.files?.media || [];
+      const googleFiles = req.files?.googleMedia || [];
+      const isPrivate = keepPrivate === "true" || keepPrivate === true;
+
+      const baseUrl = `${req.protocol}://${req.get("host")}`;
+      const albumUrlPath = getAlbumUrlPath(userId, album);
+
+      const toMediaItem = (file, idx, source) => ({
+        id: `media-${Date.now()}-${idx}-${Math.round(Math.random() * 1e6)}`,
+        url: `${baseUrl}/uploads/memories/${albumUrlPath}/${file.filename}`,
+        caption: file.originalname,
+        source,
+        timestamp: new Date().toISOString(),
+      });
+
+      const deviceMediaItems = deviceFiles.map((f, i) =>
+        toMediaItem(f, i, "Device Upload")
+      );
+      const googleMediaItems = googleFiles.map((f, i) =>
+        toMediaItem(f, i, isPrivate ? "Private Google Photos" : "Google Photos")
+      );
+
+      const allMediaItems = [...deviceMediaItems, ...googleMediaItems];
+
+      if (allMediaItems.length === 0) {
+        return res.status(400).json({ message: "No media files were uploaded" });
+      }
+
+      let parsedTags = [];
+      if (tags) {
+        try {
+          parsedTags = JSON.parse(tags);
+        } catch {
+          parsedTags = [];
+        }
+      }
+
+      const sources = [];
+      if (deviceMediaItems.length > 0) {
+        sources.push({ name: "Device Upload", count: deviceMediaItems.length });
+      }
+      if (googleMediaItems.length > 0) {
+        sources.push({
+          name: isPrivate ? "Private Google Photos" : "Google Photos",
+          count: googleMediaItems.length,
+        });
+      }
+
+      const memory = await Memory.create({
+        userId,
+        memSpaceId: memSpaceId || "personal",
+        title: album.trim(),
+        description: description?.trim() || `Imported album "${album.trim()}"`,
+        coverImage: allMediaItems[0].url,
+        location: googleMediaItems.length > 0 ? "Google Photos" : "",
+        dateFormatted: "Recently Added",
+        mediaCount: allMediaItems.length,
+        sources,
+        tags: parsedTags,
+        timeline: [
+          {
+            title: "Uploaded Media",
+            time: new Date().toISOString(),
+            media: allMediaItems,
+          },
+        ],
+      });
+
+      return res.status(201).json(memory);
+    } catch (error) {
+      console.error("Memory upload failed:", error);
+      res.status(400).json({ message: error.message });
+    }
+  }
+);
 
 // @desc    Update a memory
 // @route   PUT /api/memories/:id
@@ -78,7 +193,7 @@ router.put("/:id", protect, async (req, res) => {
   }
 });
 
-// @desc    Delete a memory
+// @desc    Delete a memory (and its media files from disk)
 // @route   DELETE /api/memories/:id
 // @access  Private
 router.delete("/:id", protect, async (req, res) => {
@@ -90,7 +205,25 @@ router.delete("/:id", protect, async (req, res) => {
     if (!memory) {
       return res.status(404).json({ message: "Memory not found" });
     }
-    return res.json({ message: "Memory deleted successfully" });
+
+    // Delete physical media files from disk
+    const allMedia = memory.timeline?.flatMap((t) => t.media || []) || [];
+
+    for (const media of allMedia) {
+      if (!media.url) continue;
+
+      const uploadsIndex = media.url.indexOf("/uploads/");
+      if (uploadsIndex === -1) continue;
+
+      const relativePath = media.url.slice(uploadsIndex + 1); // "uploads/memories/..."
+      const filePath = path.join(__dirname, "..", relativePath);
+
+      fs.unlink(filePath, (err) => {
+        if (err) console.error(`Failed to delete file: ${filePath}`, err.message);
+      });
+    }
+
+    return res.json({ message: "Memory and associated media deleted successfully" });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

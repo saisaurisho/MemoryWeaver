@@ -56,7 +56,7 @@ function LoginPage() {
     setIsLoading(true);
     try {
       await authAPI.login(formData.email, formData.password);
-      navigate("/dashboard");
+      navigate("/dashboard",{ replace: true });
     } catch (err) {
       setSubmitError(err.message || "Invalid credentials, please try again.");
     } finally {
@@ -70,7 +70,7 @@ function LoginPage() {
 
     try {
       await authAPI.googleLogin(credentialResponse.credential);
-      navigate("/dashboard");
+      navigate("/dashboard",{ replace: true });
     } catch (err) {
       setSubmitError(err.message || "Failed to sign in with Google.");
     } finally {

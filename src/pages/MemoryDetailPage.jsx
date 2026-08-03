@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
-import { useParams, Link } from "react-router-dom";
-import { ArrowLeft, MapPin, Camera, Sparkles, Clock3, UsersRound, Image } from "lucide-react";
+import { useParams, useNavigate, Link } from "react-router-dom";
+import { ArrowLeft, MapPin, Camera, Sparkles, Clock3, UsersRound, Image, Trash2 } from "lucide-react";
 import AppLayout from "../components/layout/AppLayout";
 import TimelineEvent from "../components/memory/TimelineEvent";
 import Lightbox from "../components/common/Lightbox";
@@ -8,11 +8,13 @@ import { memoriesAPI, peopleAPI } from "../services/api";
 
 function MemoryDetailPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const [selectedMedia, setSelectedMedia] = useState(null);
   const [activeTab, setActiveTab] = useState("timeline");
   const [memory, setMemory] = useState(null);
   const [taggedPeople, setTaggedPeople] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   useEffect(() => {
     const fetchMemoryData = async () => {
@@ -34,6 +36,23 @@ function MemoryDetailPage() {
     };
     fetchMemoryData();
   }, [id]);
+
+  async function handleDeleteMemory() {
+    const confirmed = window.confirm(
+      "Delete this memory permanently? This will remove all photos, videos, and timeline data. This cannot be undone."
+    );
+    if (!confirmed) return;
+
+    setIsDeleting(true);
+    try {
+      await memoriesAPI.delete(id);
+      navigate("/memories", { replace: true });
+    } catch (err) {
+      console.error("Failed to delete memory", err);
+      alert(err.message || "Failed to delete memory. Please try again.");
+      setIsDeleting(false);
+    }
+  }
 
   if (loading) {
     return (
@@ -71,10 +90,34 @@ function MemoryDetailPage() {
         <div className="hero-overlay" style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", background: "rgba(0,0,0,0.5)", zIndex: 2 }}></div>
 
         <div className="hero-content-inner" style={{ position: "relative", zIndex: 3, textAlign: "left" }}>
-          <Link to="/memories" className="back-link" style={{ display: "inline-flex", alignItems: "center", gap: "6px", color: "rgba(255,255,255,0.8)", textDecoration: "none", marginBottom: "20px" }}>
-            <ArrowLeft size={16} strokeWidth={2} />
-            Back to Memories
-          </Link>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "20px" }}>
+            <Link to="/memories" className="back-link" style={{ display: "inline-flex", alignItems: "center", gap: "6px", color: "rgba(255,255,255,0.8)", textDecoration: "none" }}>
+              <ArrowLeft size={16} strokeWidth={2} />
+              Back to Memories
+            </Link>
+
+            <button
+              onClick={handleDeleteMemory}
+              disabled={isDeleting}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+                background: "rgba(220, 38, 38, 0.85)",
+                color: "#fff",
+                border: "none",
+                padding: "8px 14px",
+                borderRadius: "10px",
+                cursor: isDeleting ? "not-allowed" : "pointer",
+                fontSize: "0.85rem",
+                fontWeight: 600,
+                opacity: isDeleting ? 0.6 : 1,
+              }}
+            >
+              <Trash2 size={14} strokeWidth={2} />
+              {isDeleting ? "Deleting..." : "Delete Memory"}
+            </button>
+          </div>
 
           <div className="hero-meta-row" style={{ display: "flex", flexWrap: "wrap", gap: "10px", marginBottom: "15px" }}>
             <span className="hero-badge" style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: "rgba(255,255,255,0.2)", padding: "4px 10px", borderRadius: "20px", fontSize: "0.8rem" }}><MapPin size={14} strokeWidth={2} />{memory.location}</span>
@@ -315,4 +358,3 @@ function MemoryDetailPage() {
 }
 
 export default MemoryDetailPage;
-

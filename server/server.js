@@ -2,6 +2,8 @@ import express from "express";
 import mongoose from "mongoose";
 import cors from "cors";
 import dotenv from "dotenv";
+import path from "path";
+import { fileURLToPath } from "url";
 import authRoutes from "./routes/auth.js";
 import memoriesRoutes from "./routes/memories.js";
 import memspacesRoutes from "./routes/memspaces.js";
@@ -12,6 +14,9 @@ import peopleRoutes from "./routes/people.js";
 import placesRoutes from "./routes/places.js";
 
 dotenv.config();
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const app = express();
 
@@ -25,6 +30,9 @@ app.use(cors({
   credentials: true,
 }));
 app.use(express.json());
+
+// Serve uploaded photos/videos statically, e.g. GET /uploads/memories/<userId>/<filename>
+app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
 // Routes
 app.use("/api/auth", authRoutes);

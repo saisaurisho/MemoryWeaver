@@ -10,6 +10,7 @@ import MemoryDetailPage from "./pages/MemoryDetailPage";
 import TimelinePage from "./pages/TimelinePage";
 import PeoplePage from "./pages/PeoplePage";
 import PersonDetailPage from "./pages/PersonDetailPage";
+import PublicRoute from "./components/PublicRoute"
 import PlacesPage from "./pages/PlacesPage";
 import PlaceDetailPage from "./pages/PlaceDetailPage";
 import SourcesPage from "./pages/SourcesPage";
@@ -25,9 +26,9 @@ function App() {
     <MemSpaceProvider>
       <Routes>
         <Route path="/" element={<LandingPage />} />
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/signup" element={<SignupPage />} />
-        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/login" element={<PublicRoute><LoginPage /></PublicRoute>}/>
+        <Route path="/signup" element={ <PublicRoute> <SignupPage /> </PublicRoute>} />
+        <Route path="/forgot-password" element= {<PublicRoute><ForgotPasswordPage /></PublicRoute>} />
 
         {/* Protected Application Routes */}
         <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />

@@ -1,3 +1,9 @@
+import { useState, useEffect } from "react";
+import { useParams, useNavigate, Link } from "react-router-dom";
+import { ArrowLeft, MapPin, Camera, Sparkles, Clock3, UsersRound, Image, Trash2 } from "lucide-react";
+
+
+
 export const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
 // Get auth token from localStorage
