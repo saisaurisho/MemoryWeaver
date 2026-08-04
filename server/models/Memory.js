@@ -60,6 +60,18 @@ const MemorySchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    // Idempotency key: the client generates one UUID per "import attempt"
+    // and resends the SAME value on retries/double-submits. The unique+sparse
+    // index below means a second insert with the same (requestId) will throw
+    // a duplicate-key error instead of silently creating a second document.
+    // sparse: true so documents created without a requestId (e.g. via the
+    // plain POST /api/memories route) don't collide on a shared `null` value.
+    requestId: {
+      type: String,
+      index: true,
+      unique: true,
+      sparse: true,
+    },
   },
   {
     timestamps: true,

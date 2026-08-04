@@ -71,6 +71,11 @@ router.post("/", protect, async (req, res) => {
 //            - keepPrivate  ("true" | "false", optional string)
 //            - memSpaceId   (string, optional)
 //            - tags         (JSON stringified array, optional e.g. '["trip","family"]')
+//            - requestId    (string, required)   -> client-generated idempotency key,
+//                                                    e.g. crypto.randomUUID() created ONCE
+//                                                    per import attempt and resent unchanged
+//                                                    on any retry/double-submit of that
+//                                                    same attempt
 //            - media        (files)  -> device-uploaded files
 //            - googleMedia  (files)  -> files sourced from Google Photos
 router.post(
@@ -88,6 +93,7 @@ router.post(
       keepPrivate,
       memSpaceId,
       tags,
+      requestId,
     } = req.body;
 
     if (!album || !album.trim()) {
@@ -95,6 +101,19 @@ router.post(
     }
 
     try {
+      // --- Idempotency check -------------------------------------------------
+      // If this exact import attempt already succeeded (same user + same
+      // requestId), return the existing memory instead of creating a new one.
+      // This covers double-clicks, network-timeout retries, and React
+      // StrictMode double-invocations on the frontend, without relying on
+      // the client to behave perfectly.
+      if (requestId) {
+        const existing = await Memory.findOne({ userId, requestId });
+        if (existing) {
+          return res.status(200).json(existing);
+        }
+      }
+
       const deviceFiles = req.files?.media || [];
       const googleFiles = req.files?.googleMedia || [];
       const isPrivate = keepPrivate === "true" || keepPrivate === true;
@@ -143,25 +162,42 @@ router.post(
         });
       }
 
-      const memory = await Memory.create({
-        userId,
-        memSpaceId: memSpaceId || "personal",
-        title: album.trim(),
-        description: description?.trim() || `Imported album "${album.trim()}"`,
-        coverImage: allMediaItems[0].url,
-        location: googleMediaItems.length > 0 ? "Google Photos" : "",
-        dateFormatted: "Recently Added",
-        mediaCount: allMediaItems.length,
-        sources,
-        tags: parsedTags,
-        timeline: [
-          {
-            title: "Uploaded Media",
-            time: new Date().toISOString(),
-            media: allMediaItems,
-          },
-        ],
-      });
+      let memory;
+      try {
+        memory = await Memory.create({
+          userId,
+          requestId: requestId || undefined,
+          memSpaceId: memSpaceId || "personal",
+          title: album.trim(),
+          description: description?.trim() || `Imported album "${album.trim()}"`,
+          coverImage: allMediaItems[0].url,
+          location: googleMediaItems.length > 0 ? "Google Photos" : "",
+          dateFormatted: "Recently Added",
+          mediaCount: allMediaItems.length,
+          sources,
+          tags: parsedTags,
+          timeline: [
+            {
+              title: "Uploaded Media",
+              time: new Date().toISOString(),
+              media: allMediaItems,
+            },
+          ],
+        });
+      } catch (err) {
+        // Race condition fallback: two requests with the same requestId
+        // both passed the findOne check above before either finished
+        // writing. The unique index on requestId makes the second insert
+        // fail with Mongo error code 11000 — treat that as "already
+        // imported" and return the winning document instead of erroring.
+        if (err.code === 11000 && requestId) {
+          const winner = await Memory.findOne({ userId, requestId });
+          if (winner) {
+            return res.status(200).json(winner);
+          }
+        }
+        throw err;
+      }
 
       return res.status(201).json(memory);
     } catch (error) {

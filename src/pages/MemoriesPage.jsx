@@ -135,13 +135,20 @@ function MemoriesPage() {
     return newChips;
   }, [filterMemory, memoriesList, people, places]);
 
-  const handleAddMemory = async (newMem) => {
-    try {
-      await memoriesAPI.create(newMem);
-      await loadMemories();
-    } catch (err) {
-      console.error("Failed to add memory", err);
-    }
+  // FIXED: AddMemoryModal already saves the memory to MongoDB itself via
+  // POST /api/memories/upload (see AddMemoryModal.jsx handleSubmit). It then
+  // calls onAdd(savedMemory) purely to let this page refresh its list —
+  // NOT as a request to create another memory.
+  //
+  // The previous version of this function called `memoriesAPI.create(newMem)`
+  // here, which hits POST /api/memories (the plain JSON-only create route)
+  // and inserted a SECOND document for the same album, with the same title/
+  // description but no media files attached. That's what caused every
+  // imported album to appear twice in the UI and twice in MongoDB.
+  //
+  // The fix: just reload the list from the server. Do not create anything.
+  const handleAddMemory = async () => {
+    await loadMemories();
   };
 
   const handleFavoriteToggle = async (id) => {
