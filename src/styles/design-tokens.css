@@ -1,0 +1,158 @@
+/* =========================================================
+   MEMORYWEAVER — DESIGN TOKENS
+   Single source of truth for all design decisions.
+   ========================================================= */
+
+:root {
+
+  /* =================================================
+     SPACING SCALE
+     ================================================= */
+  --space-1:  4px;
+  --space-2:  8px;
+  --space-3:  12px;
+  --space-4:  16px;
+  --space-5:  20px;
+  --space-6:  24px;
+  --space-8:  32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-20: 80px;
+
+  /* =================================================
+     TYPOGRAPHY SCALE
+     ================================================= */
+  --text-xs:   0.72rem;   /* captions, timestamps, metadata labels */
+  --text-sm:   0.82rem;   /* secondary copy, nav item text */
+  --text-base: 0.92rem;   /* UI labels, descriptions */
+  --text-md:   1rem;      /* body copy */
+  --text-lg:   1.1rem;    /* large body, card descriptions */
+  --text-xl:   1.25rem;   /* sub-headings */
+  --text-2xl:  1.5rem;    /* section headings */
+  --text-3xl:  1.8rem;    /* page-level headings */
+  --text-4xl:  2.2rem;    /* major page titles */
+
+  /* =================================================
+     BORDER RADIUS SCALE
+     ================================================= */
+  --radius-xs:   4px;
+  --radius-sm:   8px;
+  --radius-md:   12px;
+  --radius-lg:   16px;
+  --radius-xl:   20px;
+  --radius-2xl:  24px;
+  --radius-3xl:  32px;
+  --radius-full: 9999px;
+
+  /* =================================================
+     CONTAINER WIDTHS
+     ================================================= */
+  --container-xs:  480px;
+  --container-sm:  760px;
+  --container-md:  960px;
+  --container-lg:  1200px;
+  --container-xl:  1400px;
+  --container-2xl: 1600px;
+
+  /* =================================================
+     SIDEBAR
+     ================================================= */
+  --sidebar-width: clamp(240px, 16vw, 270px);
+
+  /* =================================================
+     SHADOW SCALE
+     ================================================= */
+  --shadow-xs:        0 1px 3px rgba(0, 0, 0, 0.06);
+  --shadow-sm:        0 4px 12px rgba(0, 0, 0, 0.06);
+  --shadow-md:        0 8px 24px rgba(0, 0, 0, 0.08);
+  --shadow-lg:        0 12px 35px rgba(0, 0, 0, 0.10);
+  --shadow-xl:        0 20px 50px rgba(0, 0, 0, 0.14);
+  --shadow-accent-sm: 0 4px 15px var(--accent-glow);
+  --shadow-accent-md: 0 8px 24px var(--accent-glow);
+  --shadow-accent-lg: 0 12px 35px var(--accent-glow);
+
+  /* =================================================
+     BLUR SCALE (backdrop-filter values)
+     ================================================= */
+  --blur-xs: blur(4px);
+  --blur-sm: blur(8px);
+  --blur-md: blur(14px);
+  --blur-lg: blur(20px);
+  --blur-xl: blur(28px);
+
+  /* =================================================
+     BORDER THICKNESS
+     ================================================= */
+  --border-thin:   1px;
+  --border-medium: 1.5px;
+  --border-thick:  2px;
+
+  /* =================================================
+     ANIMATION DURATIONS & EASINGS
+     ================================================= */
+  --duration-fast:   150ms;
+  --duration-normal: 250ms;
+  --duration-slow:   400ms;
+  --duration-xslow:  600ms;
+  --ease-standard: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  --ease-spring:   cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out:      cubic-bezier(0, 0, 0.2, 1);
+
+  /* =================================================
+     Z-INDEX LAYERS
+     ================================================= */
+  --z-base:     0;
+  --z-raised:   10;
+  --z-dropdown: 100;
+  --z-sticky:   200;
+  --z-overlay:  500;
+  --z-modal:    1000;
+  --z-toast:    2000;
+  --z-noise:    9999;
+
+  /* =================================================
+     OPACITY SCALE
+     ================================================= */
+  --opacity-disabled: 0.40;
+  --opacity-muted:    0.60;
+  --opacity-subtle:   0.75;
+  --opacity-full:     1;
+
+  /* =================================================
+     COLORS — Base Palette (Living Threads / default)
+     ================================================= */
+  --bg-primary:          #FAF5EF;
+  --bg-secondary:        #F3ECE2;
+  --bg-tertiary:         #FFFFFF;
+  --bg-card:             rgba(255, 255, 255, 0.70);
+  --border-color:        rgba(124, 58, 237, 0.08);
+  --border-color-subtle: rgba(124, 58, 237, 0.04);
+  --text-primary:        #1E1B4B;
+  --text-secondary:      #585C7B;
+  --text-muted:          #8E93B0;
+
+  --accent-primary:        #7C3AED;
+  --accent-secondary:      #6366F1;
+  --accent-gradient:       linear-gradient(135deg, #7C3AED, #A78BFA);
+  --accent-gradient-hover: linear-gradient(135deg, #6D28D9, #8B5CF6);
+  --accent-glow:           rgba(124, 58, 237, 0.12);
+  --accent-transparent:    rgba(124, 58, 237, 0.06);
+  --accent-border:         rgba(124, 58, 237, 0.15);
+  --accent-color:          #FBBF24;
+  --emotion-color:         #059669;
+
+  /* Semantic colours */
+  --color-success:        #059669;
+  --color-success-bg:     rgba(5, 150, 105, 0.08);
+  --color-success-border: rgba(5, 150, 105, 0.20);
+  --color-warning:        #d97706;
+  --color-warning-bg:     rgba(217, 119, 6, 0.08);
+  --color-warning-border: rgba(217, 119, 6, 0.20);
+  --color-danger:         #ef4444;
+  --color-danger-bg:      rgba(239, 68, 68, 0.06);
+  --color-danger-border:  rgba(239, 68, 68, 0.15);
+  --color-info:           #3b82f6;
+  --color-info-bg:        rgba(59, 130, 246, 0.08);
+  --color-info-border:    rgba(59, 130, 246, 0.20);
+}

@@ -1,0 +1,95 @@
+/* =========================================================
+   MEMORYWEAVER — ANIMATIONS
+   All @keyframes and animation-driving utility classes.
+   ========================================================= */
+
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(20px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes slideUp {
+  from { transform: translateY(20px); opacity: 0; }
+  to   { transform: translateY(0);    opacity: 1; }
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+@keyframes pulse {
+  0%   { transform: scale(1);   opacity: 1; }
+  50%  { transform: scale(1.4); opacity: 0.6; }
+  100% { transform: scale(1);   opacity: 1; }
+}
+
+@keyframes weave-thread {
+  0%   { stroke-dashoffset: 120; }
+  40%  { stroke-dashoffset: 0; }
+  60%  { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: -120; }
+}
+
+@keyframes float-slow {
+  0%   { transform: translateY(0px)  rotate(0deg); }
+  100% { transform: translateY(-12px) rotate(1deg); }
+}
+
+@keyframes float-mid {
+  0%   { transform: translateY(0px) rotate(0deg); }
+  100% { transform: translateY(-8px) rotate(-1deg); }
+}
+
+@keyframes float-fast {
+  0%   { transform: translateY(0px); }
+  100% { transform: translateY(-6px); }
+}
+
+@keyframes float-core {
+  0%   { transform: scale(0.98); }
+  100% { transform: scale(1.02); }
+}
+
+@keyframes floatSlow {
+  0%, 100% { transform: translateY(0) scale(1);    opacity: 0.15; }
+  50%       { transform: translateY(-20px) scale(1.1); opacity: 0.45; }
+}
+
+@keyframes imageFade1 {
+  0%, 100%  { opacity: 1; }
+  30%, 90%  { opacity: 0; }
+}
+
+@keyframes imageFade2 {
+  0%, 30%, 70%, 100% { opacity: 0; }
+  40%, 60%            { opacity: 1; }
+}
+
+@keyframes imageFade3 {
+  0%, 70%  { opacity: 0; }
+  80%, 95% { opacity: 1; }
+}
+
+/* Node animation classes */
+.floating-node-slow { animation: float-slow 7s ease-in-out infinite alternate; }
+.floating-node-mid  { animation: float-mid  5s ease-in-out infinite alternate; }
+.floating-node-fast { animation: float-fast 4s ease-in-out infinite alternate; }
+.floating-node-core { animation: float-core 6s ease-in-out infinite alternate; }
+.floating-node-slow,
+.floating-node-mid,
+.floating-node-fast,
+.floating-node-core { transform-box: fill-box; transform-origin: center; }
+
+/* Floating particle (landing page decorative) */
+.landing-page .floating-particle {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: floatSlow 6s ease-in-out infinite;
+}

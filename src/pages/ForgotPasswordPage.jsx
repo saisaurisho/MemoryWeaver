@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { Check } from "lucide-react";
 
 import Input from "../components/Input";
 import Button from "../components/Button";
@@ -127,7 +128,9 @@ function ForgotPasswordPage() {
             </form>
           ) : (
             <div className="reset-success">
-              <div className="success-icon">✓</div>
+              <div className="success-icon" aria-hidden="true">
+                <Check size={20} strokeWidth={2.5} />
+              </div>
 
               <p>
                 If an account exists for

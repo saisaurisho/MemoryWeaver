@@ -1,6 +1,3 @@
-import { useState, useEffect } from "react";
-import { useParams, useNavigate, Link } from "react-router-dom";
-import { ArrowLeft, MapPin, Camera, Sparkles, Clock3, UsersRound, Image, Trash2 } from "lucide-react";
 
 
 
@@ -70,10 +67,12 @@ export const authAPI = {
     const token = getToken();
     if (!token) throw new Error("No token found");
 
-    const response = await fetch(`${API_URL}/auth/me`, {
+    const response = await fetch(`${API_URL}/auth/me?t=${Date.now()}`, {
       method: "GET",
       headers: {
         Authorization: `Bearer ${token}`,
+        "Cache-Control": "no-cache",
+        "Pragma": "no-cache"
       },
     });
     return handleResponse(response);
@@ -93,6 +92,22 @@ export const authAPI = {
       setToken(data.token);
     }
     return data;
+  },
+
+  // Complete Profile
+  completeProfile: async (payload) => {
+    const token = getToken();
+    if (!token) throw new Error("No token found");
+
+    const response = await fetch(`${API_URL}/auth/complete-profile`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    return handleResponse(response);
   },
 
   // Delete user account

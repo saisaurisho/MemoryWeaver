@@ -1,0 +1,22 @@
+import mongoose from "mongoose";
+import dotenv from "dotenv";
+import User from "../models/User.js";
+
+dotenv.config({ path: ".env" });
+
+async function check() {
+  const mongoUri = process.env.MONGODB_URI || "mongodb://localhost:27017/memoryweaver";
+  console.log("Connecting to MongoDB:", mongoUri);
+  await mongoose.connect(mongoUri);
+  console.log("Connected successfully.");
+
+  const users = await User.find({});
+  console.log("Total users in database:", users.length);
+  for (const u of users) {
+    console.log(`- User: ${u.email}, username: ${u.username}, onboardingComplete: ${u.onboardingComplete}, authProviders: ${u.authProviders}`);
+  }
+
+  await mongoose.disconnect();
+}
+
+check().catch(console.error);

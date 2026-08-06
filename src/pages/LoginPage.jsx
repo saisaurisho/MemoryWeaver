@@ -121,7 +121,7 @@ function LoginPage() {
           </div>
           <form className="auth-form" onSubmit={handleSubmit}>
             {submitError && (
-              <div className="error-message" style={{ marginBottom: "1rem", display: "block" }}>
+              <div className="error-message auth-submit-error">
                 {submitError}
               </div>
             )}
@@ -167,17 +167,22 @@ function LoginPage() {
               {isLoading ? "Logging in..." : "Login"}
             </Button>
 
-            <div
-              className="auth-divider"
-              style={{ textAlign: "center", margin: "15px 0", color: "#555560", fontSize: "0.78rem" }}
-            >
+            <div className="auth-divider">
               <span>OR</span>
             </div>
 
-            <div style={{ display: "flex", justifyContent: "center" }}>
+            <div className="google-login-container">
               <GoogleLogin
                 onSuccess={handleGoogleSuccess}
                 onError={() => setSubmitError("Google login failed.")}
+                type="standard"
+                theme="outline"
+                size="large"
+                shape="pill"
+                text="continue_with"
+                logo_alignment="left"
+                width="100%"
+                containerProps={{ className: "google-login-shell" }}
               />
             </div>
           </form>

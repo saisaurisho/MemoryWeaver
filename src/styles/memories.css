@@ -1,0 +1,93 @@
+/* =========================================================
+   MEMORYWEAVER — MEMORIES PAGE
+   Grid, list, detail, timeline views.
+   ========================================================= */
+
+/* ─── Page layout ─── */
+.memories-page { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+
+/* ─── Memories header ─── */
+.memories-header {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-6);
+}
+.memories-header-left  { display: flex; flex-direction: column; gap: var(--space-1); }
+.memories-header-title { font-size: var(--text-3xl); font-weight: 600; color: var(--text-primary); }
+.memories-header-sub   { font-size: var(--text-sm); color: var(--text-secondary); }
+.memories-header-right { display: flex; align-items: center; gap: var(--space-3); }
+
+/* ─── Toolbar ─── */
+.memories-toolbar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  padding-bottom: var(--space-5);
+  border-bottom: var(--border-thin) solid var(--border-color-subtle);
+  margin-bottom: var(--space-6);
+}
+.memories-search-bar { flex: 1; min-width: 200px; position: relative; }
+.memories-search-bar input { width: 100%; height: 40px; padding: 0 14px 0 38px; background: var(--bg-card); border: var(--border-thin) solid var(--border-color); border-radius: var(--radius-sm); color: var(--text-primary); font-size: var(--text-sm); outline: none; }
+.memories-search-bar input:focus { border-color: var(--accent-border); }
+.memories-search-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text-muted); font-size: var(--text-sm); }
+.memories-toolbar-filters { display: flex; align-items: center; gap: var(--space-2); }
+.memories-toolbar-filter-btn { height: 38px; padding: 0 14px; border-radius: var(--radius-sm); border: var(--border-thin) solid var(--border-color); background: var(--bg-card); color: var(--text-secondary); font-size: var(--text-sm); cursor: pointer; transition: all var(--duration-fast) ease; display: flex; align-items: center; gap: var(--space-2); }
+.memories-toolbar-filter-btn.active,
+.memories-toolbar-filter-btn:hover { border-color: var(--accent-border); color: var(--accent-primary); background: var(--accent-transparent); }
+.memories-view-toggle { display: flex; border: var(--border-thin) solid var(--border-color); border-radius: var(--radius-sm); overflow: hidden; }
+.memories-view-toggle-btn { height: 38px; width: 40px; display: flex; align-items: center; justify-content: center; border: none; background: var(--bg-card); color: var(--text-secondary); cursor: pointer; transition: all var(--duration-fast) ease; }
+.memories-view-toggle-btn.active,
+.memories-view-toggle-btn:hover { background: var(--accent-transparent); color: var(--accent-primary); }
+
+/* ─── Grid view ─── */
+.memories-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; }
+@media (max-width: 600px) { .memories-grid { grid-template-columns: 1fr; } }
+
+/* ─── List view ─── */
+.memories-list { display: flex; flex-direction: column; gap: var(--space-3); }
+.memory-list-item {
+  display: grid; grid-template-columns: auto 1fr auto;
+  align-items: center; gap: var(--space-4);
+  padding: 16px 20px;
+  background: var(--bg-card); border: var(--border-thin) solid var(--border-color);
+  border-radius: var(--radius-md); cursor: pointer;
+  transition: border-color var(--duration-fast) ease, transform var(--duration-fast) ease;
+}
+.memory-list-item:hover { border-color: var(--accent-border); transform: translateX(4px); }
+.memory-list-thumb { width: 60px; height: 60px; border-radius: var(--radius-sm); object-fit: cover; flex-shrink: 0; }
+.memory-list-info h4 { font-size: var(--text-base); font-weight: 600; color: var(--text-primary); margin-bottom: var(--space-1); }
+.memory-list-info span { font-size: var(--text-xs); color: var(--text-muted); }
+.memory-list-meta { text-align: right; display: flex; flex-direction: column; gap: var(--space-1); }
+.memory-list-date { font-size: var(--text-xs); color: var(--accent-primary); font-weight: 600; }
+
+/* ─── Detail page ─── */
+.memory-detail-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 28px; }
+@media (max-width: 1000px) { .memory-detail-layout { grid-template-columns: 1fr; } }
+
+.memory-detail-header { margin-bottom: var(--space-6); }
+.memory-detail-date { color: var(--accent-primary); font-size: var(--text-sm); font-weight: 600; margin-bottom: var(--space-2); }
+.memory-detail-title { font-size: var(--text-4xl); font-weight: 700; color: var(--text-primary); margin-bottom: var(--space-4); line-height: 1.2; }
+.memory-detail-meta { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); }
+.memory-detail-meta-tag { display: inline-flex; align-items: center; gap: var(--space-2); padding: 5px 12px; background: var(--bg-tertiary); border: var(--border-thin) solid var(--border-color-subtle); border-radius: var(--radius-full); font-size: var(--text-xs); font-weight: 500; color: var(--text-secondary); }
+
+.memory-detail-media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-3); margin-bottom: var(--space-6); }
+.memory-detail-media-item { border-radius: var(--radius-md); overflow: hidden; cursor: pointer; }
+.memory-detail-media-item img { width: 100%; height: 180px; object-fit: cover; transition: transform var(--duration-normal) ease; }
+.memory-detail-media-item:hover img { transform: scale(1.05); }
+
+.memory-detail-content { font-size: var(--text-md); line-height: 1.8; color: var(--text-secondary); }
+
+.memory-detail-sidebar { display: flex; flex-direction: column; gap: var(--space-4); }
+
+/* ─── Timeline view ─── */
+.timeline-view-container { display: flex; flex-direction: column; gap: var(--space-6); }
+.timeline-view-group-header { display: flex; align-items: center; gap: var(--space-4); margin-bottom: var(--space-4); }
+.timeline-view-date-label { font-size: var(--text-sm); font-weight: 700; color: var(--accent-primary); white-space: nowrap; }
+.timeline-view-separator { flex: 1; height: 1px; background: var(--border-color-subtle); }
+.timeline-view-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-4); }

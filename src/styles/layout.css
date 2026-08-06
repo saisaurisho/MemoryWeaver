@@ -1,0 +1,205 @@
+/* =========================================================
+   MEMORYWEAVER — LAYOUT
+   App shell, page wrappers, shared layout utilities.
+   ========================================================= */
+
+/* Page shell backgrounds */
+.landing-page { background: #f8ead7; }
+.app-layout   { background: var(--bg-primary); }
+.auth-page    { background: #f9ede1; }
+
+/* Generic layout utilities */
+.is-clickable {
+  cursor: pointer;
+  transition: transform var(--duration-normal) ease, border-color var(--duration-normal) ease;
+}
+.is-clickable:hover {
+  transform: translateY(-2px);
+  border-color: rgba(147, 51, 234, 0.4);
+}
+
+.layout-content-wrapper {
+  width: min(100%, var(--container-lg));
+  margin: clamp(20px, 2vw, 28px) auto 0;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(18px, 1.8vw, 28px);
+  padding-bottom: clamp(24px, 3vw, 44px);
+}
+
+.page-header {
+  width: min(100%, var(--container-lg));
+  margin: 0 auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: clamp(18px, 2vw, 32px);
+}
+
+.page-header-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.page-header-kicker {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 1.6px;
+  color: var(--accent-primary);
+}
+
+.page-header-title {
+  font-size: 1.65rem;
+  font-weight: 600;
+  letter-spacing: -1px;
+  color: var(--text-primary);
+}
+
+.page-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.page-header-search-button {
+  min-width: 240px;
+}
+
+.page-header-add-button {
+  white-space: nowrap;
+}
+
+/* Session check loading screen */
+.session-check {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  color: #536088;
+  background: #f9ede1;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-size: var(--text-base);
+}
+
+/* =========================================================
+   NAVBAR (public landing)
+   ========================================================= */
+
+.navbar {
+  width: 90%;
+  height: 70px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4%;
+  margin: 15px auto;
+  border-radius: var(--radius-lg);
+  border: var(--border-thin) solid var(--border-color);
+  background: var(--bg-card);
+  backdrop-filter: var(--blur-lg);
+  -webkit-backdrop-filter: var(--blur-lg);
+  box-shadow: var(--shadow-sm);
+  position: sticky;
+  top: 15px;
+  z-index: var(--z-sticky);
+  transition: all var(--duration-normal) ease;
+}
+
+.navbar-logo-container {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.navbar-logo {
+  font-family: 'Manrope', sans-serif;
+  font-size: var(--text-xl);
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.woven-m-logo { width: 28px; height: 28px; }
+.woven-m-logo path { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.woven-m-logo .thread-blue  { stroke: #4B7C95; stroke-dasharray: 120; stroke-dashoffset: 120; animation: weave-thread 4s ease-in-out infinite; }
+.woven-m-logo .thread-sage  { stroke: #7AA98D; stroke-dasharray: 120; stroke-dashoffset: 120; animation: weave-thread 4s ease-in-out infinite; animation-delay: 1s; }
+.woven-m-logo .thread-amber { stroke: #F0B44D; stroke-dasharray: 120; stroke-dashoffset: 120; animation: weave-thread 4s ease-in-out infinite; animation-delay: 2s; }
+
+.navbar-links {
+  display: flex;
+  align-items: center;
+  gap: 36px;
+}
+
+.navbar-links a {
+  font-family: 'Manrope', sans-serif;
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--text-secondary);
+  transition: color var(--duration-fast) ease;
+}
+.navbar-links a:hover { color: var(--accent-primary); }
+
+.navbar-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.login-link {
+  font-family: 'Manrope', sans-serif;
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--text-secondary);
+  transition: color var(--duration-fast) ease;
+}
+.login-link:hover { color: var(--accent-primary); }
+
+.signup-button {
+  font-family: 'Manrope', sans-serif;
+  padding: 10px 22px;
+  border-radius: var(--radius-lg);
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #ffffff;
+  background: var(--accent-primary);
+  border: none;
+  box-shadow: var(--shadow-accent-sm);
+  transition: all var(--duration-normal) ease;
+}
+.signup-button:hover  { transform: translateY(-2px); box-shadow: var(--shadow-accent-md); }
+.signup-button:active { transform: scale(0.98); }
+
+/* Navbar responsive */
+@media (max-width: 950px) {
+  .navbar { padding: 0 5%; }
+  .navbar-links { display: none; }
+}
+@media (max-width: 600px) {
+  .navbar { height: 68px; padding: 0 20px; }
+  .navbar-logo { font-size: 1.05rem; }
+  .navbar-actions { gap: 14px; }
+  .login-link { display: none; }
+  .signup-button { padding: 9px 14px; }
+}
+
+/* Brand logo image wrapper */
+.brand-logo {
+  display: inline-block;
+  width: 220px;
+  height: 62px;
+  overflow: hidden;
+  vertical-align: middle;
+}
+.brand-logo img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.brand-logo-compact { width: 178px; height: 50px; }
+
+.dashboard-brand-logo { height: 50px; }
+.dashboard-brand-logo .brand-logo { width: 176px; height: 50px; }

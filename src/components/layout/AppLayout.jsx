@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import Sidebar from "./Sidebar";
-import Topbar from "./Topbar";
+import PageHeader from "./PageHeader";
 import SearchModal from "../common/SearchModal";
 import AddMemoryModal from "../common/AddMemoryModal";
 import Toast from "../common/Toast";
@@ -32,7 +32,7 @@ function AppLayout({ children, title, subtitle, onAddMemory }) {
       <Sidebar />
 
       <main className="dashboard-main">
-        <Topbar
+        <PageHeader
           title={title}
           subtitle={subtitle}
           onOpenSearch={() => setIsSearchOpen(true)}

@@ -1,0 +1,184 @@
+/* =========================================================
+   MEMORYWEAVER — THEMES
+   All [data-theme] and [data-accent] colour overrides.
+   ========================================================= */
+
+/* Living Threads (default / mapped aliases) */
+[data-theme="memory"],
+[data-theme="living-threads"] {
+  --bg-primary:          #FAF5EF;
+  --bg-secondary:        #F3ECE2;
+  --bg-tertiary:         #FFFFFF;
+  --bg-card:             rgba(255, 255, 255, 0.70);
+  --border-color:        rgba(124, 58, 237, 0.08);
+  --border-color-subtle: rgba(124, 58, 237, 0.04);
+  --text-primary:        #1E1B4B;
+  --text-secondary:      #585C7B;
+  --text-muted:          #8E93B0;
+  --accent-primary:        #7C3AED;
+  --accent-secondary:      #6366F1;
+  --accent-gradient:       linear-gradient(135deg, #7C3AED, #A78BFA);
+  --accent-gradient-hover: linear-gradient(135deg, #6D28D9, #8B5CF6);
+  --accent-glow:           rgba(124, 58, 237, 0.12);
+  --accent-transparent:    rgba(124, 58, 237, 0.06);
+  --accent-border:         rgba(124, 58, 237, 0.15);
+  --accent-color:          #FBBF24;
+  --emotion-color:         #059669;
+}
+
+/* Cinema */
+[data-theme="cinema"] {
+  --bg-primary:          #0A0A0C;
+  --bg-secondary:        #121216;
+  --bg-tertiary:         #1C1C24;
+  --bg-card:             rgba(28, 28, 36, 0.65);
+  --border-color:        rgba(212, 175, 55, 0.15);
+  --border-color-subtle: rgba(212, 175, 55, 0.08);
+  --text-primary:        #EAEAEA;
+  --text-secondary:      #A0A0A8;
+  --text-muted:          #64646E;
+  --accent-primary:        #D4AF37;
+  --accent-secondary:      #C0C0C0;
+  --accent-gradient:       linear-gradient(135deg, #D4AF37, #AA7C11);
+  --accent-gradient-hover: linear-gradient(135deg, #e5be3b, #c4961b);
+  --accent-glow:           rgba(212, 175, 55, 0.15);
+  --accent-transparent:    rgba(212, 175, 55, 0.08);
+  --accent-border:         rgba(212, 175, 55, 0.25);
+  --accent-color:          #D4AF37;
+  --connection-color:      #C0C0C0;
+  --emotion-color:         #CC4B4B;
+}
+
+/* Journal */
+[data-theme="journal"] {
+  --bg-primary:          #FAF6EE;
+  --bg-secondary:        #F3EFE3;
+  --bg-tertiary:         #EAE5D8;
+  --bg-card:             rgba(253, 251, 246, 0.90);
+  --border-color:        rgba(60, 50, 40, 0.10);
+  --border-color-subtle: rgba(60, 50, 40, 0.05);
+  --text-primary:        #2C251E;
+  --text-secondary:      #5C5246;
+  --text-muted:          #8E8375;
+  --accent-primary:        #5A6B5C;
+  --accent-secondary:      #8A6E60;
+  --accent-gradient:       linear-gradient(135deg, #5A6B5C, #8A6E60);
+  --accent-gradient-hover: linear-gradient(135deg, #6c806e, #9c7f6f);
+  --accent-glow:           rgba(90, 107, 92, 0.12);
+  --accent-transparent:    rgba(90, 107, 92, 0.06);
+  --accent-border:         rgba(90, 107, 92, 0.20);
+  --accent-color:          #B58463;
+  --connection-color:      #5A6B5C;
+  --emotion-color:         #C15C5C;
+}
+
+/* Constellations */
+[data-theme="constellations"] {
+  --bg-primary:          #080B16;
+  --bg-secondary:        #0F1326;
+  --bg-tertiary:         #191E38;
+  --bg-card:             rgba(15, 19, 38, 0.60);
+  --border-color:        rgba(123, 97, 255, 0.20);
+  --border-color-subtle: rgba(123, 97, 255, 0.10);
+  --text-primary:        #F0F2FA;
+  --text-secondary:      #A0A9D0;
+  --text-muted:          #5C648E;
+  --accent-primary:        #7B61FF;
+  --accent-secondary:      #00F0FF;
+  --accent-gradient:       linear-gradient(135deg, #7B61FF, #00F0FF);
+  --accent-gradient-hover: linear-gradient(135deg, #917cff, #33f3ff);
+  --accent-glow:           rgba(123, 97, 255, 0.25);
+  --accent-transparent:    rgba(123, 97, 255, 0.12);
+  --accent-border:         rgba(123, 97, 255, 0.35);
+  --accent-color:          #00F0FF;
+  --connection-color:      #7B61FF;
+  --emotion-color:         #FF5A79;
+}
+
+/* Seasons */
+[data-theme="seasons"] {
+  --bg-primary:          #F3F6F2;
+  --bg-secondary:        #E5EBE2;
+  --bg-tertiary:         #D7E0D3;
+  --bg-card:             rgba(255, 255, 255, 0.85);
+  --border-color:        rgba(78, 110, 84, 0.10);
+  --border-color-subtle: rgba(78, 110, 84, 0.05);
+  --text-primary:        #283618;
+  --text-secondary:      #606C38;
+  --text-muted:          #8F9E82;
+  --accent-primary:        #606C38;
+  --accent-secondary:      #DDA15E;
+  --accent-gradient:       linear-gradient(135deg, #606C38, #DDA15E);
+  --accent-gradient-hover: linear-gradient(135deg, #728045, #e2ad71);
+  --accent-glow:           rgba(96, 108, 56, 0.15);
+  --accent-transparent:    rgba(96, 108, 56, 0.06);
+  --accent-border:         rgba(96, 108, 56, 0.20);
+  --accent-color:          #DDA15E;
+  --connection-color:      #606C38;
+  --emotion-color:         #BC6C25;
+}
+
+/* Flow */
+[data-theme="flow"] {
+  --bg-primary:          #F4F7F6;
+  --bg-secondary:        #EBF0EF;
+  --bg-tertiary:         #E2E8E7;
+  --bg-card:             rgba(255, 255, 255, 0.90);
+  --border-color:        rgba(130, 150, 145, 0.10);
+  --border-color-subtle: rgba(130, 150, 145, 0.05);
+  --text-primary:        #2F3E46;
+  --text-secondary:      #52796F;
+  --text-muted:          #84A98C;
+  --accent-primary:        #52796F;
+  --accent-secondary:      #84A98C;
+  --accent-gradient:       linear-gradient(135deg, #52796F, #84A98C);
+  --accent-gradient-hover: linear-gradient(135deg, #628c82, #94b89c);
+  --accent-glow:           rgba(82, 121, 111, 0.12);
+  --accent-transparent:    rgba(82, 121, 111, 0.05);
+  --accent-border:         rgba(82, 121, 111, 0.18);
+  --accent-color:          #84A98C;
+  --connection-color:      #52796F;
+  --emotion-color:         #CAD2C5;
+}
+
+/* ─── Accent overrides ─── */
+
+[data-accent="amethyst"] {
+  --accent-primary:        #8b5cf6;
+  --accent-secondary:      #7c3aed;
+  --accent-gradient:       linear-gradient(135deg, #7c3aed, #8b5cf6);
+  --accent-gradient-hover: linear-gradient(135deg, #7c3aed, #a78bfa);
+  --accent-glow:           rgba(139, 92, 246, 0.15);
+  --accent-transparent:    rgba(139, 92, 246, 0.15);
+  --accent-border:         rgba(139, 92, 246, 0.30);
+}
+
+[data-accent="emerald"] {
+  --accent-primary:        #10b981;
+  --accent-secondary:      #059669;
+  --accent-gradient:       linear-gradient(135deg, #059669, #10b981);
+  --accent-gradient-hover: linear-gradient(135deg, #059669, #34d399);
+  --accent-glow:           rgba(16, 185, 129, 0.15);
+  --accent-transparent:    rgba(16, 185, 129, 0.15);
+  --accent-border:         rgba(16, 185, 129, 0.30);
+}
+
+[data-accent="ruby"] {
+  --accent-primary:        #ef4444;
+  --accent-secondary:      #dc2626;
+  --accent-gradient:       linear-gradient(135deg, #dc2626, #ef4444);
+  --accent-gradient-hover: linear-gradient(135deg, #dc2626, #f87171);
+  --accent-glow:           rgba(239, 68, 68, 0.15);
+  --accent-transparent:    rgba(239, 68, 68, 0.15);
+  --accent-border:         rgba(239, 68, 68, 0.30);
+}
+
+[data-accent="sapphire"] {
+  --accent-primary:        #3b82f6;
+  --accent-secondary:      #2563eb;
+  --accent-gradient:       linear-gradient(135deg, #2563eb, #3b82f6);
+  --accent-gradient-hover: linear-gradient(135deg, #2563eb, #60a5fa);
+  --accent-glow:           rgba(59, 130, 246, 0.15);
+  --accent-transparent:    rgba(59, 130, 246, 0.15);
+  --accent-border:         rgba(59, 130, 246, 0.30);
+}

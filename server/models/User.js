@@ -8,6 +8,18 @@ const UserSchema = new mongoose.Schema(
       required: [true, "Name is required"],
       trim: true,
     },
+    displayName: {
+      type: String,
+      trim: true,
+    },
+    username: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      unique: true,
+      sparse: true,
+      match: [/^[a-zA-Z0-9_]{3,20}$/, "Username must be 3-20 characters and use letters, numbers, or underscores"],
+    },
     email: {
       type: String,
       required: [true, "Email is required"],
@@ -20,6 +32,18 @@ const UserSchema = new mongoose.Schema(
       type: String,
       required: [true, "Password is required"],
       minlength: [8, "Password must be at least 8 characters"],
+    },
+    profilePicture: {
+      type: String,
+      default: "",
+    },
+    authProviders: {
+      type: [String],
+      default: ["password"],
+    },
+    onboardingComplete: {
+      type: Boolean,
+      default: false,
     },
     twoFactorEnabled: {
       type: Boolean,
