@@ -1,16 +1,39 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Bell, Search, Plus } from "lucide-react";
+import { notificationsAPI } from "../../services/api";
 
 function PageHeader({ title, subtitle, onOpenSearch, onOpenAddModal }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const [unreadCount, setUnreadCount] = useState(() => Number(localStorage.getItem("mw-notification-unread") || 3));
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  const fetchUnreadCount = () => {
+    notificationsAPI
+      .list()
+      .then((res) => {
+        const notifications = Array.isArray(res) ? res : res?.notifications || [];
+        const unread = notifications.filter((n) => !n.read).length;
+        setUnreadCount(unread);
+      })
+      .catch(() => {
+        // fail silently, badge just won't update this cycle
+      });
+  };
 
   useEffect(() => {
-    const refreshUnreadCount = () => setUnreadCount(Number(localStorage.getItem("mw-notification-unread") || 0));
-    window.addEventListener("mw-notifications-changed", refreshUnreadCount);
-    return () => window.removeEventListener("mw-notifications-changed", refreshUnreadCount);
+    fetchUnreadCount();
+
+    // Poll every 30s so the badge stays fresh without a websocket
+    const interval = setInterval(fetchUnreadCount, 30000);
+
+    // Keep supporting manual refresh triggers from elsewhere in the app
+    window.addEventListener("mw-notifications-changed", fetchUnreadCount);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("mw-notifications-changed", fetchUnreadCount);
+    };
   }, []);
 
   const getSearchPlaceholder = () => {

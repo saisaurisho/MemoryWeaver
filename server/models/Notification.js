@@ -12,8 +12,11 @@ const NotificationSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ["info", "success", "warning", "error"],
+      enum: ["info", "success", "warning", "error", "friend_request"],
       default: "info",
+    },
+    friendshipId: {
+      type: String, // set only for friend_request notifications
     },
     read: {
       type: Boolean,
