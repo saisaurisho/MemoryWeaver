@@ -229,6 +229,70 @@ router.put("/:id", protect, async (req, res) => {
   }
 });
 
+// @desc    Delete a single media item from a memory
+// @route   DELETE /api/memories/:id/media/:mediaId
+// @access  Private
+router.delete("/:id/media/:mediaId", protect, async (req, res) => {
+  const userId = req.user._id.toString();
+  const { id, mediaId } = req.params;
+
+  try {
+    const memory = await Memory.findOne({ _id: id, userId });
+    if (!memory) {
+      return res.status(404).json({ message: "Memory not found" });
+    }
+
+    let removedMedia = null;
+
+    // Remove from timeline[].media
+    for (const entry of memory.timeline) {
+      const idx = entry.media.findIndex((m) => m.id === mediaId);
+      if (idx !== -1) {
+        removedMedia = entry.media[idx];
+        entry.media.splice(idx, 1);
+        break;
+      }
+    }
+
+    // Also remove from the flat top-level `media` array, if present
+    if (memory.media && memory.media.length) {
+      const flatIdx = memory.media.findIndex((m) => m.id === mediaId);
+      if (flatIdx !== -1) {
+        removedMedia = removedMedia || memory.media[flatIdx];
+        memory.media.splice(flatIdx, 1);
+      }
+    }
+
+    if (!removedMedia) {
+      return res.status(404).json({ message: "Media item not found" });
+    }
+
+    memory.mediaCount = Math.max(0, (memory.mediaCount || 1) - 1);
+
+    // If the deleted image was the cover, fall back to the next available one
+    if (memory.coverImage === removedMedia.url) {
+      const nextMedia = memory.timeline.flatMap((t) => t.media || [])[0];
+      memory.coverImage = nextMedia ? nextMedia.url : "";
+    }
+
+    await memory.save();
+
+    // Remove the physical file from disk
+    const uploadsIndex = removedMedia.url.indexOf("/uploads/");
+    if (uploadsIndex !== -1) {
+      const relativePath = removedMedia.url.slice(uploadsIndex + 1);
+      const filePath = path.join(__dirname, "..", relativePath);
+      fs.unlink(filePath, (err) => {
+        if (err) console.error(`Failed to delete file: ${filePath}`, err.message);
+      });
+    }
+
+    return res.json({ message: "Media deleted", memory });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
 // @desc    Delete a memory (and its media files from disk)
 // @route   DELETE /api/memories/:id
 // @access  Private

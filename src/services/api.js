@@ -1,5 +1,13 @@
 
-
+export const usersAPI = {
+  search: async (q) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/users/search?q=${encodeURIComponent(q)}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    return handleResponse(response);
+  }
+};
 
 export const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
@@ -367,6 +375,71 @@ export const notificationsAPI = {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: JSON.stringify({ message, type }),
+    });
+    return handleResponse(response);
+  },
+};
+
+
+
+
+export const friendsAPI = {
+  sendRequest: async (userId) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/friends/request/${userId}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return handleResponse(response);
+  },
+
+  accept: async (friendshipId) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/friends/accept/${friendshipId}`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return handleResponse(response);
+  },
+
+  reject: async (friendshipId) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/friends/reject/${friendshipId}`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return handleResponse(response);
+  },
+
+  remove: async (friendshipId) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/friends/${friendshipId}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return handleResponse(response);
+  },
+
+  list: async () => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/friends`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return handleResponse(response);
+  },
+
+  pendingRequests: async () => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/friends/requests`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return handleResponse(response);
+  },
+
+  status: async (userId) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/friends/status/${userId}`, {
+      headers: { Authorization: `Bearer ${token}` },
     });
     return handleResponse(response);
   },

@@ -9,7 +9,7 @@ import { memoriesAPI, peopleAPI } from "../services/api";
 function MemoryDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const [selectedMedia, setSelectedMedia] = useState(null);
+  const [selectedIndex, setSelectedIndex] = useState(null);
   const [activeTab, setActiveTab] = useState("timeline");
   const [memory, setMemory] = useState(null);
   const [taggedPeople, setTaggedPeople] = useState([]);
@@ -181,7 +181,10 @@ function MemoryDetailPage() {
             <TimelineEvent
               key={idx}
               event={event}
-              onMediaClick={(media) => setSelectedMedia(media)}
+              onMediaClick={(media) => {
+                const foundIdx = allMedia.findIndex((m) => m.id === media.id);
+                setSelectedIndex(foundIdx !== -1 ? foundIdx : null);
+              }}
             />
           ))}
         </div>
@@ -190,11 +193,11 @@ function MemoryDetailPage() {
       {/* TAB CONTENT: GALLERY */}
       {activeTab === "gallery" && (
         <div className="gallery-view-container" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: "15px", textAlign: "left" }}>
-          {allMedia.map((media) => (
+          {allMedia.map((media, idx) => (
             <div
               key={media.id || media._id}
               className="gallery-media-card"
-              onClick={() => setSelectedMedia(media)}
+              onClick={() => setSelectedIndex(idx)}
               style={{
                 position: "relative",
                 aspectRatio: "1",
@@ -352,7 +355,31 @@ function MemoryDetailPage() {
 
       </div>
 
-      <Lightbox media={selectedMedia} onClose={() => setSelectedMedia(null)} />
+      <Lightbox
+        item={selectedIndex !== null ? allMedia[selectedIndex] : null}
+        memoryId={memory.id}
+        hasPrev={selectedIndex !== null && selectedIndex > 0}
+        hasNext={selectedIndex !== null && selectedIndex < allMedia.length - 1}
+        onPrev={() => setSelectedIndex((i) => i - 1)}
+        onNext={() => setSelectedIndex((i) => i + 1)}
+        onClose={() => setSelectedIndex(null)}
+        onDeleted={(mediaId) => {
+          setMemory((prev) => ({
+            ...prev,
+            timeline: prev.timeline.map((event) => ({
+              ...event,
+              media: (event.media || []).filter((m) => m.id !== mediaId),
+            })),
+            mediaCount: Math.max(0, (prev.mediaCount || 1) - 1),
+          }));
+          // After delete, the array shrinks — clamp or close depending on position
+          setSelectedIndex((i) => {
+            const newLength = allMedia.length - 1;
+            if (newLength <= 0) return null;
+            return i >= newLength ? newLength - 1 : i;
+          });
+        }}
+      />
     </AppLayout>
   );
 }
