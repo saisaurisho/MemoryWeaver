@@ -125,8 +125,8 @@ router.get("/me", protect, async (req, res) => {
 // ===================== USERNAME AVAILABILITY =====================
 
 const RESERVED_USERNAMES = [
-  "admin", "administrator", "root", "superuser", "support", "help", "info", 
-  "contact", "security", "api", "null", "undefined", "main", "system", 
+  "admin", "administrator", "root", "superuser", "support", "help", "info",
+  "contact", "security", "api", "null", "undefined", "main", "system",
   "memoryweaver", "dashboard", "login", "signup", "settings", "profile", "onboarding"
 ];
 
@@ -180,7 +180,10 @@ router.post("/google", async (req, res) => {
     const payload = ticket.getPayload();
 
     const email = payload.email.toLowerCase().trim();
-    const name = payload.name.trim();
+    // Fall back to the email's local part if Google doesn't return a name
+    // (happens for some restricted/workspace accounts) so this never throws
+    // and never writes an empty/undefined name into the DB.
+    const name = (payload.name || payload.email.split("@")[0]).trim();
     const profilePicture = payload.picture || "";
 
     let user = await User.findOne({ email });
@@ -204,6 +207,10 @@ router.post("/google", async (req, res) => {
 
       isNewUser = true;
     } else {
+      // Backfill name too, not just displayName - otherwise an existing
+      // user doc with an empty/missing name fails required-field
+      // validation on every save() and every login attempt 500s.
+      user.name = user.name || name;
       user.displayName = user.displayName || name;
       user.profilePicture = user.profilePicture || profilePicture;
       user.authProviders = ensureProvider(user.authProviders, "google");

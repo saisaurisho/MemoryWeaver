@@ -15,7 +15,10 @@ router.get("/", protect, async (req, res) => {
     return res.json({ memories: [], places: [], tags: [], people: [] });
   }
 
-  const queryRegex = new RegExp(q, "i");
+  function escapeRegex(str) {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+  const queryRegex = new RegExp(escapeRegex(q), "i");
 
   try {
     // Find memories matching search text
@@ -29,6 +32,7 @@ router.get("/", protect, async (req, res) => {
         { tags: queryRegex }
       ]
     }).sort({ createdAt: -1 });
+
 
     // Extract unique places, tags, and people ids from matched memories
     const places = Array.from(new Set(memories.map(m => m.location).filter(Boolean)));
