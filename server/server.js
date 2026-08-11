@@ -1,7 +1,8 @@
+import dotenv from "dotenv";
+import "dotenv/config";
 import express from "express";
 import mongoose from "mongoose";
 import cors from "cors";
-import dotenv from "dotenv";
 import path from "path";
 import { fileURLToPath } from "url";
 import authRoutes from "./routes/auth.js";
@@ -15,7 +16,7 @@ import placesRoutes from "./routes/places.js";
 import usersRoutes from "./routes/users.js";
 import friendsRoutes from "./routes/friends.js";
 
-dotenv.config();
+
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
