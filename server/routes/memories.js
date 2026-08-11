@@ -1,12 +1,12 @@
 import express from "express";
 import Memory from "../models/Memory.js";
 import { protect } from "../middleware/auth.js";
-import { upload, getAlbumUrlPath } from "../middleware/upload.js";
-import fs from "fs";
-import path from "path";
-import { fileURLToPath } from "url";
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+import {
+  upload,
+  cloudinary,
+  getAlbumUrlPath,
+  uploadBufferToCloudinary,
+} from "../middleware/upload.js";
 
 const router = express.Router();
 
@@ -65,19 +65,6 @@ router.post("/", protect, async (req, res) => {
 // @desc    Create a new memory WITH uploaded media (device files + Google Photos)
 // @route   POST /api/memories/upload
 // @access  Private
-// @body    multipart/form-data:
-//            - album        (string, required)  -> becomes Memory.title
-//            - description  (string, optional)
-//            - keepPrivate  ("true" | "false", optional string)
-//            - memSpaceId   (string, optional)
-//            - tags         (JSON stringified array, optional e.g. '["trip","family"]')
-//            - requestId    (string, required)   -> client-generated idempotency key,
-//                                                    e.g. crypto.randomUUID() created ONCE
-//                                                    per import attempt and resent unchanged
-//                                                    on any retry/double-submit of that
-//                                                    same attempt
-//            - media        (files)  -> device-uploaded files
-//            - googleMedia  (files)  -> files sourced from Google Photos
 router.post(
   "/upload",
   protect,
@@ -102,11 +89,6 @@ router.post(
 
     try {
       // --- Idempotency check -------------------------------------------------
-      // If this exact import attempt already succeeded (same user + same
-      // requestId), return the existing memory instead of creating a new one.
-      // This covers double-clicks, network-timeout retries, and React
-      // StrictMode double-invocations on the frontend, without relying on
-      // the client to behave perfectly.
       if (requestId) {
         const existing = await Memory.findOne({ userId, requestId });
         if (existing) {
@@ -118,22 +100,29 @@ router.post(
       const googleFiles = req.files?.googleMedia || [];
       const isPrivate = keepPrivate === "true" || keepPrivate === true;
 
-      const baseUrl = `${req.protocol}://${req.get("host")}`;
-      const albumUrlPath = getAlbumUrlPath(userId, album);
+      const folder = `memoryweaver/${getAlbumUrlPath(userId, album)}`;
 
-      const toMediaItem = (file, idx, source) => ({
-        id: `media-${Date.now()}-${idx}-${Math.round(Math.random() * 1e6)}`,
-        url: `${baseUrl}/uploads/memories/${albumUrlPath}/${file.filename}`,
-        caption: file.originalname,
-        source,
-        timestamp: new Date().toISOString(),
-      });
+      // Upload every file's buffer to Cloudinary and build the MediaItem
+      // from Cloudinary's response (secure_url + public_id).
+      const uploadAndBuildItem = async (file, idx, source) => {
+        const result = await uploadBufferToCloudinary(file, folder);
+        return {
+          id: `media-${Date.now()}-${idx}-${Math.round(Math.random() * 1e6)}`,
+          url: result.secure_url,
+          publicId: result.public_id,
+          caption: file.originalname,
+          source,
+          timestamp: new Date().toISOString(),
+        };
+      };
 
-      const deviceMediaItems = deviceFiles.map((f, i) =>
-        toMediaItem(f, i, "Device Upload")
+      const deviceMediaItems = await Promise.all(
+        deviceFiles.map((f, i) => uploadAndBuildItem(f, i, "Device Upload"))
       );
-      const googleMediaItems = googleFiles.map((f, i) =>
-        toMediaItem(f, i, isPrivate ? "Private Google Photos" : "Google Photos")
+      const googleMediaItems = await Promise.all(
+        googleFiles.map((f, i) =>
+          uploadAndBuildItem(f, i, isPrivate ? "Private Google Photos" : "Google Photos")
+        )
       );
 
       const allMediaItems = [...deviceMediaItems, ...googleMediaItems];
@@ -185,11 +174,6 @@ router.post(
           ],
         });
       } catch (err) {
-        // Race condition fallback: two requests with the same requestId
-        // both passed the findOne check above before either finished
-        // writing. The unique index on requestId makes the second insert
-        // fail with Mongo error code 11000 — treat that as "already
-        // imported" and return the winning document instead of erroring.
         if (err.code === 11000 && requestId) {
           const winner = await Memory.findOne({ userId, requestId });
           if (winner) {
@@ -244,7 +228,6 @@ router.delete("/:id/media/:mediaId", protect, async (req, res) => {
 
     let removedMedia = null;
 
-    // Remove from timeline[].media
     for (const entry of memory.timeline) {
       const idx = entry.media.findIndex((m) => m.id === mediaId);
       if (idx !== -1) {
@@ -254,7 +237,6 @@ router.delete("/:id/media/:mediaId", protect, async (req, res) => {
       }
     }
 
-    // Also remove from the flat top-level `media` array, if present
     if (memory.media && memory.media.length) {
       const flatIdx = memory.media.findIndex((m) => m.id === mediaId);
       if (flatIdx !== -1) {
@@ -269,7 +251,6 @@ router.delete("/:id/media/:mediaId", protect, async (req, res) => {
 
     memory.mediaCount = Math.max(0, (memory.mediaCount || 1) - 1);
 
-    // If the deleted image was the cover, fall back to the next available one
     if (memory.coverImage === removedMedia.url) {
       const nextMedia = memory.timeline.flatMap((t) => t.media || [])[0];
       memory.coverImage = nextMedia ? nextMedia.url : "";
@@ -277,14 +258,15 @@ router.delete("/:id/media/:mediaId", protect, async (req, res) => {
 
     await memory.save();
 
-    // Remove the physical file from disk
-    const uploadsIndex = removedMedia.url.indexOf("/uploads/");
-    if (uploadsIndex !== -1) {
-      const relativePath = removedMedia.url.slice(uploadsIndex + 1);
-      const filePath = path.join(__dirname, "..", relativePath);
-      fs.unlink(filePath, (err) => {
-        if (err) console.error(`Failed to delete file: ${filePath}`, err.message);
-      });
+    // Remove the file from Cloudinary instead of local disk.
+    if (removedMedia.publicId) {
+      try {
+        await cloudinary.uploader.destroy(removedMedia.publicId, {
+          resource_type: "auto",
+        });
+      } catch (err) {
+        console.error(`Failed to delete Cloudinary file: ${removedMedia.publicId}`, err.message);
+      }
     }
 
     return res.json({ message: "Media deleted", memory });
@@ -293,7 +275,7 @@ router.delete("/:id/media/:mediaId", protect, async (req, res) => {
   }
 });
 
-// @desc    Delete a memory (and its media files from disk)
+// @desc    Delete a memory (and its media files from Cloudinary)
 // @route   DELETE /api/memories/:id
 // @access  Private
 router.delete("/:id", protect, async (req, res) => {
@@ -306,21 +288,15 @@ router.delete("/:id", protect, async (req, res) => {
       return res.status(404).json({ message: "Memory not found" });
     }
 
-    // Delete physical media files from disk
     const allMedia = memory.timeline?.flatMap((t) => t.media || []) || [];
 
     for (const media of allMedia) {
-      if (!media.url) continue;
-
-      const uploadsIndex = media.url.indexOf("/uploads/");
-      if (uploadsIndex === -1) continue;
-
-      const relativePath = media.url.slice(uploadsIndex + 1); // "uploads/memories/..."
-      const filePath = path.join(__dirname, "..", relativePath);
-
-      fs.unlink(filePath, (err) => {
-        if (err) console.error(`Failed to delete file: ${filePath}`, err.message);
-      });
+      if (!media.publicId) continue;
+      try {
+        await cloudinary.uploader.destroy(media.publicId, { resource_type: "auto" });
+      } catch (err) {
+        console.error(`Failed to delete Cloudinary file: ${media.publicId}`, err.message);
+      }
     }
 
     return res.json({ message: "Memory and associated media deleted successfully" });

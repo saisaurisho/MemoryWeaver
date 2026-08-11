@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 const MediaItemSchema = new mongoose.Schema({
   id: String,
   url: String,
+  publicId: String, 
   caption: String,
   source: String,
   timestamp: String,
