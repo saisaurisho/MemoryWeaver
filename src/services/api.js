@@ -1,14 +1,3 @@
-
-export const usersAPI = {
-  search: async (q) => {
-    const token = getToken();
-    const response = await fetch(`${API_URL}/users/search?q=${encodeURIComponent(q)}`, {
-      headers: { Authorization: `Bearer ${token}` }
-    });
-    return handleResponse(response);
-  }
-};
-
 export const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
 // Get auth token from localStorage
@@ -31,10 +20,31 @@ async function handleResponse(response) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const errorMsg = data.message || "An unexpected error occurred.";
-    throw new Error(errorMsg);
+    const error = new Error(errorMsg);
+    error.status = response.status; // NEW
+    throw error;
   }
   return data;
 }
+
+// Users API endpoints
+export const usersAPI = {
+  search: async (q) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/users/search?q=${encodeURIComponent(q)}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    return handleResponse(response);
+  },
+
+  getProfile: async (id) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/users/${id}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    return handleResponse(response);
+  }
+};
 
 // Auth API endpoints
 export const authAPI = {
@@ -222,24 +232,26 @@ export const memoriesAPI = {
     return handleResponse(response);
   },
 
-  // Append media files to an existing memory without creating a duplicate.
-  // files: File[] — raw File objects selected by the user.
-  addMedia: async (id, files) => {
+  getRestrictions: async (id) => {
     const token = getToken();
-    const formData = new FormData();
-    files.forEach(f => formData.append("media", f, f.name));
-
-    const response = await fetch(`${API_URL}/memories/${id}/media`, {
-      method: "POST",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      body: formData,
+    const response = await fetch(`${API_URL}/memories/${id}/restrictions`, {
+      headers: { Authorization: `Bearer ${token}` }
     });
-
-    if (response.status === 404) {
-      throw new Error("Add Media endpoint not yet available. Please try again later.");
-    }
     return handleResponse(response);
   },
+
+  updateRestrictions: async (id, restrictedUsers) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/memories/${id}/restrictions`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({ restrictedUsers })
+    });
+    return handleResponse(response);
+  }
 };
 
 export const memspacesAPI = {
@@ -399,9 +411,6 @@ export const notificationsAPI = {
   },
 };
 
-
-
-
 export const friendsAPI = {
   sendRequest: async (userId) => {
     const token = getToken();
@@ -459,31 +468,6 @@ export const friendsAPI = {
     const token = getToken();
     const response = await fetch(`${API_URL}/friends/status/${userId}`, {
       headers: { Authorization: `Bearer ${token}` },
-    });
-    return handleResponse(response);
-  },
-};
-
-export const eventsAPI = {
-  list: async () => {
-    const token = getToken();
-    const response = await fetch(`${API_URL}/events`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    // Gracefully return [] if endpoint not yet implemented
-    if (response.status === 404) return [];
-    return handleResponse(response);
-  },
-
-  create: async (data) => {
-    const token = getToken();
-    const response = await fetch(`${API_URL}/events`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(data),
     });
     return handleResponse(response);
   },
