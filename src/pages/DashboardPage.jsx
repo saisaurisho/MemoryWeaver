@@ -1,18 +1,17 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Search, Sparkles, Clock3, UsersRound, MapPin, Compass, ArrowRight, UserRound, Home, Briefcase, Plus, Image, FileText, Download } from "lucide-react";
+import { Search, Sparkles, Clock3, UsersRound, MapPin, Compass, ArrowRight, UserRound, Home, Briefcase } from "lucide-react";
 import AppLayout from "../components/layout/AppLayout";
 import MemoryCard from "../components/memory/MemoryCard";
-import AddMemoryModal from "../components/common/AddMemoryModal";
 import { useMemSpace } from "../context/MemSpaceContext";
 import { memoriesAPI } from "../services/api";
+import CustomDialog from "../components/common/CustomDialog";
 
 function DashboardPage() {
   const navigate = useNavigate();
   const { filterMemory, activeMemSpace, resolvedActiveMemSpaceId, renameSpace, deleteSpace } = useMemSpace();
   const [askQuery, setAskQuery] = useState("");
   const [memories, setMemories] = useState([]);
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
 
   // Icon mapping for default memory spaces
   const iconMap = {
@@ -54,6 +53,41 @@ function DashboardPage() {
     return "📁";
   };
 
+  const [dialogConfig, setDialogConfig] = useState({
+    isOpen: false,
+    type: "alert",
+    title: "",
+    message: "",
+    placeholder: "",
+    defaultValue: "",
+    options: [],
+    confirmText: "Confirm",
+    cancelText: "Cancel",
+    onConfirm: () => {},
+  });
+
+  const showDialog = (config) => {
+    setDialogConfig({
+      isOpen: true,
+      confirmText: "Confirm",
+      cancelText: "Cancel",
+      type: "alert",
+      placeholder: "",
+      defaultValue: "",
+      options: [],
+      onConfirm: () => {},
+      ...config,
+    });
+  };
+
+  const closeDialog = () => {
+    setDialogConfig((prev) => ({ ...prev, isOpen: false }));
+  };
+
+  const isDefaultSpace = (id) => {
+    return ["personal", "family", "friends", "work"].includes(id);
+  };
+
   useEffect(() => {
     const fetchMemories = async () => {
       try {
@@ -70,12 +104,7 @@ function DashboardPage() {
   }, [resolvedActiveMemSpaceId]);
 
   const handleAddMemory = () => {
-    setIsAddModalOpen(true);
-  };
-
-  const handleMemoryAdded = (newMemory) => {
-    // Reload memories after adding
-    setMemories(prev => [...prev, newMemory]);
+    // Handled in Layout/App
   };
 
   const handleAskSubmit = (e) => {
@@ -83,6 +112,12 @@ function DashboardPage() {
     if (!askQuery.trim()) return;
     navigate(`/memories?q=${encodeURIComponent(askQuery)}`);
   };
+
+  // Mock Stories in Progress
+  const mockStoriesInProgress = [];
+
+  // Mock AI Suggestions based on active space
+  const mockSuggestions = [];
 
 
 
@@ -114,119 +149,122 @@ function DashboardPage() {
             </p>
           </div>
         </div>
+        <div style={{ display: "flex", gap: "10px" }}>
+          <button
+            onClick={() => {
+              showDialog({
+                type: "prompt",
+                title: "Rename Memory Space",
+                message: `Enter new name for "${activeMemSpace?.name}":`,
+                defaultValue: activeMemSpace?.name,
+                confirmText: "Rename",
+                onConfirm: (newName) => {
+                  if (newName && newName.trim()) {
+                    renameSpace(resolvedActiveMemSpaceId, newName.trim());
+                  }
+                }
+              });
+            }}
+            className="secondary-button compact"
+            style={{ fontSize: "0.8rem", padding: "6px 12px" }}
+          >
+            Rename Space
+          </button>
+          {!isDefaultSpace(resolvedActiveMemSpaceId) && (
+            <button
+              onClick={() => {
+                showDialog({
+                  type: "confirm",
+                  title: "Delete Memory Space",
+                  message: `Are you sure you want to delete the space "${activeMemSpace?.name}"? This cannot be undone and will delete all memories in this space.`,
+                  confirmText: "Delete Space",
+                  cancelText: "Cancel",
+                  onConfirm: () => {
+                    deleteSpace(resolvedActiveMemSpaceId);
+                  }
+                });
+              }}
+              className="secondary-button compact danger"
+              style={{ fontSize: "0.8rem", padding: "6px 12px", color: "var(--emotion-color)", border: "1px solid var(--emotion-color)" }}
+            >
+              Delete Space
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* ADD MEMORY HERO SECTION */}
-      <section className="dashboard-add-memory-hero" style={{
+      {/* QUICK ASK BANNER */}
+      <section className="dashboard-ask-banner" style={{
         background: "var(--bg-card)",
         border: "1px solid var(--border-color)",
         borderRadius: "20px",
-        padding: "40px",
+        padding: "35px",
         boxShadow: "0 12px 35px rgba(0,0,0,0.04)",
         marginBottom: "30px",
         position: "relative",
         overflow: "hidden"
       }}>
-        <div style={{ position: "relative", zIndex: 2, display: "flex", alignItems: "center", gap: "40px" }}>
-          {/* Left Content */}
-          <div style={{ flex: 1, minWidth: 0 }}>
-            {memories.length === 0 ? (
-              <>
-                <h2 style={{ fontFamily: "DM Serif Display, serif", fontSize: "2.5rem", color: "var(--text-primary)", marginBottom: "12px", fontWeight: "400" }}>
-                  Start your memory collection
-                </h2>
-                <p style={{ color: "var(--text-secondary)", fontSize: "1.1rem", marginBottom: "20px", lineHeight: "1.6" }}>
-                  Add your first memory and begin weaving your moments together.
-                </p>
-                <button 
-                  onClick={handleAddMemory}
-                  className="primary-button"
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "12px",
-                    padding: "18px 36px",
-                    fontSize: "1.15rem",
-                    fontWeight: "700",
-                    borderRadius: "12px",
-                    boxShadow: "0 8px 25px rgba(124, 58, 237, 0.25)",
-                    transition: "all 0.2s ease"
-                  }}
-                  onMouseOver={(e) => e.currentTarget.style.transform = "translateY(-2px)"}
-                  onMouseOut={(e) => e.currentTarget.style.transform = "translateY(0)"}
-                >
-                  <Plus size={22} strokeWidth={2.5} />
-                  Add Your First Memory
-                </button>
-                <p style={{ color: "var(--text-muted)", fontSize: "0.9rem", marginTop: "16px", lineHeight: "1.5" }}>
-                  Bring photos, videos, documents, and other moments together in one memory.
-                </p>
-              </>
-            ) : (
-              <>
-                <h2 style={{ fontFamily: "DM Serif Display, serif", fontSize: "2.2rem", color: "var(--text-primary)", marginBottom: "8px", fontWeight: "400" }}>
-                  Add a memory
-                </h2>
-                <p style={{ color: "var(--text-secondary)", fontSize: "1rem", marginBottom: "20px", lineHeight: "1.5" }}>
-                  Preserve a moment before it gets lost in the noise.
-                </p>
-                <button 
-                  onClick={handleAddMemory}
-                  className="primary-button"
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "12px",
-                    padding: "16px 32px",
-                    fontSize: "1.1rem",
-                    fontWeight: "700",
-                    borderRadius: "12px",
-                    boxShadow: "0 8px 25px rgba(124, 58, 237, 0.25)",
-                    transition: "all 0.2s ease"
-                  }}
-                  onMouseOver={(e) => e.currentTarget.style.transform = "translateY(-2px)"}
-                  onMouseOut={(e) => e.currentTarget.style.transform = "translateY(0)"}
-                >
-                  <Plus size={20} strokeWidth={2.5} />
-                  Add Memory
-                </button>
-                <p style={{ color: "var(--text-muted)", fontSize: "0.9rem", marginTop: "16px", lineHeight: "1.5" }}>
-                  Bring photos, videos, documents, and other moments together in one memory.
-                </p>
-              </>
-            )}
-          </div>
+        <div style={{ position: "relative", zIndex: 2 }}>
+          <span className="sparkle-pill" style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "5px",
+            fontSize: "0.75rem",
+            fontWeight: "700",
+            letterSpacing: "1px",
+            color: "var(--accent-primary)",
+            background: "var(--accent-transparent)",
+            padding: "5px 12px",
+            borderRadius: "20px",
+            marginBottom: "15px",
+            fontFamily: "Manrope, sans-serif"
+          }}>
+            <Sparkles size={12} strokeWidth={2} />
+            AI WEAVER CHIPS
+          </span>
+          <h2 style={{ fontFamily: "DM Serif Display, serif", fontSize: "2rem", color: "var(--text-primary)", marginBottom: "8px", fontWeight: "400" }}>Ask your memories anything</h2>
+          <p style={{ color: "var(--text-secondary)", fontSize: "1rem", marginBottom: "25px" }}>Retrieve moments using natural language, dates, locations, or friends tagged.</p>
 
-          {/* Right Content - Media Types */}
-          <div style={{ 
-            display: "flex", 
-            flexDirection: "column", 
-            gap: "16px",
-            padding: "24px",
-            background: "var(--bg-tertiary)",
+          <form onSubmit={handleAskSubmit} style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "12px",
+            background: "var(--bg-secondary)",
+            padding: "8px 12px",
             borderRadius: "16px",
             border: "1px solid var(--border-color)",
-            minWidth: "200px"
+            boxShadow: "0 4px 15px rgba(0, 0, 0, 0.02)"
           }}>
-            <div style={{ fontSize: "0.85rem", fontWeight: "600", color: "var(--text-muted)", marginBottom: "8px" }}>
-              Add to your memory:
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: "12px", color: "var(--text-secondary)", fontSize: "0.95rem" }}>
-              <Image size={18} strokeWidth={2} style={{ color: "var(--accent-primary)" }} />
-              <span>Photos</span>
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: "12px", color: "var(--text-secondary)", fontSize: "0.95rem" }}>
-              <Image size={18} strokeWidth={2} style={{ color: "var(--accent-primary)" }} />
-              <span>Videos</span>
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: "12px", color: "var(--text-secondary)", fontSize: "0.95rem" }}>
-              <FileText size={18} strokeWidth={2} style={{ color: "var(--accent-primary)" }} />
-              <span>Documents</span>
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: "12px", color: "var(--text-secondary)", fontSize: "0.95rem" }}>
-              <Download size={18} strokeWidth={2} style={{ color: "var(--accent-primary)" }} />
-              <span>Imports</span>
-            </div>
+            <span style={{ display: "flex", alignItems: "center", color: "var(--text-muted)", marginLeft: "8px" }}>
+              <Search size={18} strokeWidth={2} />
+            </span>
+            <input
+              type="text"
+              placeholder="e.g., 'What did we do on the second day of the Goa trip?'"
+              value={askQuery}
+              onChange={(e) => setAskQuery(e.target.value)}
+              style={{
+                flex: 1,
+                border: "none",
+                background: "transparent",
+                outline: "none",
+                color: "var(--text-primary)",
+                fontSize: "0.95rem"
+              }}
+            />
+            <button type="submit" className="primary-button">
+              Ask AI
+            </button>
+          </form>
+
+          <div style={{ marginTop: "20px", display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+            <span style={{ fontSize: "0.82rem", fontWeight: "600", color: "var(--text-muted)", fontFamily: "Manrope, sans-serif" }}>Try asking:</span>
+            <button onClick={() => navigate("/memories?q=second%20day%20in%20goa")} style={{ background: "transparent", border: "1px solid var(--border-color)", padding: "6px 12px", borderRadius: "10px", fontSize: "0.8rem", color: "var(--text-secondary)", cursor: "pointer", transition: "all 0.2s" }}>
+              "Second day in Goa"
+            </button>
+            <button onClick={() => navigate("/memories?q=happiest%20moment")} style={{ background: "transparent", border: "1px solid var(--border-color)", padding: "6px 12px", borderRadius: "10px", fontSize: "0.8rem", color: "var(--text-secondary)", cursor: "pointer", transition: "all 0.2s" }}>
+              "Happiest moment"
+            </button>
           </div>
         </div>
       </section>
@@ -247,15 +285,41 @@ function DashboardPage() {
           }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
               <h3 style={{ fontFamily: "DM Serif Display, serif", fontSize: "1.35rem", color: "var(--text-primary)", fontWeight: "400" }}>Stories in Progress</h3>
-              <span style={{ fontSize: "0.75rem", fontWeight: "700", color: "var(--accent-primary)", fontFamily: "Manrope, sans-serif" }}>0 ACTIVE DRAFTS</span>
+              <span style={{ fontSize: "0.75rem", fontWeight: "700", color: "var(--accent-primary)", fontFamily: "Manrope, sans-serif" }}>{mockStoriesInProgress.length} ACTIVE DRAFTS</span>
             </div>
 
-            <p style={{ color: "var(--text-muted)", fontSize: "0.85rem", textAlign: "center", padding: "20px 0" }}>
-              No active story drafts in progress.
-            </p>
+            {mockStoriesInProgress.length > 0 ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: "15px" }}>
+                {mockStoriesInProgress.map(story => (
+                  <div key={story.id} style={{
+                    padding: "16px",
+                    borderRadius: "14px",
+                    background: "var(--bg-tertiary)",
+                    border: "1px solid var(--border-color)",
+                    boxShadow: "0 4px 12px rgba(0,0,0,0.01)"
+                  }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "8px" }}>
+                      <strong style={{ fontSize: "0.95rem", color: "var(--text-primary)", fontFamily: "Manrope, sans-serif" }}>{story.title}</strong>
+                      <span style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>{story.draftType}</span>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: "15px", marginBottom: "6px" }}>
+                      <div style={{ flex: 1, height: "6px", background: "var(--bg-secondary)", borderRadius: "3px", overflow: "hidden" }}>
+                        <div style={{ width: `${story.progress}%`, height: "100%", background: "var(--accent-primary)", borderRadius: "3px" }}></div>
+                      </div>
+                      <span style={{ fontSize: "0.8rem", fontWeight: "700", color: "var(--accent-primary)", fontFamily: "Manrope, sans-serif" }}>{story.progress}%</span>
+                    </div>
+                    <span style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>{story.lastUpdated}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p style={{ color: "var(--text-muted)", fontSize: "0.85rem", textAlign: "center", padding: "20px 0" }}>
+                No active story drafts in progress.
+              </p>
+            )}
           </div>
 
-          {/* AI Search */}
+          {/* AI suggestions */}
           <div style={{
             background: "var(--bg-card)",
             border: "1px solid var(--border-color)",
@@ -263,40 +327,32 @@ function DashboardPage() {
             padding: "24px",
             boxShadow: "0 12px 35px rgba(0,0,0,0.04)"
           }}>
-            <h3 style={{ fontFamily: "DM Serif Display, serif", fontSize: "1.35rem", color: "var(--text-primary)", fontWeight: "400", marginBottom: "20px" }}>AI Memory Search</h3>
-            <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem", marginBottom: "16px" }}>
-              Ask your memories anything using natural language.
-            </p>
-            <form onSubmit={handleAskSubmit} style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "10px",
-              background: "var(--bg-tertiary)",
-              padding: "10px 14px",
-              borderRadius: "12px",
-              border: "1px solid var(--border-color)"
-            }}>
-              <span style={{ display: "flex", alignItems: "center", color: "var(--text-muted)" }}>
-                <Search size={16} strokeWidth={2} />
-              </span>
-              <input
-                type="text"
-                placeholder="e.g., 'What did we do on the second day of the Goa trip?'"
-                value={askQuery}
-                onChange={(e) => setAskQuery(e.target.value)}
-                style={{
-                  flex: 1,
-                  border: "none",
-                  background: "transparent",
-                  outline: "none",
-                  color: "var(--text-primary)",
-                  fontSize: "0.9rem"
-                }}
-              />
-              <button type="submit" className="primary-button" style={{ padding: "8px 16px", fontSize: "0.85rem" }}>
-                Ask AI
-              </button>
-            </form>
+            <h3 style={{ fontFamily: "DM Serif Display, serif", fontSize: "1.35rem", color: "var(--text-primary)", fontWeight: "400", marginBottom: "20px" }}>AI Suggestions</h3>
+            {mockSuggestions.length > 0 ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                {mockSuggestions.map(sug => (
+                  <div key={sug.id} style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "15px",
+                    padding: "14px 18px",
+                    borderRadius: "14px",
+                    background: "var(--bg-tertiary)",
+                    border: "1px solid var(--border-color)",
+                    cursor: "pointer",
+                    transition: "transform 0.2s"
+                  }} className="clickable-hover">
+                    <span style={{ fontSize: "1.3rem", color: "var(--accent-primary)" }}>{sug.icon}</span>
+                    <p style={{ fontSize: "0.9rem", color: "var(--text-primary)" }}>{sug.text}</p>
+                    <span style={{ marginLeft: "auto", color: "var(--text-muted)", fontSize: "0.9rem" }}><ArrowRight size={16} strokeWidth={2} /></span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p style={{ color: "var(--text-muted)", fontSize: "0.85rem", textAlign: "center", padding: "20px 0" }}>
+                No suggestions active at the moment.
+              </p>
+            )}
           </div>
 
         </div>
@@ -387,10 +443,21 @@ function DashboardPage() {
         </div>
       </section>
 
-      <AddMemoryModal
-        isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
-        onAdd={handleMemoryAdded}
+      <CustomDialog
+        isOpen={dialogConfig.isOpen}
+        type={dialogConfig.type}
+        title={dialogConfig.title}
+        message={dialogConfig.message}
+        placeholder={dialogConfig.placeholder}
+        defaultValue={dialogConfig.defaultValue}
+        options={dialogConfig.options}
+        confirmText={dialogConfig.confirmText}
+        cancelText={dialogConfig.cancelText}
+        onConfirm={(val) => {
+          dialogConfig.onConfirm(val);
+          closeDialog();
+        }}
+        onClose={closeDialog}
       />
     </AppLayout>
   );

@@ -1,8 +1,7 @@
 import { useState, useEffect } from "react";
-import { useParams, Link, useNavigate, useLocation } from "react-router-dom";
+import { useParams, Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, Users, Image as ImageIcon, MapPin, Share2, UserPlus, Check } from "lucide-react";
 import AppLayout from "../components/layout/AppLayout";
-import MemoryCard from "../components/memory/MemoryCard";
 import Lightbox from "../components/common/Lightbox";
 import { peopleAPI, memoriesAPI } from "../services/api";
 import { useMemSpace } from "../context/MemSpaceContext";
@@ -10,9 +9,8 @@ import { useMemSpace } from "../context/MemSpaceContext";
 function PeopleProfilePage() {
   const { userId } = useParams();
   const navigate = useNavigate();
-  const location = useLocation();
   const { filterMemory, activeMemSpaceId } = useMemSpace();
-
+  
   const [person, setPerson] = useState(null);
   const [sharedMemories, setSharedMemories] = useState([]);
   const [activeTab, setActiveTab] = useState("overview");
@@ -24,65 +22,37 @@ function PeopleProfilePage() {
     const fetchPersonData = async () => {
       try {
         setLoading(true);
-
-        // First, try to get person data from navigation state (passed from PeoplePage)
-        const personDataFromState = location.state?.personData;
-
-        if (personDataFromState) {
-          // Use the data passed from PeoplePage
-          const normalizedPerson = {
-            ...personDataFromState,
-            id: personDataFromState._id || personDataFromState.key,
-            name: personDataFromState.name || personDataFromState.displayName,
-            username: personDataFromState.username ? `@${personDataFromState.username}` : '',
-            avatar: personDataFromState.profilePicture || personDataFromState.avatar,
-            bio: personDataFromState.bio || '',
-            sharedMemoriesCount: 0,
-            photosCount: 0,
-            albumsCount: 0,
-            placesCount: 0,
-          };
-          setPerson(normalizedPerson);
-        } else {
-          // Fallback: try to fetch from API (may not exist)
-          try {
-            const personData = await peopleAPI.get(userId);
-            const normalizedPerson = {
-              ...personData,
-              id: personData.key || personData._id,
-              name: personData.name || personData.displayName,
-              username: personData.username ? `@${personData.username}` : '',
-              avatar: personData.profilePicture || personData.avatar,
-              bio: personData.bio || '',
-              sharedMemoriesCount: personData.sharedMemories?.length || 0,
-              photosCount: personData.photosCount || 0,
-              albumsCount: personData.albumsCount || 0,
-              placesCount: personData.placesCount || 0,
-            };
-            setPerson(normalizedPerson);
-          } catch (apiErr) {
-            console.error("API fetch failed, no state data available", apiErr);
-            setPerson(null);
-          }
-        }
+        const personData = await peopleAPI.get(personId);
+        const normalizedPerson = { 
+          ...personData, 
+          id: personData.key || personData._id,
+          name: personData.name || personData.displayName,
+          username: personData.username ? `@${personData.username}` : '',
+          avatar: personData.profilePicture || personData.avatar,
+          bio: personData.bio || '',
+          sharedMemoriesCount: personData.sharedMemories?.length || 0,
+          photosCount: personData.photosCount || 0,
+          albumsCount: personData.albumsCount || 0,
+          placesCount: personData.placesCount || 0,
+        };
+        setPerson(normalizedPerson);
 
         // Fetch memories
         const allMemories = await memoriesAPI.list();
         const normalizedMemories = allMemories.map((m) => ({ ...m, id: m._id }));
-
+        
         const filtered = normalizedMemories.filter((m) =>
-          filterMemory(m) && (person?.sharedMemories?.includes(m.id) || person?.sharedMemories?.includes(m._id))
+          filterMemory(m) && (normalizedPerson.sharedMemories?.includes(m.id) || normalizedPerson.sharedMemories?.includes(m._id))
         );
         setSharedMemories(filtered);
       } catch (err) {
         console.error("Failed to fetch person details", err);
-        setPerson(null);
       } finally {
         setLoading(false);
       }
     };
     fetchPersonData();
-  }, [userId, activeMemSpaceId, filterMemory, location.state]);
+  }, [personId, activeMemSpaceId, filterMemory]);
 
   const handleFollowToggle = () => {
     setIsFollowing(!isFollowing);
@@ -129,6 +99,20 @@ function PeopleProfilePage() {
   // Handle missing avatar
   const avatarSrc = person.avatar || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 24 24' fill='none' stroke='%23a855f7' stroke-width='1.5'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z'/%3E%3Cpath d='M12 16v4'/%3E%3C/svg%3E";
 
+  // Generate mock albums data (since backend doesn't provide this yet)
+  const mockAlbums = sharedMemories.slice(0, 6).map((memory, index) => ({
+    id: `album-${index}`,
+    name: memory.title,
+    memoriesCount: Math.floor(Math.random() * 20) + 5,
+    date: memory.dateFormatted,
+    location: memory.location,
+    cover: memory.coverImage
+  }));
+
+  // Get frequently associated people (mock data)
+  const associatedPeople = [];
+  // TODO: Extract from actual memory data when available
+
   // Get places from memories
   const places = [...new Set(sharedMemories.map(m => m.location).filter(Boolean))].slice(0, 5);
 
@@ -157,7 +141,7 @@ function PeopleProfilePage() {
                 <span>Memories</span>
               </div>
               <div>
-                <strong>{person.albumsCount || 0}</strong>
+                <strong>{person.albumsCount || mockAlbums.length}</strong>
                 <span>Albums</span>
               </div>
               <div>
@@ -226,7 +210,7 @@ function PeopleProfilePage() {
                 ))}
               </div>
               {sharedMemories.length > 6 && (
-                <button
+                <button 
                   className="secondary-button compact"
                   style={{ marginTop: "var(--space-4)" }}
                   onClick={() => setActiveTab("memories")}
@@ -234,6 +218,25 @@ function PeopleProfilePage() {
                   View All Memories
                 </button>
               )}
+            </div>
+          )}
+
+          {/* Frequently Associated People */}
+          {associatedPeople.length > 0 && (
+            <div className="overview-card">
+              <h4>Frequently Associated People</h4>
+              <div className="overview-people-list">
+                {associatedPeople.map((person) => (
+                  <Link 
+                    key={person.id} 
+                    to={`/people/${person.id}`}
+                    className="overview-person-chip"
+                  >
+                    <img src={person.avatar} alt={person.name} />
+                    {person.name}
+                  </Link>
+                ))}
+              </div>
             </div>
           )}
 
@@ -252,7 +255,7 @@ function PeopleProfilePage() {
             </div>
           )}
 
-          {sharedMemories.length === 0 && places.length === 0 && (
+          {sharedMemories.length === 0 && associatedPeople.length === 0 && places.length === 0 && (
             <div className="overview-card" style={{ textAlign: "center", padding: "var(--space-8)" }}>
               <Users size={48} strokeWidth={1.5} style={{ color: "var(--text-muted)", marginBottom: "var(--space-4)" }} />
               <h4 style={{ marginBottom: "var(--space-2)" }}>No shared memories yet</h4>
@@ -266,13 +269,41 @@ function PeopleProfilePage() {
 
       {activeTab === "albums" && (
         <div className="albums-section">
-          <div className="overview-card" style={{ textAlign: "center", padding: "var(--space-8)" }}>
-            <ImageIcon size={48} strokeWidth={1.5} style={{ color: "var(--text-muted)", marginBottom: "var(--space-4)" }} />
-            <h4 style={{ marginBottom: "var(--space-2)" }}>No albums yet</h4>
-            <p style={{ color: "var(--text-secondary)" }}>
-              Albums will be created when memories are grouped together.
-            </p>
-          </div>
+          {mockAlbums.length > 0 ? (
+            <div className="albums-grid">
+              {mockAlbums.map((album) => (
+                <div key={album.id} className="album-card" onClick={() => navigate(`/memories/${sharedMemories[0]?.id}`)}>
+                  <div className="album-cover">
+                    <img src={album.cover} alt={album.name} />
+                  </div>
+                  <div className="album-details">
+                    <h4>{album.name}</h4>
+                    <div className="album-meta">
+                      <div className="album-meta-row">
+                        <ImageIcon size={14} strokeWidth={2} />
+                        {album.memoriesCount} memories
+                      </div>
+                      <div className="album-meta-row">
+                        <MapPin size={14} strokeWidth={2} />
+                        {album.location}
+                      </div>
+                      <div className="album-meta-row">
+                        {album.date}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="overview-card" style={{ textAlign: "center", padding: "var(--space-8)" }}>
+              <ImageIcon size={48} strokeWidth={1.5} style={{ color: "var(--text-muted)", marginBottom: "var(--space-4)" }} />
+              <h4 style={{ marginBottom: "var(--space-2)" }}>No albums yet</h4>
+              <p style={{ color: "var(--text-secondary)" }}>
+                Albums will be created when memories are grouped together.
+              </p>
+            </div>
+          )}
         </div>
       )}
 
