@@ -1,14 +1,3 @@
-
-export const usersAPI = {
-  search: async (q) => {
-    const token = getToken();
-    const response = await fetch(`${API_URL}/users/search?q=${encodeURIComponent(q)}`, {
-      headers: { Authorization: `Bearer ${token}` }
-    });
-    return handleResponse(response);
-  }
-};
-
 export const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
 // Get auth token from localStorage
@@ -31,10 +20,31 @@ async function handleResponse(response) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const errorMsg = data.message || "An unexpected error occurred.";
-    throw new Error(errorMsg);
+    const error = new Error(errorMsg);
+    error.status = response.status; // NEW
+    throw error;
   }
   return data;
 }
+
+// Users API endpoints
+export const usersAPI = {
+  search: async (q) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/users/search?q=${encodeURIComponent(q)}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    return handleResponse(response);
+  },
+
+  getProfile: async (id) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/users/${id}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    return handleResponse(response);
+  }
+};
 
 // Auth API endpoints
 export const authAPI = {
@@ -220,6 +230,27 @@ export const memoriesAPI = {
       headers: { Authorization: `Bearer ${token}` }
     });
     return handleResponse(response);
+  },
+
+  getRestrictions: async (id) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/memories/${id}/restrictions`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    return handleResponse(response);
+  },
+
+  updateRestrictions: async (id, restrictedUsers) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/memories/${id}/restrictions`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({ restrictedUsers })
+    });
+    return handleResponse(response);
   }
 };
 
@@ -379,9 +410,6 @@ export const notificationsAPI = {
     return handleResponse(response);
   },
 };
-
-
-
 
 export const friendsAPI = {
   sendRequest: async (userId) => {
