@@ -3,7 +3,7 @@ import {
   X, UploadCloud, Loader2, AlertCircle, ChevronLeft, ChevronRight,
   Calendar, MapPin, Users, BookOpen, CheckCircle2, Trash2, Plus
 } from "lucide-react";
-import { notificationsAPI, eventsAPI, getToken } from "../../services/api";
+import { notificationsAPI, getToken } from "../../services/api";
 import { useMemSpace } from "../../context/MemSpaceContext";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000";
@@ -134,7 +134,8 @@ function AddMemoryModal({ isOpen, onClose, onAdd }) {
 
   useEffect(() => {
     if (step !== 3) return;
-    eventsAPI.list().then(ev => setAvailableEvents(ev || [])).catch(() => setAvailableEvents([]));
+    // eventsAPI not available, set empty array
+    setAvailableEvents([]);
   }, [step]);
 
   useEffect(() => {
