@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import {
   Archive, Bell, Check, CheckCircle2, Clock3,
   ShieldCheck, Sparkles, Trash2, UsersRound, X,
@@ -38,7 +37,6 @@ function apiNotificationToCard(notification) {
 }
 
 function NotificationsPage() {
-  const navigate = useNavigate();
   const [notifications, setNotifications] = useState([]);
   const [filter, setFilter] = useState("all");
   const [selected, setSelected] = useState(new Set());

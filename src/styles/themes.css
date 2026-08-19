@@ -9,7 +9,7 @@
   --bg-primary:          #FAF5EF;
   --bg-secondary:        #F3ECE2;
   --bg-tertiary:         #FFFFFF;
-  --bg-card:             rgba(255, 255, 255, 0.70);
+  --bg-card:             rgba(255, 255, 255, 0.85);
   --border-color:        rgba(124, 58, 237, 0.08);
   --border-color-subtle: rgba(124, 58, 237, 0.04);
   --text-primary:        #1E1B4B;
@@ -24,6 +24,8 @@
   --accent-border:         rgba(124, 58, 237, 0.15);
   --accent-color:          #FBBF24;
   --emotion-color:         #059669;
+  --dashboard-bg:          linear-gradient(180deg, rgba(250, 245, 239, 0.90), rgba(243, 236, 226, 0.85)), url("../assets/Beau-Background.png") center center / cover no-repeat;
+  --sidebar-bg:            rgba(243, 236, 226, 0.90);
 }
 
 /* Cinema */
@@ -47,6 +49,8 @@
   --accent-color:          #D4AF37;
   --connection-color:      #C0C0C0;
   --emotion-color:         #CC4B4B;
+  --dashboard-bg:          var(--bg-primary);
+  --sidebar-bg:            rgba(18, 18, 22, 0.85);
 }
 
 /* Journal */
@@ -70,6 +74,8 @@
   --accent-color:          #B58463;
   --connection-color:      #5A6B5C;
   --emotion-color:         #C15C5C;
+  --dashboard-bg:          var(--bg-primary);
+  --sidebar-bg:            rgba(243, 239, 227, 0.85);
 }
 
 /* Constellations */
@@ -93,6 +99,8 @@
   --accent-color:          #00F0FF;
   --connection-color:      #7B61FF;
   --emotion-color:         #FF5A79;
+  --dashboard-bg:          var(--bg-primary);
+  --sidebar-bg:            rgba(15, 19, 38, 0.85);
 }
 
 /* Seasons */
@@ -116,6 +124,8 @@
   --accent-color:          #DDA15E;
   --connection-color:      #606C38;
   --emotion-color:         #BC6C25;
+  --dashboard-bg:          var(--bg-primary);
+  --sidebar-bg:            rgba(229, 235, 226, 0.85);
 }
 
 /* Flow */
@@ -139,6 +149,8 @@
   --accent-color:          #84A98C;
   --connection-color:      #52796F;
   --emotion-color:         #CAD2C5;
+  --dashboard-bg:          var(--bg-primary);
+  --sidebar-bg:            rgba(235, 240, 239, 0.85);
 }
 
 /* ─── Accent overrides ─── */

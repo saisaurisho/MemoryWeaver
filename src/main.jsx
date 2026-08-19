@@ -28,7 +28,19 @@ preloadImages.forEach((src) => {
 // Load persisted theme and accent color on startup
 const savedTheme = localStorage.getItem("mw-theme") || "memory";
 const savedAccent = localStorage.getItem("mw-accent") || "default";
+
+// Apply theme immediately to prevent flash
 applyTheme(savedTheme, savedAccent);
+
+// Also apply theme again after DOM is ready to ensure it sticks
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', () => {
+    applyTheme(savedTheme, savedAccent);
+  });
+} else {
+  // DOM is already ready
+  applyTheme(savedTheme, savedAccent);
+}
 
 createRoot(document.getElementById("root")).render(
   <StrictMode>

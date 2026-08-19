@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Home, Image, Clock3, UsersRound, MapPin, FolderOpen, ChevronDown, Pencil, Shuffle, Plus, Trash2, User, Settings, LogOut } from "lucide-react";
+import { Home, Image, Clock3, UsersRound, MapPin, FolderOpen, ChevronDown, Pencil, Shuffle, Plus, Trash2, User, Settings, LogOut, UserRound, Briefcase } from "lucide-react";
 import { useMemSpace } from "../../context/MemSpaceContext";
 import { authAPI } from "../../services/api";
 import CustomDialog from "../common/CustomDialog";
@@ -12,7 +12,8 @@ function Sidebar() {
   const { 
     memSpaces, 
     activeMemSpace,
-    activeMemSpaceId, 
+    activeMemSpaceId,
+    resolvedActiveMemSpaceId,
     setActiveMemSpaceId, 
     createSpace, 
     deleteSpace,
@@ -109,7 +110,47 @@ function Sidebar() {
     return ["personal", "family", "friends", "work"].includes(id);
   };
 
-  const ActiveMemSpaceIcon = activeMemSpace?.icon || Home;
+  // Icon mapping for default memory spaces
+  const iconMap = {
+    personal: UserRound,
+    family: Home,
+    friends: UsersRound,
+    work: Briefcase
+  };
+
+  const renderIcon = (icon) => {
+    // Lucide React component - safely render it
+    if (typeof icon === "function") {
+      const IconComponent = icon;
+      return <IconComponent size={20} strokeWidth={2} />;
+    }
+
+    // Handle React component objects (like Lucide components)
+    if (icon && typeof icon === "object" && icon.$$typeof) {
+      try {
+        const IconComponent = icon;
+        return <IconComponent size={20} strokeWidth={2} />;
+      } catch (e) {
+        console.warn("Failed to render icon component:", e);
+      }
+    }
+
+    // Use the known icon for default MemSpaces
+    if (resolvedActiveMemSpaceId && iconMap[resolvedActiveMemSpaceId]) {
+      const IconComponent = iconMap[resolvedActiveMemSpaceId];
+      return <IconComponent size={20} strokeWidth={2} />;
+    }
+
+    // Custom MemSpaces normally store an emoji/string icon
+    if (typeof icon === "string") {
+      return icon;
+    }
+
+    // Safe fallback
+    return <Home size={20} strokeWidth={2} />;
+  };
+
+
 
   return (
     <aside className="dashboard-sidebar">
@@ -161,7 +202,7 @@ function Sidebar() {
           onClick={() => setIsDropdownOpen(prev => !prev)}
         >
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <ActiveMemSpaceIcon size={20} strokeWidth={2} />
+            {renderIcon(activeMemSpace?.icon)}
             <span style={{ fontSize: "0.85rem", fontWeight: "600", textTransform: "capitalize", color: "var(--text-primary)" }}>{activeMemSpace?.name}</span>
           </div>
           <span style={{ display: "flex", alignItems: "center", color: "var(--text-muted)", transition: "transform 0.2s", transform: isDropdownOpen ? "rotate(180deg)" : "rotate(0deg)" }}>
@@ -192,7 +233,7 @@ function Sidebar() {
             <div style={{ fontSize: "0.68rem", fontWeight: "600", color: "var(--text-muted)", padding: "4px 8px", letterSpacing: "0.5px" }}>SWITCH SPACE</div>
             
             {memSpaces.map((space) => {
-              if (space.id === activeMemSpaceId) return null;
+              if (space.id === resolvedActiveMemSpaceId || space._id === resolvedActiveMemSpaceId) return null;
               return (
                 <button
                   key={space.id}
@@ -218,7 +259,27 @@ function Sidebar() {
                   onMouseEnter={(e) => e.currentTarget.style.background = "var(--bg-card)"}
                   onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
                 >
-                  <span>{space.icon ? <space.icon size={18} strokeWidth={2} /> : null}</span>
+                  <span>
+                    {typeof space.icon === "function" ? (
+                      (() => {
+                        const IconComponent = space.icon;
+                        return <IconComponent size={18} strokeWidth={2} />;
+                      })()
+                    ) : typeof space.icon === "string" ? (
+                      space.icon
+                    ) : space.icon && typeof space.icon === "object" && space.icon.$$typeof ? (
+                      (() => {
+                        try {
+                          const IconComponent = space.icon;
+                          return <IconComponent size={18} strokeWidth={2} />;
+                        } catch (e) {
+                          return "📁";
+                        }
+                      })()
+                    ) : (
+                      "📁"
+                    )}
+                  </span>
                   <span>{space.name}</span>
                 </button>
               );
@@ -237,7 +298,7 @@ function Sidebar() {
                   confirmText: "Rename",
                   onConfirm: (newName) => {
                     if (newName && newName.trim()) {
-                      renameSpace(activeMemSpaceId, newName.trim());
+                      renameSpace(resolvedActiveMemSpaceId, newName.trim());
                     }
                   }
                 });
@@ -268,7 +329,7 @@ function Sidebar() {
             <button
               onClick={() => {
                 setIsDropdownOpen(false);
-                const targetSpaces = memSpaces.filter(s => s.id !== activeMemSpaceId);
+                const targetSpaces = memSpaces.filter(s => s.id !== resolvedActiveMemSpaceId && s._id !== resolvedActiveMemSpaceId);
                 if (targetSpaces.length === 0) {
                   showDialog({
                     type: "alert",
@@ -293,7 +354,7 @@ function Sidebar() {
                         message: `Are you sure you want to combine all memories from "${activeMemSpace.name}" into "${targetSpace.name}"? This operation cannot be undone.`,
                         confirmText: "Combine Spaces",
                         onConfirm: () => {
-                          const count = mergeSpaces(activeMemSpaceId, targetSpace.id);
+                          const count = mergeSpaces(resolvedActiveMemSpaceId, targetSpace.id);
                           showDialog({
                             type: "alert",
                             title: "Success",
@@ -368,7 +429,7 @@ function Sidebar() {
               Create Space
             </button>
 
-            {!isDefaultSpace(activeMemSpaceId) && (
+            {!isDefaultSpace(resolvedActiveMemSpaceId) && (
               <button
                 onClick={() => {
                   setIsDropdownOpen(false);
@@ -379,7 +440,7 @@ function Sidebar() {
                     confirmText: "Delete Space",
                     cancelText: "Cancel",
                     onConfirm: () => {
-                      deleteSpace(activeMemSpaceId);
+                      deleteSpace(resolvedActiveMemSpaceId);
                     }
                   });
                 }}

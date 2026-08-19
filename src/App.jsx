@@ -1,4 +1,5 @@
 import { Routes, Route } from "react-router-dom";
+import { useEffect } from "react";
 
 import LandingPage from "./pages/LandingPage";
 import LoginPage from "./pages/LoginPage";
@@ -9,7 +10,7 @@ import MemoriesPage from "./pages/MemoriesPage";
 import MemoryDetailPage from "./pages/MemoryDetailPage";
 import TimelinePage from "./pages/TimelinePage";
 import PeoplePage from "./pages/PeoplePage";
-import PersonDetailPage from "./pages/PersonDetailPage";
+import PeopleProfilePage from "./pages/PeopleProfilePage";
 import PublicRoute from "./components/PublicRoute"
 import PlacesPage from "./pages/PlacesPage";
 import PlaceDetailPage from "./pages/PlaceDetailPage";
@@ -21,8 +22,16 @@ import OnboardingPage from "./pages/OnboardingPage";
 
 import { MemSpaceProvider } from "./context/MemSpaceContext";
 import ProtectedRoute from "./components/common/ProtectedRoute";
+import { applyTheme } from "./utils/theme";
 
 function App() {
+  // Ensure theme is applied on component mount (handles refresh case)
+  useEffect(() => {
+    const savedTheme = localStorage.getItem("mw-theme") || "memory";
+    const savedAccent = localStorage.getItem("mw-accent") || "default";
+    applyTheme(savedTheme, savedAccent);
+  }, []);
+
   return (
     <MemSpaceProvider>
       <Routes>
@@ -38,7 +47,7 @@ function App() {
         <Route path="/memories/:id" element={<ProtectedRoute><MemoryDetailPage /></ProtectedRoute>} />
         <Route path="/timeline" element={<ProtectedRoute><TimelinePage /></ProtectedRoute>} />
         <Route path="/people" element={<ProtectedRoute><PeoplePage /></ProtectedRoute>} />
-        <Route path="/people/:id" element={<ProtectedRoute><PersonDetailPage /></ProtectedRoute>} />
+        <Route path="/people/:userId" element={<ProtectedRoute><PeopleProfilePage /></ProtectedRoute>} />
         <Route path="/places" element={<ProtectedRoute><PlacesPage /></ProtectedRoute>} />
         <Route path="/places/:id" element={<ProtectedRoute><PlaceDetailPage /></ProtectedRoute>} />
         <Route path="/sources" element={<ProtectedRoute><SourcesPage /></ProtectedRoute>} />

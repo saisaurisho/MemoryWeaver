@@ -12,7 +12,7 @@ import loginBackground from "../assets/Login-Page-Background.png";
 function LoginPage() {
   const navigate = useNavigate();
   const [formData, setFormData] = useState({
-    email: "",
+    identifier: "",
     password: "",
     rememberMe: false,
   });
@@ -31,10 +31,8 @@ function LoginPage() {
   function validateForm() {
     const newErrors = {};
 
-    if (!formData.email.trim()) {
-      newErrors.email = "Please enter your email.";
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
-      newErrors.email = "Please enter a valid email address.";
+    if (!formData.identifier.trim()) {
+      newErrors.identifier = "Please enter your email or username.";
     }
 
     if (!formData.password) {
@@ -45,18 +43,26 @@ function LoginPage() {
     return Object.keys(newErrors).length === 0;
   }
 
+  // Route to /onboarding if user hasn't completed it, else /dashboard
+  function routeAfterAuth(data) {
+    const user = data?.user;
+    if (user && user.onboardingComplete === false) {
+      navigate("/onboarding", { replace: true });
+    } else {
+      navigate("/dashboard", { replace: true });
+    }
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
     setSubmitError("");
 
-    if (!validateForm()) {
-      return;
-    }
+    if (!validateForm()) return;
 
     setIsLoading(true);
     try {
-      await authAPI.login(formData.email, formData.password);
-      navigate("/dashboard",{ replace: true });
+      const data = await authAPI.login(formData.identifier.trim(), formData.password);
+      routeAfterAuth(data);
     } catch (err) {
       setSubmitError(err.message || "Invalid credentials, please try again.");
     } finally {
@@ -67,10 +73,9 @@ function LoginPage() {
   async function handleGoogleSuccess(credentialResponse) {
     setIsLoading(true);
     setSubmitError("");
-
     try {
-      await authAPI.googleLogin(credentialResponse.credential);
-      navigate("/dashboard",{ replace: true });
+      const data = await authAPI.googleLogin(credentialResponse.credential);
+      routeAfterAuth(data);
     } catch (err) {
       setSubmitError(err.message || "Failed to sign in with Google.");
     } finally {
@@ -104,7 +109,8 @@ function LoginPage() {
           <div className="auth-orbit orbit-two"></div>
           <div className="auth-memory-core">
             <span>M</span>
-          </div><div className="auth-memory-node node-one">*</div>
+          </div>
+          <div className="auth-memory-node node-one">*</div>
           <div className="auth-memory-node node-two">o</div>
           <div className="auth-memory-node node-three">+</div>
         </div>
@@ -119,6 +125,7 @@ function LoginPage() {
             <h2>Welcome back</h2>
             <p>Sign in to continue to your memories.</p>
           </div>
+
           <form className="auth-form" onSubmit={handleSubmit}>
             {submitError && (
               <div className="error-message auth-submit-error">
@@ -127,14 +134,14 @@ function LoginPage() {
             )}
 
             <Input
-              label="Email"
-              type="email"
-              name="email"
-              value={formData.email}
+              label="Email or Username"
+              type="text"
+              name="identifier"
+              value={formData.identifier}
               onChange={handleChange}
-              placeholder="name@example.com"
-              error={errors.email}
-              autoComplete="email"
+              placeholder="name@example.com or username"
+              error={errors.identifier}
+              autoComplete="username"
             />
 
             <PasswordInput
@@ -186,13 +193,14 @@ function LoginPage() {
               />
             </div>
           </form>
+
           <p className="auth-switch">
-            Don't have an account?
+            Don&apos;t have an account?
             <Link to="/signup">Sign Up</Link>
           </p>
-        </div >
-      </div >
-    </div >
+        </div>
+      </div>
+    </div>
   );
 }
 

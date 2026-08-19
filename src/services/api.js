@@ -38,14 +38,14 @@ async function handleResponse(response) {
 
 // Auth API endpoints
 export const authAPI = {
-  // Login user
-  login: async (email, password) => {
+  // Login user — identifier accepts email or username
+  login: async (identifier, password) => {
     const response = await fetch(`${API_URL}/auth/login`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ identifier, password }),
     });
     const data = await handleResponse(response);
     if (data.token) {
@@ -220,7 +220,26 @@ export const memoriesAPI = {
       headers: { Authorization: `Bearer ${token}` }
     });
     return handleResponse(response);
-  }
+  },
+
+  // Append media files to an existing memory without creating a duplicate.
+  // files: File[] — raw File objects selected by the user.
+  addMedia: async (id, files) => {
+    const token = getToken();
+    const formData = new FormData();
+    files.forEach(f => formData.append("media", f, f.name));
+
+    const response = await fetch(`${API_URL}/memories/${id}/media`, {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: formData,
+    });
+
+    if (response.status === 404) {
+      throw new Error("Add Media endpoint not yet available. Please try again later.");
+    }
+    return handleResponse(response);
+  },
 };
 
 export const memspacesAPI = {
@@ -440,6 +459,31 @@ export const friendsAPI = {
     const token = getToken();
     const response = await fetch(`${API_URL}/friends/status/${userId}`, {
       headers: { Authorization: `Bearer ${token}` },
+    });
+    return handleResponse(response);
+  },
+};
+
+export const eventsAPI = {
+  list: async () => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/events`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    // Gracefully return [] if endpoint not yet implemented
+    if (response.status === 404) return [];
+    return handleResponse(response);
+  },
+
+  create: async (data) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/events`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(data),
     });
     return handleResponse(response);
   },
