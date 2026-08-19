@@ -1,6 +1,7 @@
 import express from "express";
 import Memory from "../models/Memory.js";
 import { protect } from "../middleware/auth.js";
+import { areFriends, getFriendIds } from "../utils/friendship.js";
 import {
   upload,
   cloudinary,
@@ -29,10 +30,46 @@ router.get("/", protect, async (req, res) => {
   }
 });
 
-// @desc    Get single memory details
+// @desc    Get single memory details (owner OR non-restricted friend)
 // @route   GET /api/memories/:id
 // @access  Private
 router.get("/:id", protect, async (req, res) => {
+  const requesterId = req.user._id.toString();
+  const { id } = req.params;
+
+  try {
+    const memory = await Memory.findById(id);
+    if (!memory) {
+      return res.status(404).json({ message: "Memory not found" });
+    }
+
+    // Owner always has access
+    if (memory.userId === requesterId) {
+      return res.json(memory);
+    }
+
+    // Not the owner -> must be an accepted friend
+    const friends = await areFriends(memory.userId, requesterId);
+    if (!friends) {
+      return res.status(403).json({ message: "Not authorized to view this memory" });
+    }
+
+    // Friend, but check if owner has restricted this specific requester
+    if (memory.restrictedUsers.includes(requesterId)) {
+      return res.status(403).json({ message: "Access to this memory has been restricted" });
+    }
+
+    return res.json(memory);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+
+// @desc    Get owner's friends + restriction status for a memory (owner only)
+// @route   GET /api/memories/:id/restrictions
+// @access  Private
+router.get("/:id/restrictions", protect, async (req, res) => {
   const userId = req.user._id.toString();
   const { id } = req.params;
 
@@ -41,12 +78,54 @@ router.get("/:id", protect, async (req, res) => {
     if (!memory) {
       return res.status(404).json({ message: "Memory not found" });
     }
-    return res.json(memory);
+
+    const friendIds = await getFriendIds(userId);
+    // Fetch friend user docs for display (name, avatar) - adjust fields as needed
+    const User = (await import("../models/User.js")).default;
+    const friends = await User.find({ _id: { $in: friendIds } }).select(
+      "name displayName profilePicture"
+    );
+
+    const result = friends.map((f) => ({
+      _id: f._id,
+      name: f.displayName || f.name,
+      profilePicture: f.profilePicture,
+      restricted: memory.restrictedUsers.includes(f._id.toString()),
+    }));
+
+    return res.json(result);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
 });
 
+
+// @desc    Set the restricted friend list for a memory (owner only)
+// @route   PATCH /api/memories/:id/restrictions
+// @access  Private
+router.patch("/:id/restrictions", protect, async (req, res) => {
+  const userId = req.user._id.toString();
+  const { id } = req.params;
+  const { restrictedUsers } = req.body; // array of userIds
+
+  if (!Array.isArray(restrictedUsers)) {
+    return res.status(400).json({ message: "restrictedUsers must be an array" });
+  }
+
+  try {
+    const memory = await Memory.findOneAndUpdate(
+      { _id: id, userId },
+      { restrictedUsers },
+      { new: true, runValidators: true }
+    );
+    if (!memory) {
+      return res.status(404).json({ message: "Memory not found" });
+    }
+    return res.json(memory);
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+});
 // @desc    Create a new memory (no media - JSON body only)
 // @route   POST /api/memories
 // @access  Private

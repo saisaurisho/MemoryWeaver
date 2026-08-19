@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { X, Trash2, ChevronLeft, ChevronRight } from "lucide-react";
 
-function Lightbox({ item, memoryId, onClose, onDeleted, onPrev, onNext, hasPrev, hasNext }) {
+function Lightbox({ item, memoryId, onClose, onDeleted, onPrev, onNext, hasPrev, hasNext, isOwner }) {
   const [deleting, setDeleting] = useState(false);
 
   const goPrev = useCallback(() => {
@@ -66,14 +66,16 @@ function Lightbox({ item, memoryId, onClose, onDeleted, onPrev, onNext, hasPrev,
         <div className="lightbox-media-wrapper-full">
           <img src={item.url} alt={item.caption || "Memory detail"} className="lightbox-image-full" />
 
-          <button
-            className="lightbox-delete-icon"
-            onClick={handleDelete}
-            disabled={deleting}
-            aria-label="Delete Image"
-          >
-            <Trash2 size={18} strokeWidth={2} />
-          </button>
+          {isOwner && (
+            <button
+              className="lightbox-delete-icon"
+              onClick={handleDelete}
+              disabled={deleting}
+              aria-label="Delete Image"
+            >
+              <Trash2 size={18} strokeWidth={2} />
+            </button>
+          )}
         </div>
 
         {hasNext && (

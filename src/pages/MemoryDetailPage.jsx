@@ -1,10 +1,11 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
-import { ArrowLeft, MapPin, Camera, Sparkles, Clock3, UsersRound, Image, Trash2 } from "lucide-react";
+import { ArrowLeft, MapPin, Camera, Sparkles, Clock3, UsersRound, Image, Trash2, ShieldOff, Lock } from "lucide-react";
 import AppLayout from "../components/layout/AppLayout";
 import TimelineEvent from "../components/memory/TimelineEvent";
 import Lightbox from "../components/common/Lightbox";
-import { memoriesAPI, peopleAPI } from "../services/api";
+import ManageAccessModal from "../components/memory/ManageAccessModal";
+import { memoriesAPI, peopleAPI, authAPI } from "../services/api";
 
 function MemoryDetailPage() {
   const { id } = useParams();
@@ -15,27 +16,34 @@ function MemoryDetailPage() {
   const [taggedPeople, setTaggedPeople] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isDeleting, setIsDeleting] = useState(false);
-
+  const [showAccessModal, setShowAccessModal] = useState(false);
+  const [accessError, setAccessError] = useState(null);
+  const [currentUserId, setCurrentUserId] = useState(null);
   useEffect(() => {
-    const fetchMemoryData = async () => {
-      try {
-        setLoading(true);
-        const data = await memoriesAPI.get(id);
-        const normalized = { ...data, id: data._id };
-        setMemory(normalized);
+  const fetchMemoryData = async () => {   // ← "async" must be here
+    try {
+      setLoading(true);
+      const profile = await authAPI.getProfile();
+      setCurrentUserId(profile.user.id);
+      console.log("PROFILE:", profile);
 
-        // Fetch people
-        const ppl = await peopleAPI.list();
-        const filteredPeople = ppl.filter((p) => normalized.peopleIds?.includes(p.key));
-        setTaggedPeople(filteredPeople);
-      } catch (err) {
-        console.error("Failed to fetch memory detail", err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchMemoryData();
-  }, [id]);
+      const data = await memoriesAPI.get(id);
+      const normalized = { ...data, id: data._id };
+      setMemory(normalized);
+      console.log("MEMORY userId:", normalized.userId);
+
+      const ppl = await peopleAPI.list();
+      const filteredPeople = ppl.filter((p) => normalized.peopleIds?.includes(p.key));
+      setTaggedPeople(filteredPeople);
+    } catch (err) {
+      console.error("Failed to fetch memory detail", err);
+      setAccessError(err.status === 403 ? "restricted" : "not-found");
+    } finally {
+      setLoading(false);
+    }
+  };
+  fetchMemoryData();
+}, [id]);
 
   async function handleDeleteMemory() {
     const confirmed = window.confirm(
@@ -65,10 +73,18 @@ function MemoryDetailPage() {
   }
 
   if (!memory) {
+    const isRestricted = accessError === "restricted";
     return (
-      <AppLayout title="Not Found" subtitle="RECONSTRUCTED MEMORY DETAIL">
+      <AppLayout title={isRestricted ? "Access Restricted" : "Not Found"} subtitle="RECONSTRUCTED MEMORY DETAIL">
         <div style={{ textAlign: "center", padding: "50px" }}>
-          <p style={{ color: "var(--text-secondary)", marginBottom: "20px" }}>Memory could not be found.</p>
+          {isRestricted ? (
+            <Lock size={28} style={{ marginBottom: "12px", color: "var(--text-muted)" }} />
+          ) : null}
+          <p style={{ color: "var(--text-secondary)", marginBottom: "20px" }}>
+            {isRestricted
+              ? "You don't have permission to view this memory."
+              : "Memory could not be found."}
+          </p>
           <Link to="/memories" className="primary-button" style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
             <ArrowLeft size={16} /> Back to Memories
           </Link>
@@ -96,27 +112,54 @@ function MemoryDetailPage() {
               Back to Memories
             </Link>
 
-            <button
-              onClick={handleDeleteMemory}
-              disabled={isDeleting}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "6px",
-                background: "rgba(220, 38, 38, 0.85)",
-                color: "#fff",
-                border: "none",
-                padding: "8px 14px",
-                borderRadius: "10px",
-                cursor: isDeleting ? "not-allowed" : "pointer",
-                fontSize: "0.85rem",
-                fontWeight: 600,
-                opacity: isDeleting ? 0.6 : 1,
-              }}
-            >
-              <Trash2 size={14} strokeWidth={2} />
-              {isDeleting ? "Deleting..." : "Delete Memory"}
-            </button>
+            <div style={{ display: "flex", alignItems: "center" }}>
+              {memory.userId === currentUserId && (
+                <>
+                  <button
+                    onClick={() => setShowAccessModal(true)}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "6px",
+                      background: "rgba(255,255,255,0.2)",
+                      color: "#fff",
+                      border: "none",
+                      padding: "8px 14px",
+                      borderRadius: "10px",
+                      cursor: "pointer",
+                      fontSize: "0.85rem",
+                      fontWeight: 600,
+                      marginRight: "10px",
+                    }}
+                  >
+                    <ShieldOff size={14} strokeWidth={2} />
+                    Manage Access
+                  </button>
+
+                  <button
+                    onClick={handleDeleteMemory}
+                    disabled={isDeleting}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "6px",
+                      background: "rgba(220, 38, 38, 0.85)",
+                      color: "#fff",
+                      border: "none",
+                      padding: "8px 14px",
+                      borderRadius: "10px",
+                      cursor: isDeleting ? "not-allowed" : "pointer",
+                      fontSize: "0.85rem",
+                      fontWeight: 600,
+                      opacity: isDeleting ? 0.6 : 1,
+                    }}
+                  >
+                    <Trash2 size={14} strokeWidth={2} />
+                    {isDeleting ? "Deleting..." : "Delete Memory"}
+                  </button>
+                </>
+              )}
+            </div>
           </div>
 
           <div className="hero-meta-row" style={{ display: "flex", flexWrap: "wrap", gap: "10px", marginBottom: "15px" }}>
@@ -358,6 +401,7 @@ function MemoryDetailPage() {
       <Lightbox
         item={selectedIndex !== null ? allMedia[selectedIndex] : null}
         memoryId={memory.id}
+        isOwner={memory.userId === currentUserId}
         hasPrev={selectedIndex !== null && selectedIndex > 0}
         hasNext={selectedIndex !== null && selectedIndex < allMedia.length - 1}
         onPrev={() => setSelectedIndex((i) => i - 1)}
@@ -372,7 +416,6 @@ function MemoryDetailPage() {
             })),
             mediaCount: Math.max(0, (prev.mediaCount || 1) - 1),
           }));
-          // After delete, the array shrinks — clamp or close depending on position
           setSelectedIndex((i) => {
             const newLength = allMedia.length - 1;
             if (newLength <= 0) return null;
@@ -380,6 +423,10 @@ function MemoryDetailPage() {
           });
         }}
       />
+
+      {showAccessModal && (
+        <ManageAccessModal memoryId={memory.id} onClose={() => setShowAccessModal(false)} />
+      )}
     </AppLayout>
   );
 }
