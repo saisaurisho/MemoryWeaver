@@ -5,11 +5,7 @@ function PersonCard({ person }) {
   const navigate = useNavigate();
 
   const handleCardClick = () => {
-    const personId = person.id || person._id || person.key;
-    if (personId) {
-      // Pass the full person data via navigation state
-      navigate(`/people/${personId}`, { state: { personData: person } });
-    }
+    navigate(`/people/${person.id || person._id || person.key}`);
   };
 
   // Handle missing avatar
@@ -41,6 +37,12 @@ function PersonCard({ person }) {
             <strong>{person.albumsCount || 0}</strong>
             <span>Albums</span>
           </div>
+          {person.recentMemory && (
+            <div className="stat">
+              <strong>{person.recentMemory}</strong>
+              <span>Latest</span>
+            </div>
+          )}
         </div>
 
         <div className="person-card-action">
