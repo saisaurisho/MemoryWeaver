@@ -56,6 +56,12 @@
 
 /* 18. Notifications — activity feed */
 @import './notifications.css';
+
+/* 19. Sources — source cards, upload zones, connection modals */
+@import './sources.css';
+
+/* 20. People — person cards, profile pages, people-related components */
+@import './people.css';
 .lightbox-container-full {
   position: relative;
   max-width: 95vw;

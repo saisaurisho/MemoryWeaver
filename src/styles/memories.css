@@ -45,6 +45,176 @@
 .memories-view-toggle-btn.active,
 .memories-view-toggle-btn:hover { background: var(--accent-transparent); color: var(--accent-primary); }
 
+/* ─── Search Input Group ─── */
+.search-input-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  background: var(--bg-tertiary);
+  border: var(--border-thin) solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+  transition: border-color var(--duration-fast) ease, box-shadow var(--duration-fast) ease;
+}
+
+.search-input-group:focus-within {
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.1);
+}
+
+.search-input-group .search-icon {
+  display: flex;
+  align-items: center;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.search-input-group input {
+  flex: 1;
+  border: none;
+  background: transparent;
+  outline: none;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  min-width: 0;
+}
+
+.search-input-group input::placeholder {
+  color: var(--text-muted);
+}
+
+.search-input-group .clear-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: var(--space-1);
+  border-radius: var(--radius-xs);
+  transition: all var(--duration-fast) ease;
+  flex-shrink: 0;
+}
+
+.search-input-group .clear-btn:hover {
+  color: var(--text-primary);
+  background: var(--bg-secondary);
+}
+
+/* ─── Filter Dropdowns ─── */
+.filter-dropdowns {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.filter-select {
+  height: 36px;
+  padding: 0 var(--space-3);
+  background: var(--bg-tertiary);
+  border: var(--border-thin) solid var(--border-color);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  outline: none;
+  transition: border-color var(--duration-fast) ease, background var(--duration-fast) ease;
+}
+
+.filter-select:hover {
+  border-color: var(--accent-border);
+}
+
+.filter-select:focus {
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.1);
+}
+
+.filter-select option {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+/* ─── Results Meta Header ─── */
+.results-meta-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-bottom: var(--space-4);
+  border-bottom: var(--border-thin) solid var(--border-color-subtle);
+}
+
+.results-meta-header span {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.results-meta-header strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+/* ─── Empty State ─── */
+.empty-state-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-12) var(--space-6);
+  text-align: center;
+}
+
+.empty-state-icon-ring {
+  width: 64px;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-full);
+  background: var(--accent-transparent);
+  color: var(--accent-primary);
+  margin-bottom: var(--space-5);
+}
+
+.empty-state-title {
+  font-size: var(--text-xl);
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: var(--space-3);
+}
+
+.empty-state-body {
+  font-size: var(--text-base);
+  color: var(--text-secondary);
+  max-width: 400px;
+  margin-bottom: var(--space-5);
+  line-height: 1.6;
+}
+
+.empty-state-actions {
+  display: flex;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+/* ─── Memories Container ─── */
+.memories-container {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: var(--space-6);
+}
+
+@media (max-width: 600px) {
+  .memories-container {
+    grid-template-columns: 1fr;
+    gap: var(--space-4);
+  }
+}
+
 /* ─── Grid view ─── */
 .memories-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; }
 @media (max-width: 600px) { .memories-grid { grid-template-columns: 1fr; } }

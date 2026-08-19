@@ -13,13 +13,21 @@ export function MemSpaceProvider({ children }) {
   });
 
   const loadSpaces = async () => {
-    await Promise.resolve();
     try {
       const token = localStorage.getItem("token");
       if (token) {
         const data = await memspacesAPI.list();
         if (data && data.length > 0) {
           setMemSpaces(data);
+          // Validate that activeMemSpaceId exists in loaded spaces
+          const activeExists = data.some(
+            (space) => space.id === activeMemSpaceId || space._id === activeMemSpaceId
+          );
+          if (!activeExists && data.length > 0) {
+            // Reset to first available space if current ID doesn't exist
+            const fallbackId = data[0].id || data[0]._id || "personal";
+            setActiveMemSpaceId(fallbackId);
+          }
         } else {
           setMemSpaces(DEFAULT_MEM_SPACES);
         }
@@ -41,8 +49,14 @@ export function MemSpaceProvider({ children }) {
     localStorage.setItem("active_mem_space_id", activeMemSpaceId);
   }, [activeMemSpaceId]);
 
-  const activeMemSpace = memSpaces.find((space) => space.id === activeMemSpaceId || space._id === activeMemSpaceId) || memSpaces[0];
+const activeMemSpace =
+  memSpaces.find(
+    (space) =>
+      space.id === activeMemSpaceId ||
+      space._id === activeMemSpaceId
+  ) || memSpaces[0];
 
+const resolvedActiveMemSpaceId = activeMemSpace?.id || activeMemSpace?._id || "personal";
   const createSpace = async (name, icon = "📁") => {
     try {
       const response = await memspacesAPI.create({
@@ -142,8 +156,7 @@ export function MemSpaceProvider({ children }) {
   // Helper function to check if a memory belongs to the active space based on memSpaceId
   const filterMemory = (memory) => {
     if (!activeMemSpaceId) return true;
-    const currentId = activeMemSpace?._id || activeMemSpace?.id;
-    return memory.memSpaceId === activeMemSpaceId || memory.memSpaceId === currentId;
+    return memory.memSpaceId === activeMemSpaceId;
   };
 
   return (
@@ -152,6 +165,7 @@ export function MemSpaceProvider({ children }) {
         memSpaces,
         activeMemSpace,
         activeMemSpaceId,
+        resolvedActiveMemSpaceId,
         setActiveMemSpaceId,
         createSpace,
         deleteSpace,

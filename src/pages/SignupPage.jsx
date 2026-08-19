@@ -71,18 +71,26 @@ function SignupPage() {
     return Object.keys(newErrors).length === 0;
   }
 
+  // Route to /onboarding if user hasn't completed it, else /dashboard
+  function routeAfterAuth(data) {
+    const user = data?.user;
+    if (user && user.onboardingComplete === false) {
+      navigate("/onboarding", { replace: true });
+    } else {
+      navigate("/dashboard", { replace: true });
+    }
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
     setSubmitError("");
 
-    if (!validateForm()) {
-      return;
-    }
+    if (!validateForm()) return;
 
     setIsLoading(true);
     try {
-      await authAPI.signup(formData.name, formData.email, formData.password);
-      navigate("/dashboard");
+      const data = await authAPI.signup(formData.name, formData.email, formData.password);
+      routeAfterAuth(data);
     } catch (err) {
       setSubmitError(err.message || "Failed to create account. Please try again.");
     } finally {
@@ -93,10 +101,9 @@ function SignupPage() {
   async function handleGoogleSuccess(credentialResponse) {
     setIsLoading(true);
     setSubmitError("");
-
     try {
-      await authAPI.googleLogin(credentialResponse.credential);
-      navigate("/dashboard");
+      const data = await authAPI.googleLogin(credentialResponse.credential);
+      routeAfterAuth(data);
     } catch (err) {
       setSubmitError(err.message || "Failed to sign in with Google.");
     } finally {
@@ -137,6 +144,7 @@ function SignupPage() {
           <div className="auth-memory-node node-three">+</div>
         </div>
       </div>
+
       <div className="auth-form-side">
         <div className="auth-form-container">
           <div className="auth-form-heading">
@@ -209,7 +217,6 @@ function SignupPage() {
               {errors.terms && (
                 <span className="error-message">{errors.terms}</span>
               )}
-
             </div>
 
             <Button type="submit" className="auth-submit" disabled={isLoading}>
@@ -234,7 +241,6 @@ function SignupPage() {
                 containerProps={{ className: "google-login-shell" }}
               />
             </div>
-
           </form>
 
           <p className="auth-switch">

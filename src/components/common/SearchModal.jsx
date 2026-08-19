@@ -23,13 +23,20 @@ function SearchModal({ isOpen, onClose }) {
     clearTimeout(debounceRef.current);
 
     if (!trimmed) {
-      setResults([]);
-      setError(null);
-      setLoading(false);
-      return;
+      const timer = setTimeout(() => {
+        setResults([]);
+        setError(null);
+        setLoading(false);
+      }, 0);
+      return () => clearTimeout(timer);
     }
 
-    setLoading(true);
+    let loadTimer;
+    const timerSet = setTimeout(() => {
+      setLoading(true);
+    }, 0);
+    loadTimer = timerSet;
+
     debounceRef.current = setTimeout(() => {
       const thisRequestId = ++requestIdRef.current;
       usersAPI
@@ -50,7 +57,10 @@ function SearchModal({ isOpen, onClose }) {
         });
     }, DEBOUNCE_MS);
 
-    return () => clearTimeout(debounceRef.current);
+    return () => {
+      clearTimeout(loadTimer);
+      clearTimeout(debounceRef.current);
+    };
   }, [query, isOpen]);
 
   // Fetch friendship status for any newly loaded results
@@ -74,10 +84,13 @@ function SearchModal({ isOpen, onClose }) {
   // Reset state when modal closes
   useEffect(() => {
     if (!isOpen) {
-      setQuery("");
-      setResults([]);
-      setError(null);
-      setFriendStatuses({});
+      const timer = setTimeout(() => {
+        setQuery("");
+        setResults([]);
+        setError(null);
+        setFriendStatuses({});
+      }, 0);
+      return () => clearTimeout(timer);
     }
   }, [isOpen]);
 

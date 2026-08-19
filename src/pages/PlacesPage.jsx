@@ -1,262 +1,227 @@
 import { useState, useEffect } from "react";
-import { X } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import AppLayout from "../components/layout/AppLayout";
 import PlaceCard from "../components/memory/PlaceCard";
 import { useMemSpace } from "../context/MemSpaceContext";
-import { placesAPI } from "../services/api";
+import { placesAPI, memoriesAPI } from "../services/api";
+import { MapContainer, TileLayer, Marker, Popup, useMap } from "react-leaflet";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
 
-function PlacesPage() {
-  const [selectedPlace, setSelectedPlace] = useState(null);
-  const { activeMemSpaceId } = useMemSpace();
-  const [places, setPlaces] = useState([]);
+// Fix leaflet icon issue in React
+import icon from "leaflet/dist/images/marker-icon.png";
+import iconShadow from "leaflet/dist/images/marker-shadow.png";
+
+let DefaultIcon = L.icon({
+  iconUrl: icon,
+  shadowUrl: iconShadow,
+  iconSize: [25, 41],
+  iconAnchor: [12, 41],
+  popupAnchor: [1, -34],
+  shadowSize: [41, 41]
+});
+L.Marker.prototype.options.icon = DefaultIcon;
+
+// Component to handle map centering logic
+function MapController({ places, memories, filterMemory }) {
+  const map = useMap();
+  const [centered, setCentered] = useState(false);
 
   useEffect(() => {
-    const fetchPlaces = async () => {
+    if (centered) return;
+
+    // Try geolocation first
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          map.flyTo([position.coords.latitude, position.coords.longitude], 12);
+          setCentered(true);
+        },
+        () => {
+          fitToBounds();
+        }
+      );
+    } else {
+      fitToBounds();
+    }
+
+    function fitToBounds() {
+      const activeMemories = memories.filter(filterMemory);
+      const points = [];
+
+      // Collect points from places
+      places.forEach(p => {
+        if (p.memoryIds?.some(memId => activeMemories.some(m => m.id === memId || m._id === memId))) {
+          if (p.coordinates && p.coordinates.lat && p.coordinates.lng) {
+            points.push([p.coordinates.lat, p.coordinates.lng]);
+          }
+        }
+      });
+
+      // Collect points from memories directly if they have coords
+      activeMemories.forEach(m => {
+        if (m.location && m.location.coordinates) {
+          points.push([m.location.coordinates[1], m.location.coordinates[0]]); // [lat, lng]
+        }
+      });
+
+      if (points.length > 0) {
+        const bounds = L.latLngBounds(points);
+        map.fitBounds(bounds, { padding: [50, 50], maxZoom: 14 });
+      } else {
+        // Neutral default (World view)
+        map.setView([20, 0], 2);
+      }
+      setCentered(true);
+    }
+  }, [places, memories, filterMemory, map, centered]);
+
+  return null;
+}
+
+function PlacesPage() {
+  const navigate = useNavigate();
+  const { activeMemSpaceId, filterMemory } = useMemSpace();
+  const [places, setPlaces] = useState([]);
+  const [memories, setMemories] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchData = async () => {
+      setIsLoading(true);
       try {
-        const data = await placesAPI.list();
-        setPlaces(data.map((p) => ({ ...p, id: p.key })));
+        const [placesData, memoriesData] = await Promise.all([
+          placesAPI.list(),
+          memoriesAPI.list()
+        ]);
+        setPlaces(placesData.map((p) => ({ ...p, id: p.key || p._id })));
+        setMemories(memoriesData.map((m) => ({ ...m, id: m._id })));
       } catch (err) {
-        console.error("Failed to fetch places", err);
+        console.error("Failed to fetch data for places page", err);
+      } finally {
+        setIsLoading(false);
       }
     };
-    fetchPlaces();
+    fetchData();
   }, [activeMemSpaceId]);
 
-  // Correct place mapping
+  const activeMemories = memories.filter(filterMemory);
+  
+  // Filter places that have active memories in the current space
   const filteredPlaces = places.filter((p) => {
-    if (activeMemSpaceId === "family") {
-      if (p.id !== "warangal" && p.id !== "hyderabad") return false;
-    }
-    if (activeMemSpaceId === "friends") {
-      if (p.id !== "goa" && p.id !== "vizag") return false;
-    }
-    if (activeMemSpaceId === "work") {
-      if (p.id !== "hyderabad" && p.id !== "bangalore") return false;
-    }
-    return true;
+    return p.memoryIds?.some((memId) => activeMemories.some((m) => m.id === memId || m._id === memId));
   });
 
-  const handlePinClick = (place) => {
-    setSelectedPlace(selectedPlace?.id === place.id ? null : place);
-  };
+  // Consolidate markers: use place coordinates or extract unique coordinates from active memories
+  const markers = [];
+  filteredPlaces.forEach(p => {
+    if (p.coordinates && p.coordinates.lat && p.coordinates.lng) {
+      markers.push({
+        id: p.id,
+        name: p.name,
+        position: [p.coordinates.lat, p.coordinates.lng],
+        memoriesCount: p.memoriesCount || 0,
+        isPlace: true,
+        coverImage: p.coverImage
+      });
+    }
+  });
+
+  activeMemories.forEach(m => {
+    if (m.location && m.location.coordinates && m.location.coordinates.length === 2) {
+      // Check if already covered by a place marker roughly
+      const lat = m.location.coordinates[1];
+      const lng = m.location.coordinates[0];
+      const exists = markers.some(marker => 
+        Math.abs(marker.position[0] - lat) < 0.01 && 
+        Math.abs(marker.position[1] - lng) < 0.01
+      );
+      if (!exists) {
+        markers.push({
+          id: m.id,
+          name: m.location.name || "Memory Location",
+          position: [lat, lng],
+          memoriesCount: 1,
+          isPlace: false,
+          coverImage: m.coverImage
+        });
+      }
+    }
+  });
 
   return (
     <AppLayout title="Places & Destinations" subtitle="GEOGRAPHICAL MEMORY EXPLORATION">
-      {/* INTERACTIVE VIRTUAL MAP WIDGET */}
+      {/* MAP VIEW */}
       <div 
-        className="interactive-map-widget" 
         style={{
-          position: "relative",
-          height: "360px",
-          background: "radial-gradient(circle at center, var(--bg-tertiary) 0%, var(--bg-primary) 100%)",
-          border: "1px solid var(--border-color)",
+          height: "400px",
           borderRadius: "12px",
           overflow: "hidden",
           marginBottom: "30px",
-          boxShadow: "inset 0 0 20px rgba(0,0,0,0.8)"
+          border: "1px solid var(--border-color)",
+          boxShadow: "0 10px 30px rgba(0,0,0,0.1)",
+          zIndex: 1 // Keep leaflet below overlays like modals/nav
         }}
       >
-        {/* Decorative Grid Lines */}
-        <div style={{
-          position: "absolute",
-          top: 0, left: 0, right: 0, bottom: 0,
-          backgroundSize: "40px 40px",
-          backgroundImage: "linear-gradient(to right, var(--border-color-subtle) 1px, transparent 1px), linear-gradient(to bottom, var(--border-color-subtle) 1px, transparent 1px)",
-          opacity: 0.5
-        }}></div>
-
-        {/* Custom styled vector canvas for map representation */}
-        <svg 
-          viewBox="0 0 800 360" 
-          style={{
-            position: "absolute",
-            top: 0, left: 0, width: "100%", height: "100%"
-          }}
+        <MapContainer 
+          center={[20, 0]} 
+          zoom={2} 
+          style={{ height: "100%", width: "100%", zIndex: 1 }}
+          scrollWheelZoom={true}
         >
-          {/* Simulated land contour lines */}
-          <path 
-            d="M 150 50 Q 250 80 320 60 T 450 120 T 520 220 T 400 320 Q 300 350 200 300 T 100 200 Z" 
-            fill="none" 
-            stroke="var(--accent-glow)" 
-            strokeWidth="2" 
-            strokeDasharray="5,5"
-            opacity="0.3"
+          <TileLayer
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
           />
-          <path 
-            d="M 170 70 Q 240 90 300 80 T 420 130 T 490 200 T 380 290 Q 290 310 210 270 T 120 180 Z" 
-            fill="none" 
-            stroke="var(--accent-glow)" 
-            strokeWidth="1" 
-            opacity="0.2"
-          />
+          {!isLoading && (
+            <MapController places={places} memories={memories} filterMemory={filterMemory} />
+          )}
           
-          {/* Compass Rose */}
-          <g transform="translate(70, 70)" opacity="0.4">
-            <circle cx="0" cy="0" r="30" fill="none" stroke="var(--text-secondary)" strokeWidth="1" />
-            <line x1="0" y1="-38" x2="0" y2="38" stroke="var(--text-secondary)" strokeWidth="1" />
-            <line x1="-38" y1="0" x2="38" y2="0" stroke="var(--text-secondary)" strokeWidth="1" />
-            <polygon points="0,-35 -5,0 0,5" fill="var(--accent-primary)" />
-            <polygon points="0,35 5,0 0,-5" fill="var(--text-muted)" />
-            <text x="-4" y="-42" fill="var(--text-secondary)" fontSize="10" fontWeight="bold">N</text>
-          </g>
-        </svg>
-
-        {/* Map Header */}
-        <div style={{
-          position: "absolute",
-          top: "20px",
-          left: "20px",
-          zIndex: 5,
-          pointerEvents: "none"
-        }}>
-          <span className="sparkle-badge" style={{ display: "inline-block", background: "var(--accent-glow)", border: "1px solid var(--accent-border)", borderRadius: "20px", padding: "4px 12px", fontSize: "12px", color: "var(--text-primary)", fontWeight: "bold" }}>
-            🗺 Interactive Memory Map
-          </span>
-          <h3 style={{ marginTop: "10px", color: "var(--text-primary)" }}>Select pins to filter memory regions</h3>
-        </div>
-
-        {/* Interactive Map Pins */}
-        {filteredPlaces.map((place) => {
-          // Map coordinates to percentage positions
-          let top = "50%";
-          let left = "50%";
-
-          if (place.id === "goa") { top = "60%"; left = "30%"; }
-          else if (place.id === "hyderabad") { top = "42%"; left = "52%"; }
-          else if (place.id === "warangal") { top = "30%"; left = "64%"; }
-          else if (place.id === "vizag") { top = "48%"; left = "80%"; }
-          else if (place.id === "bangalore") { top = "78%"; left = "48%"; }
-
-          const isSelected = selectedPlace?.id === place.id;
-
-          return (
-            <div
-              key={place.id}
-              onClick={() => handlePinClick(place)}
-              style={{
-                position: "absolute",
-                top,
-                left,
-                transform: "translate(-50%, -50%)",
-                cursor: "pointer",
-                zIndex: isSelected ? 10 : 8
-              }}
-            >
-              <div 
-                style={{
-                  position: "relative",
-                  display: "flex",
-                  flexDirection: "column",
-                  alignItems: "center"
-                }}
-              >
-                {/* Pin Tooltip */}
-                <div 
-                  style={{
-                    background: "var(--bg-secondary)",
-                    color: "var(--text-primary)",
-                    padding: "4px 8px",
-                    borderRadius: "4px",
-                    fontSize: "11px",
-                    border: isSelected ? "1px solid var(--accent-primary)" : "1px solid var(--border-color)",
-                    whiteSpace: "nowrap",
-                    marginBottom: "6px",
-                    boxShadow: "0 4px 10px rgba(0,0,0,0.5)",
-                    transition: "all 0.2s ease"
-                  }}
-                >
-                  {place.name}
+          {markers.map((marker, idx) => (
+            <Marker key={idx} position={marker.position}>
+              <Popup>
+                <div style={{ padding: "4px", textAlign: "center" }}>
+                  {marker.coverImage && (
+                    <img 
+                      src={marker.coverImage} 
+                      alt={marker.name}
+                      style={{ width: "100%", height: "80px", objectFit: "cover", borderRadius: "6px", marginBottom: "8px" }}
+                    />
+                  )}
+                  <h4 style={{ margin: "0 0 4px 0", fontSize: "14px", color: "var(--text-primary)" }}>{marker.name}</h4>
+                  <p style={{ margin: "0 0 8px 0", fontSize: "12px", color: "var(--text-secondary)" }}>
+                    {marker.memoriesCount} {marker.memoriesCount === 1 ? "Memory" : "Memories"}
+                  </p>
+                  {marker.isPlace && (
+                    <button 
+                      onClick={() => navigate(`/places/${marker.id}`)}
+                      style={{ 
+                        background: "var(--accent-primary)", 
+                        color: "white", 
+                        border: "none", 
+                        padding: "4px 12px", 
+                        borderRadius: "4px", 
+                        cursor: "pointer",
+                        fontSize: "12px",
+                        width: "100%"
+                      }}
+                    >
+                      View Details
+                    </button>
+                  )}
                 </div>
-
-                {/* Animated Pulsing Pin Dot */}
-                <div 
-                  style={{
-                    width: "16px",
-                    height: "16px",
-                    borderRadius: "50%",
-                    background: isSelected ? "var(--accent-primary)" : "var(--text-secondary)",
-                    border: "2px solid #ffffff",
-                    boxShadow: "0 0 10px var(--accent-glow)",
-                    position: "relative"
-                  }}
-                >
-                  <div 
-                    style={{
-                      position: "absolute",
-                      top: "-4px", left: "-4px", right: "-4px", bottom: "-4px",
-                      borderRadius: "50%",
-                      border: "2px solid var(--accent-primary)",
-                      animation: isSelected ? "pulse-ring 1.5s cubic-bezier(0.215, 0.610, 0.355, 1) infinite" : "none",
-                      opacity: isSelected ? 1 : 0
-                    }}
-                  ></div>
-                </div>
-              </div>
-            </div>
-          );
-        })}
-
-        {/* Selected Place Overlay Detail Card */}
-        {selectedPlace && (
-          <div 
-            style={{
-              position: "absolute",
-              bottom: "15px",
-              right: "15px",
-              width: "300px",
-              background: "var(--bg-secondary)",
-              border: "1px solid var(--accent-primary)",
-              borderRadius: "8px",
-              padding: "12px",
-              zIndex: 15,
-              display: "flex",
-              gap: "10px",
-              boxShadow: "0 10px 25px rgba(0,0,0,0.6)",
-              animation: "fadeIn 0.2s ease"
-            }}
-          >
-            <img 
-              src={selectedPlace.coverImage} 
-              alt={selectedPlace.name} 
-              style={{
-                width: "80px",
-                height: "80px",
-                objectFit: "cover",
-                borderRadius: "4px"
-              }}
-            />
-            <div style={{ flex: 1 }}>
-              <h4 style={{ color: "var(--text-primary)", margin: 0 }}>{selectedPlace.name}</h4>
-              <p style={{ fontSize: "11px", color: "var(--text-secondary)", margin: "4px 0" }}>
-                {selectedPlace.region} • {selectedPlace.memoriesCount} Memory Collections
-              </p>
-              <p style={{ fontSize: "10px", color: "var(--text-muted)", margin: 0, height: "30px", overflow: "hidden", textOverflow: "ellipsis" }}>
-                Spots: {selectedPlace.spots?.join(", ")}
-              </p>
-              <button 
-                onClick={() => setSelectedPlace(null)}
-                style={{
-                  marginTop: "6px",
-                  fontSize: "10px",
-                  background: "transparent",
-                  color: "var(--accent-primary)",
-                  border: "none",
-                  cursor: "pointer",
-                  padding: 0,
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "4px"
-                }}
-              >
-                Clear Filter <X size={12} strokeWidth={2} />
-              </button>
-            </div>
-          </div>
-        )}
+              </Popup>
+            </Marker>
+          ))}
+        </MapContainer>
       </div>
 
       {/* PLACES GRID */}
-      {filteredPlaces.length === 0 ? (
+      {isLoading ? (
+        <div style={{ textAlign: "center", padding: "40px", color: "var(--text-muted)" }}>
+          Loading places...
+        </div>
+      ) : filteredPlaces.length === 0 ? (
         <div style={{ background: "var(--bg-card)", border: "1px solid var(--border-color)", borderRadius: "20px", boxShadow: "0 8px 24px rgba(0,0,0,0.03)" }}>
           <div className="empty-state-container">
             <div className="empty-state-icon-ring">
@@ -270,10 +235,10 @@ function PlacesPage() {
               Import your photo library or Google Takeout archive to automatically extract geolocation data and pin your memories on the map.
             </p>
             <div className="empty-state-actions">
-              <button className="secondary-button compact" onClick={() => window.location.href = "/memories"}>
+              <button className="secondary-button compact" onClick={() => navigate("/memories")}>
                 Browse Memories
               </button>
-              <button className="primary-button compact" onClick={() => window.location.href = "/sources"}>
+              <button className="primary-button compact" onClick={() => navigate("/sources")}>
                 Import Photos
               </button>
             </div>
@@ -281,22 +246,13 @@ function PlacesPage() {
         </div>
       ) : (
         <div className="places-page-grid">
-          {(selectedPlace ? [selectedPlace] : filteredPlaces).map((place) => (
+          {filteredPlaces.map((place) => (
             <PlaceCard key={place.id} place={place} />
           ))}
         </div>
       )}
-
-      {/* Embedded animation support */}
-      <style>{`
-        @keyframes pulse-ring {
-          0% { transform: scale(0.7); opacity: 1; }
-          100% { transform: scale(1.6); opacity: 0; }
-        }
-      `}</style>
     </AppLayout>
   );
 }
 
 export default PlacesPage;
-

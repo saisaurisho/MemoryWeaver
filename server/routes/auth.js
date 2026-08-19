@@ -90,10 +90,12 @@ router.post("/register", async (req, res) => {
 // ===================== LOGIN =====================
 
 router.post("/login", async (req, res) => {
-  const { email, password } = req.body;
+  const { identifier, password } = req.body;
 
   try {
-    const user = await User.findOne({ email });
+    const user = await User.findOne({
+      $or: [{ email: identifier }, { username: identifier }]
+    });
 
     if (user && (await user.comparePassword(password))) {
       return res.json({
@@ -104,7 +106,7 @@ router.post("/login", async (req, res) => {
     }
 
     res.status(401).json({
-      message: "Invalid email or password",
+      message: "Invalid credentials",
     });
   } catch (error) {
     res.status(500).json({

@@ -1,46 +1,53 @@
 import { useState, useEffect } from "react";
-import { useParams, Link } from "react-router-dom";
-import { ArrowLeft, MapPin, Camera, Clock3 } from "lucide-react";
+import { useParams, useNavigate } from "react-router-dom";
 import AppLayout from "../components/layout/AppLayout";
 import MemoryCard from "../components/memory/MemoryCard";
+import { useMemSpace } from "../context/MemSpaceContext";
 import { placesAPI, memoriesAPI } from "../services/api";
+import { ArrowLeft, MapPin } from "lucide-react";
+import { MapContainer, TileLayer, Marker } from "react-leaflet";
+import "leaflet/dist/leaflet.css";
 
 function PlaceDetailPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
+  const { filterMemory } = useMemSpace();
   const [place, setPlace] = useState(null);
-  const [associatedMemories, setAssociatedMemories] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [memories, setMemories] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    const fetchPlaceData = async () => {
+    const fetchData = async () => {
+      setIsLoading(true);
       try {
-        setLoading(true);
         const placeData = await placesAPI.get(id);
-        const normalizedPlace = { ...placeData, id: placeData.key };
-        setPlace(normalizedPlace);
-
-        // Fetch memories
         const allMemories = await memoriesAPI.list();
-        const normalizedMemories = allMemories.map((m) => ({ ...m, id: m._id }));
         
-        const filtered = normalizedMemories.filter((m) =>
-          normalizedPlace.memoryIds?.includes(m.id) || normalizedPlace.memoryIds?.includes(m._id)
-        );
-        setAssociatedMemories(filtered);
+        // Ensure id consistency
+        const normalizedPlace = { ...placeData, id: placeData.key || placeData._id };
+        setPlace(normalizedPlace);
+        
+        // Filter memories belonging to this place and in current space
+        const placeMemories = allMemories.filter((m) => {
+          const isRelated = normalizedPlace.memoryIds?.includes(m._id) || m.location?.name === normalizedPlace.name;
+          return isRelated && filterMemory(m);
+        });
+        
+        setMemories(placeMemories);
       } catch (err) {
         console.error("Failed to fetch place details", err);
       } finally {
-        setLoading(false);
+        setIsLoading(false);
       }
     };
-    fetchPlaceData();
-  }, [id]);
+    fetchData();
+  }, [id, filterMemory]);
 
-  if (loading) {
+  if (isLoading) {
     return (
-      <AppLayout title="Loading..." subtitle="LOCATION MEMORY HUB">
-        <div style={{ textAlign: "center", padding: "50px", color: "var(--text-secondary)" }}>
-          Loading destination details...
+      <AppLayout title="Loading Place..." hideSidebar>
+        <div style={{ textAlign: "center", padding: "60px", color: "var(--text-muted)" }}>
+          Loading details...
         </div>
       </AppLayout>
     );
@@ -48,74 +55,124 @@ function PlaceDetailPage() {
 
   if (!place) {
     return (
-      <AppLayout title="Not Found" subtitle="LOCATION MEMORY HUB">
-        <div style={{ textAlign: "center", padding: "50px" }}>
-          <p style={{ color: "var(--text-secondary)", marginBottom: "20px" }}>Place details could not be found.</p>
-          <Link to="/places" className="primary-button" style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
-            <ArrowLeft size={16} /> Back to Places
-          </Link>
+      <AppLayout title="Place Not Found">
+        <div style={{ textAlign: "center", padding: "60px" }}>
+          <h2>Place not found</h2>
+          <button onClick={() => navigate("/places")} className="primary-button" style={{ marginTop: "20px" }}>
+            Return to Places
+          </button>
         </div>
       </AppLayout>
     );
   }
 
+  // Calculate metrics
+  const sortedMemories = [...memories].sort((a, b) => new Date(a.date) - new Date(b.date));
+  const firstMemory = sortedMemories.length > 0 ? sortedMemories[0].date : null;
+  const latestMemory = sortedMemories.length > 0 ? sortedMemories[sortedMemories.length - 1].date : null;
+
+  const formatDate = (dateStr) => {
+    if (!dateStr) return "Unknown";
+    const opts = { year: 'numeric', month: 'long', day: 'numeric' };
+    return new Date(dateStr).toLocaleDateString(undefined, opts);
+  };
+
+  const hasCoords = place.coordinates && place.coordinates.lat && place.coordinates.lng;
+
   return (
-    <AppLayout title={place.name} subtitle="LOCATION MEMORY HUB">
-      <div className="memory-detail-hero" style={{ position: "relative", minHeight: "260px", color: "#ffffff", padding: "40px", borderRadius: "20px", overflow: "hidden", marginBottom: "30px" }}>
-        <img src={place.coverImage} alt={place.name} className="hero-bg-img" style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", objectFit: "cover", zIndex: 1 }} />
-        <div className="hero-overlay" style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", background: "rgba(0,0,0,0.5)", zIndex: 2 }}></div>
-
-        <div className="hero-content-inner" style={{ position: "relative", zIndex: 3, textAlign: "left" }}>
-          <Link to="/places" className="back-link" style={{ display: "inline-flex", alignItems: "center", gap: "6px", color: "rgba(255,255,255,0.8)", textDecoration: "none", marginBottom: "20px" }}>
-            <ArrowLeft size={14} strokeWidth={2.5} />
-            Back to Places
-          </Link>
-
-          <div className="hero-meta-row" style={{ display: "flex", gap: "15px", flexWrap: "wrap", marginBottom: "15px" }}>
-            <span className="hero-badge" style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: "rgba(255,255,255,0.2)", padding: "4px 10px", borderRadius: "20px", fontSize: "0.8rem" }}>
-              <MapPin size={12} strokeWidth={2} />
-              {place.region}, {place.country}
-            </span>
-            {place.mediaCount && (
-              <span className="hero-badge" style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: "rgba(255,255,255,0.2)", padding: "4px 10px", borderRadius: "20px", fontSize: "0.8rem" }}>
-                <Camera size={12} strokeWidth={2} />
-                {place.mediaCount} Assets
-              </span>
-            )}
-            {place.lastVisited && (
-              <span className="hero-badge" style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: "rgba(255,255,255,0.2)", padding: "4px 10px", borderRadius: "20px", fontSize: "0.8rem" }}>
-                <Clock3 size={12} strokeWidth={2} />
-                Last visited: {place.lastVisited}
-              </span>
+    <AppLayout title={place.name} subtitle={place.region} hideSidebar>
+      {/* Header / Map Banner */}
+      <div style={{ display: "flex", gap: "20px", marginBottom: "30px", alignItems: "flex-start" }}>
+        <button 
+          onClick={() => navigate(-1)} 
+          className="secondary-button icon-only"
+          title="Go Back"
+          style={{ flexShrink: 0 }}
+        >
+          <ArrowLeft size={20} />
+        </button>
+        
+        <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: "20px" }}>
+          <div style={{ display: "flex", gap: "20px", alignItems: "flex-end" }}>
+            <img 
+              src={place.coverImage} 
+              alt={place.name}
+              style={{ width: "120px", height: "120px", objectFit: "cover", borderRadius: "12px", border: "3px solid var(--border-color)" }}
+            />
+            <div>
+              <h1 style={{ margin: "0 0 8px 0", color: "var(--text-primary)" }}>{place.name}</h1>
+              <div style={{ display: "flex", gap: "16px", color: "var(--text-secondary)", fontSize: "14px" }}>
+                <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                  <MapPin size={16} /> {place.region}
+                </span>
+                <span>•</span>
+                <span>{memories.length} {memories.length === 1 ? "Memory" : "Memories"}</span>
+              </div>
+            </div>
+          </div>
+          
+          {hasCoords && (
+            <div style={{ height: "200px", borderRadius: "12px", overflow: "hidden", border: "1px solid var(--border-color)", zIndex: 1 }}>
+              <MapContainer 
+                center={[place.coordinates.lat, place.coordinates.lng]} 
+                zoom={14} 
+                style={{ height: "100%", width: "100%" }}
+                scrollWheelZoom={false}
+                zoomControl={false}
+              >
+                <TileLayer
+                  attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+                  url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
+                />
+                <Marker position={[place.coordinates.lat, place.coordinates.lng]} />
+              </MapContainer>
+            </div>
+          )}
+        </div>
+        
+        {/* Metrics Card */}
+        <div style={{ width: "250px", background: "var(--bg-card)", padding: "20px", borderRadius: "12px", border: "1px solid var(--border-color)", flexShrink: 0 }}>
+          <h3 style={{ margin: "0 0 16px 0", fontSize: "14px", color: "var(--text-primary)" }}>Place Metrics</h3>
+          
+          <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+            <div>
+              <div style={{ fontSize: "12px", color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "4px" }}>First Memory</div>
+              <div style={{ fontSize: "14px", fontWeight: "600", color: "var(--text-primary)" }}>{formatDate(firstMemory)}</div>
+            </div>
+            
+            <div>
+              <div style={{ fontSize: "12px", color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "4px" }}>Latest Memory</div>
+              <div style={{ fontSize: "14px", fontWeight: "600", color: "var(--text-primary)" }}>{formatDate(latestMemory)}</div>
+            </div>
+            
+            {place.spots && place.spots.length > 0 && (
+              <div>
+                <div style={{ fontSize: "12px", color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "8px" }}>Notable Spots</div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                  {place.spots.map((spot, idx) => (
+                    <span key={idx} style={{ background: "var(--bg-tertiary)", padding: "4px 8px", borderRadius: "4px", fontSize: "12px", color: "var(--text-secondary)" }}>
+                      {spot}
+                    </span>
+                  ))}
+                </div>
+              </div>
             )}
           </div>
-
-          <h1 className="memory-hero-title" style={{ fontFamily: "DM Serif Display, serif", fontSize: "2.5rem", margin: "0 0 10px" }}>{place.name}</h1>
-          <p className="memory-hero-subtitle" style={{ color: "rgba(255,255,255,0.8)", margin: 0 }}>Geotagged memory hub with {associatedMemories.length} collections</p>
         </div>
       </div>
 
-      <div className="spots-container-box" style={{ background: "var(--bg-card)", border: "1px solid var(--border-color)", borderRadius: "20px", padding: "24px", textAlign: "left", marginBottom: "30px" }}>
-        <h3 style={{ fontFamily: "DM Serif Display, serif", fontSize: "1.3rem", margin: "0 0 15px" }}>Known Spots & Landmarks Visited</h3>
-        <div className="spots-flex" style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
-          {place.spots?.map((spot, i) => (
-            <span key={i} className="spot-badge-lg" style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: "var(--bg-tertiary)", border: "1px solid var(--border-color)", padding: "6px 12px", borderRadius: "10px", fontSize: "0.85rem", color: "var(--text-secondary)" }}>
-              <MapPin size={12} strokeWidth={2} /> {spot}
-            </span>
-          ))}
-        </div>
-      </div>
-
-      <div className="place-memories-section" style={{ marginTop: "40px" }}>
-        <h3 style={{ fontFamily: "DM Serif Display, serif", fontSize: "1.5rem", color: "var(--text-primary)", textAlign: "left", marginBottom: "20px" }}>Memories associated with {place.name}</h3>
-        {associatedMemories.length > 0 ? (
-          <div className="memories-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: "25px" }}>
-            {associatedMemories.map((mem) => (
-              <MemoryCard key={mem.id} memory={mem} />
-            ))}
+      <div style={{ borderTop: "1px solid var(--border-color)", paddingTop: "30px" }}>
+        <h2 style={{ marginBottom: "20px", color: "var(--text-primary)" }}>Memories from {place.name}</h2>
+        {memories.length === 0 ? (
+          <div style={{ textAlign: "center", padding: "40px", color: "var(--text-muted)", background: "var(--bg-card)", borderRadius: "12px", border: "1px dashed var(--border-color)" }}>
+            No memories found for this place in your current MemSpace.
           </div>
         ) : (
-          <p className="no-memories-msg" style={{ color: "var(--text-muted)", padding: "30px", background: "var(--bg-card)", borderRadius: "20px", border: "1px solid var(--border-color)" }}>No active memory collections linked to this location yet.</p>
+          <div className="memories-grid">
+            {memories.map((memory) => (
+              <MemoryCard key={memory.id} memory={memory} />
+            ))}
+          </div>
         )}
       </div>
     </AppLayout>

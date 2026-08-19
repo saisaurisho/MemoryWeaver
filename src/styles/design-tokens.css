@@ -58,7 +58,7 @@
   /* =================================================
      SIDEBAR
      ================================================= */
-  --sidebar-width: clamp(240px, 16vw, 270px);
+  --sidebar-width: 260px;
 
   /* =================================================
      SHADOW SCALE
@@ -141,6 +141,11 @@
   --accent-border:         rgba(124, 58, 237, 0.15);
   --accent-color:          #FBBF24;
   --emotion-color:         #059669;
+  --connection-color:      #7C3AED;
+
+  /* Dashboard and Sidebar backgrounds */
+  --dashboard-bg:          linear-gradient(180deg, rgba(250, 245, 239, 0.85), rgba(243, 236, 226, 0.7)), url("../assets/Beau-Background.png") center center / cover no-repeat;
+  --sidebar-bg:            rgba(243, 236, 226, 0.82);
 
   /* Semantic colours */
   --color-success:        #059669;
