@@ -1,52 +1,11 @@
 import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
-import {
-  ArrowLeft, MapPin, Camera, Sparkles, Clock3, UsersRound, Image,
-  Trash2, Edit3, Plus, Heart, Archive, Share2, X, Upload,
-  Info, Check, AlertCircle, Loader2
-} from "lucide-react";
+import { ArrowLeft, MapPin, Camera, Sparkles, Clock3, UsersRound, Image, Trash2, ShieldOff, Lock } from "lucide-react";
 import AppLayout from "../components/layout/AppLayout";
 import TimelineEvent from "../components/memory/TimelineEvent";
 import Lightbox from "../components/common/Lightbox";
-import CustomDialog from "../components/common/CustomDialog";
-import { memoriesAPI, peopleAPI } from "../services/api";
-
-// ─── helpers ──────────────────────────────────────────────────────────────────
-const fmt = (v) => (v ? String(v) : null);
-
-function MetaRow({ label, value }) {
-  if (!value) return null;
-  return (
-    <div style={{ display: "flex", gap: "10px", padding: "10px 0", borderBottom: "1px solid var(--border-color-subtle)" }}>
-      <span style={{ fontWeight: "600", fontSize: "12px", color: "var(--text-muted)", minWidth: "130px", flexShrink: 0 }}>{label}</span>
-      <span style={{ fontSize: "13px", color: "var(--text-primary)", wordBreak: "break-word" }}>{value}</span>
-    </div>
-  );
-}
-
-function ActionBtn({ icon: Icon, label, onClick, danger, active, disabled, loading }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled || loading}
-      title={label}
-      style={{
-        display: "inline-flex", alignItems: "center", gap: "6px",
-        padding: "8px 14px", borderRadius: "10px",
-        background: danger ? "rgba(220,38,38,0.1)" : active ? "rgba(124,58,237,0.12)" : "var(--bg-tertiary)",
-        border: `1px solid ${danger ? "rgba(220,38,38,0.3)" : active ? "var(--accent-primary)" : "var(--border-color)"}`,
-        color: danger ? "#dc2626" : active ? "var(--accent-primary)" : "var(--text-secondary)",
-        fontSize: "13px", fontWeight: "600", cursor: (disabled || loading) ? "not-allowed" : "pointer",
-        opacity: (disabled || loading) ? 0.65 : 1, transition: "all 0.15s ease",
-      }}
-    >
-      {loading ? <Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} /> : <Icon size={14} strokeWidth={2} />}
-      <span className="action-btn-label">{label}</span>
-    </button>
-  );
-}
-// ─────────────────────────────────────────────────────────────────────────────
+import ManageAccessModal from "../components/memory/ManageAccessModal";
+import { memoriesAPI, peopleAPI, authAPI } from "../services/api";
 
 function MemoryDetailPage() {
   const { id } = useParams();
@@ -58,74 +17,39 @@ function MemoryDetailPage() {
   const [relatedMemories, setRelatedMemories] = useState([]);
   const [loading, setLoading]         = useState(true);
   const [selectedIndex, setSelectedIndex] = useState(null);
-  const [activeTab, setActiveTab]     = useState("timeline");
-
-  // Edit
-  const [isEditing, setIsEditing]     = useState(false);
-  const [editTitle, setEditTitle]     = useState("");
-  const [editDesc, setEditDesc]       = useState("");
-  const [editDate, setEditDate]       = useState("");
-  const [editTime, setEditTime]       = useState("");
-  const [editLocation, setEditLocation] = useState("");
-  const [editEvent, setEditEvent]     = useState("");
-  const [isSaving, setIsSaving]       = useState(false);
-  const [saveError, setSaveError]     = useState("");
-
-  // Add media
-  const [showAddMedia, setShowAddMedia] = useState(false);
-  const [addMediaFiles, setAddMediaFiles] = useState([]);
-  const [isUploading, setIsUploading] = useState(false);
-  const [uploadError, setUploadError] = useState("");
-  const [uploadSuccess, setUploadSuccess] = useState("");
-
-  // Action states
-  const [isTogglingFav, setIsTogglingFav]       = useState(false);
-  const [isTogglingArchive, setIsTogglingArchive] = useState(false);
-  const [isDeleting, setIsDeleting]             = useState(false);
-  const [shareMsg, setShareMsg]                 = useState("");
-
-  // Delete dialog
-  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
-
-  // ── fetch ───────────────────────────────────────────────────────────────────
+  const [activeTab, setActiveTab] = useState("timeline");
+  const [memory, setMemory] = useState(null);
+  const [taggedPeople, setTaggedPeople] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [showAccessModal, setShowAccessModal] = useState(false);
+  const [accessError, setAccessError] = useState(null);
+  const [currentUserId, setCurrentUserId] = useState(null);
   useEffect(() => {
-    const load = async () => {
-      try {
-        setLoading(true);
-        const data = await memoriesAPI.get(id);
-        const normalized = { ...data, id: data._id };
-        setMemory(normalized);
-        setEditTitle(normalized.title || "");
-        setEditDesc(normalized.description || "");
-        setEditDate(normalized.date || "");
-        setEditTime(normalized.time || "");
-        setEditLocation(normalized.location || "");
-        setEditEvent(normalized.eventName || "");
+  const fetchMemoryData = async () => {   // ← "async" must be here
+    try {
+      setLoading(true);
+      const profile = await authAPI.getProfile();
+      setCurrentUserId(profile.user.id);
+      console.log("PROFILE:", profile);
 
-        // Tagged people
-        const ppl = await peopleAPI.list();
-        setTaggedPeople(ppl.filter(p => normalized.peopleIds?.includes(p.key)));
+      const data = await memoriesAPI.get(id);
+      const normalized = { ...data, id: data._id };
+      setMemory(normalized);
+      console.log("MEMORY userId:", normalized.userId);
 
-        // Related memories by location or tags
-        try {
-          const all = await memoriesAPI.list();
-          const related = all.filter(m =>
-            m._id !== data._id &&
-            ((normalized.location && m.location === normalized.location) ||
-             (normalized.tags?.some(t => m.tags?.includes(t))) ||
-             (normalized.eventName && m.eventName === normalized.eventName))
-          ).slice(0, 3);
-          setRelatedMemories(related);
-        } catch { setRelatedMemories([]); }
-
-      } catch (err) {
-        console.error("Failed to fetch memory detail", err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    load();
-  }, [id]);
+      const ppl = await peopleAPI.list();
+      const filteredPeople = ppl.filter((p) => normalized.peopleIds?.includes(p.key));
+      setTaggedPeople(filteredPeople);
+    } catch (err) {
+      console.error("Failed to fetch memory detail", err);
+      setAccessError(err.status === 403 ? "restricted" : "not-found");
+    } finally {
+      setLoading(false);
+    }
+  };
+  fetchMemoryData();
+}, [id]);
 
   // ── derived ─────────────────────────────────────────────────────────────────
   const allMedia = memory?.timeline
@@ -252,10 +176,18 @@ function MemoryDetailPage() {
   }
 
   if (!memory) {
+    const isRestricted = accessError === "restricted";
     return (
-      <AppLayout title="Not Found" subtitle="MEMORY DETAIL">
-        <div style={{ textAlign: "center", padding: "80px 24px" }}>
-          <p style={{ color: "var(--text-secondary)", marginBottom: "20px", fontSize: "15px" }}>This memory could not be found.</p>
+      <AppLayout title={isRestricted ? "Access Restricted" : "Not Found"} subtitle="RECONSTRUCTED MEMORY DETAIL">
+        <div style={{ textAlign: "center", padding: "50px" }}>
+          {isRestricted ? (
+            <Lock size={28} style={{ marginBottom: "12px", color: "var(--text-muted)" }} />
+          ) : null}
+          <p style={{ color: "var(--text-secondary)", marginBottom: "20px" }}>
+            {isRestricted
+              ? "You don't have permission to view this memory."
+              : "Memory could not be found."}
+          </p>
           <Link to="/memories" className="primary-button" style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
             <ArrowLeft size={16} /> Back to Memories
           </Link>
@@ -273,116 +205,67 @@ function MemoryDetailPage() {
   const labelStyle = { display: "block", marginBottom: "5px", fontSize: "12px", fontWeight: "600", color: "var(--text-muted)" };
 
   return (
-    <AppLayout title={memory.title} subtitle="MEMORY DETAIL">
+    <AppLayout title={memory.title} subtitle="RECONSTRUCTED MEMORY DETAIL">
+      {/* HERO BANNER */}
+      <div className="memory-detail-hero" style={{ position: "relative", minHeight: "260px", color: "#ffffff", padding: "40px", borderRadius: "20px", overflow: "hidden", marginBottom: "30px" }}>
+        <img src={memory.coverImage} alt={memory.title} className="hero-bg-img" style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", objectFit: "cover", zIndex: 1 }} />
+        <div className="hero-overlay" style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", background: "rgba(0,0,0,0.5)", zIndex: 2 }}></div>
 
-      {/* ── HERO ─────────────────────────────────────────────────────────── */}
-      <div style={{ position: "relative", minHeight: "260px", color: "#fff", padding: "40px", borderRadius: "20px", overflow: "hidden", marginBottom: "20px" }}>
-        {memory.coverImage
-          ? <img src={memory.coverImage} alt={memory.title} style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", objectFit: "cover", zIndex: 1 }} />
-          : <div style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", background: "var(--accent-gradient, linear-gradient(135deg,#7c3aed,#2563eb))", zIndex: 1 }} />
-        }
-        <div style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", background: "rgba(0,0,0,0.52)", zIndex: 2 }} />
-        <div style={{ position: "relative", zIndex: 3 }}>
-          <Link to="/memories" style={{ display: "inline-flex", alignItems: "center", gap: "6px", color: "rgba(255,255,255,0.8)", textDecoration: "none", marginBottom: "20px" }}>
-            <ArrowLeft size={16} strokeWidth={2} /> Back to Memories
-          </Link>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: "14px" }}>
-            {memory.location && (
-              <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: "rgba(255,255,255,0.2)", padding: "4px 10px", borderRadius: "20px", fontSize: "0.8rem" }}>
-                <MapPin size={13} /> {memory.location}
-              </span>
-            )}
-            {memory.dateFormatted && (
-              <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: "rgba(255,255,255,0.2)", padding: "4px 10px", borderRadius: "20px", fontSize: "0.8rem" }}>
-                <Clock3 size={13} /> {memory.dateFormatted}
-              </span>
-            )}
-            {memory.mediaCount != null && (
-              <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: "rgba(255,255,255,0.2)", padding: "4px 10px", borderRadius: "20px", fontSize: "0.8rem" }}>
-                <Camera size={13} /> {memory.mediaCount} media
-              </span>
-            )}
-            {memory.isArchived && (
-              <span style={{ background: "rgba(234,179,8,0.25)", color: "#fbbf24", padding: "4px 10px", borderRadius: "20px", fontSize: "0.78rem", fontWeight: "700" }}>Archived</span>
-            )}
-            {memory.isFavorite && (
-              <span style={{ background: "rgba(239,68,68,0.25)", color: "#fca5a5", padding: "4px 10px", borderRadius: "20px", fontSize: "0.78rem", fontWeight: "700" }}>Favorited ♥</span>
-            )}
-          </div>
-          <h1 style={{ fontFamily: "DM Serif Display, serif", fontSize: "2.2rem", margin: "0 0 8px" }}>{memory.title}</h1>
-          {memory.description && (
-            <p style={{ color: "rgba(255,255,255,0.75)", fontSize: "0.95rem", margin: 0 }}>{memory.description}</p>
-          )}
-        </div>
-      </div>
+        <div className="hero-content-inner" style={{ position: "relative", zIndex: 3, textAlign: "left" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "20px" }}>
+            <Link to="/memories" className="back-link" style={{ display: "inline-flex", alignItems: "center", gap: "6px", color: "rgba(255,255,255,0.8)", textDecoration: "none" }}>
+              <ArrowLeft size={16} strokeWidth={2} />
+              Back to Memories
+            </Link>
 
-      {/* ── ACTIONS BAR ──────────────────────────────────────────────────── */}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: "20px", alignItems: "center" }}>
-        <ActionBtn icon={Edit3} label="Edit" onClick={() => setIsEditing(v => !v)} active={isEditing} />
-        <ActionBtn icon={Plus} label="Add Media" onClick={() => { setShowAddMedia(v => !v); setUploadError(""); setUploadSuccess(""); }} active={showAddMedia} />
-        <ActionBtn
-          icon={Heart} label={memory.isFavorite ? "Unfavorite" : "Favorite"}
-          onClick={handleToggleFavorite} active={memory.isFavorite} loading={isTogglingFav}
-        />
-        <ActionBtn
-          icon={Archive} label={memory.isArchived ? "Unarchive" : "Archive"}
-          onClick={handleToggleArchive} active={memory.isArchived} loading={isTogglingArchive}
-        />
-        <ActionBtn icon={Share2} label="Share" onClick={handleShare} />
-        <ActionBtn icon={Trash2} label={isDeleting ? "Deleting…" : "Delete"} onClick={() => setShowDeleteDialog(true)} danger loading={isDeleting} />
-        {shareMsg && (
-          <span style={{ fontSize: "12px", color: "var(--accent-primary)", fontWeight: "600", display: "flex", alignItems: "center", gap: "4px" }}>
-            <Check size={13} /> {shareMsg}
-          </span>
-        )}
-      </div>
+            <div style={{ display: "flex", alignItems: "center" }}>
+              {memory.userId === currentUserId && (
+                <>
+                  <button
+                    onClick={() => setShowAccessModal(true)}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "6px",
+                      background: "rgba(255,255,255,0.2)",
+                      color: "#fff",
+                      border: "none",
+                      padding: "8px 14px",
+                      borderRadius: "10px",
+                      cursor: "pointer",
+                      fontSize: "0.85rem",
+                      fontWeight: 600,
+                      marginRight: "10px",
+                    }}
+                  >
+                    <ShieldOff size={14} strokeWidth={2} />
+                    Manage Access
+                  </button>
 
-      {/* ── INLINE EDIT PANEL ────────────────────────────────────────────── */}
-      {isEditing && (
-        <div style={{ background: "var(--bg-card)", border: "1px solid var(--border-color)", borderRadius: "16px", padding: "20px", marginBottom: "20px" }}>
-          <h3 style={{ margin: "0 0 16px", fontSize: "15px", fontWeight: "700", color: "var(--text-primary)" }}>Edit Memory</h3>
-          <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-            <div>
-              <label style={labelStyle} htmlFor="edit-title">Title *</label>
-              <input id="edit-title" type="text" value={editTitle} onChange={e => setEditTitle(e.target.value)} style={inputStyle} />
+                  <button
+                    onClick={handleDeleteMemory}
+                    disabled={isDeleting}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "6px",
+                      background: "rgba(220, 38, 38, 0.85)",
+                      color: "#fff",
+                      border: "none",
+                      padding: "8px 14px",
+                      borderRadius: "10px",
+                      cursor: isDeleting ? "not-allowed" : "pointer",
+                      fontSize: "0.85rem",
+                      fontWeight: 600,
+                      opacity: isDeleting ? 0.6 : 1,
+                    }}
+                  >
+                    <Trash2 size={14} strokeWidth={2} />
+                    {isDeleting ? "Deleting..." : "Delete Memory"}
+                  </button>
+                </>
+              )}
             </div>
-            <div>
-              <label style={labelStyle} htmlFor="edit-desc">Description</label>
-              <textarea id="edit-desc" rows={3} value={editDesc} onChange={e => setEditDesc(e.target.value)}
-                style={{ ...inputStyle, resize: "vertical", fontFamily: "inherit" }} />
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
-              <div>
-                <label style={labelStyle} htmlFor="edit-date">Date</label>
-                <input id="edit-date" type="date" value={editDate} onChange={e => setEditDate(e.target.value)} style={inputStyle} />
-              </div>
-              <div>
-                <label style={labelStyle} htmlFor="edit-time">Time</label>
-                <input id="edit-time" type="time" value={editTime} onChange={e => setEditTime(e.target.value)} style={inputStyle} />
-              </div>
-            </div>
-            <div>
-              <label style={labelStyle} htmlFor="edit-loc">Location</label>
-              <input id="edit-loc" type="text" placeholder="e.g. Paris, France" value={editLocation} onChange={e => setEditLocation(e.target.value)} style={inputStyle} />
-            </div>
-            <div>
-              <label style={labelStyle} htmlFor="edit-event">Event</label>
-              <input id="edit-event" type="text" placeholder="e.g. Birthday Party" value={editEvent} onChange={e => setEditEvent(e.target.value)} style={inputStyle} />
-            </div>
-          </div>
-          {saveError && (
-            <div style={{ marginTop: "12px", display: "flex", alignItems: "center", gap: "6px", fontSize: "12px", color: "#ef4444" }}>
-              <AlertCircle size={13} /> {saveError}
-            </div>
-          )}
-          <div style={{ display: "flex", gap: "8px", marginTop: "16px" }}>
-            <button onClick={handleSaveEdit} disabled={isSaving} className="primary-button"
-              style={{ display: "flex", alignItems: "center", gap: "6px", padding: "9px 18px", borderRadius: "8px", fontSize: "13px", fontWeight: "700", cursor: isSaving ? "not-allowed" : "pointer", opacity: isSaving ? 0.7 : 1 }}>
-              {isSaving ? <><Loader2 size={13} style={{ animation: "spin 1s linear infinite" }} /> Saving…</> : <><Check size={13} /> Save Changes</>}
-            </button>
-            <button onClick={handleCancelEdit} style={{ padding: "9px 16px", background: "transparent", border: "1px solid var(--border-color)", borderRadius: "8px", color: "var(--text-secondary)", cursor: "pointer", fontSize: "13px", fontWeight: "600" }}>
-              <X size={13} style={{ display: "inline", marginRight: "4px" }} />Cancel
-            </button>
           </div>
         </div>
       )}
@@ -705,6 +588,7 @@ function MemoryDetailPage() {
       <Lightbox
         item={selectedIndex !== null ? allMedia[selectedIndex] : null}
         memoryId={memory.id}
+        isOwner={memory.userId === currentUserId}
         hasPrev={selectedIndex !== null && selectedIndex > 0}
         hasNext={selectedIndex !== null && selectedIndex < allMedia.length - 1}
         onPrev={() => setSelectedIndex(i => i - 1)}
@@ -719,26 +603,17 @@ function MemoryDetailPage() {
             })),
             mediaCount: Math.max(0, (prev.mediaCount || 1) - 1),
           }));
-          setSelectedIndex(i => {
-            const newLen = allMedia.length - 1;
-            if (newLen <= 0) return null;
-            return i >= newLen ? newLen - 1 : i;
+          setSelectedIndex((i) => {
+            const newLength = allMedia.length - 1;
+            if (newLength <= 0) return null;
+            return i >= newLength ? newLength - 1 : i;
           });
         }}
       />
 
-      {/* ── DELETE CONFIRMATION DIALOG ────────────────────────────────────── */}
-      <CustomDialog
-        isOpen={showDeleteDialog}
-        type="confirm"
-        title="Delete Memory?"
-        message="This will permanently remove all photos, videos, and timeline data for this memory. This cannot be undone."
-        confirmText="Delete permanently"
-        cancelText="Keep memory"
-        onConfirm={handleDeleteConfirmed}
-        onClose={() => setShowDeleteDialog(false)}
-      />
-
+      {showAccessModal && (
+        <ManageAccessModal memoryId={memory.id} onClose={() => setShowAccessModal(false)} />
+      )}
     </AppLayout>
   );
 }

@@ -98,7 +98,7 @@ function SearchModal({ isOpen, onClose }) {
 
   const handleViewProfile = (userId) => {
     onClose();
-    navigate(`/users/${userId}`);
+    navigate(`/people/${userId}`);
   };
 
   const handleAddFriend = async (e, userId) => {

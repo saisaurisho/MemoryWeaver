@@ -53,6 +53,10 @@ const MemorySchema = new mongoose.Schema(
     timeline: [TimelineEventSchema],
     peopleIds: [String],
     tags: [String],
+    restrictedUsers: {
+      type: [String],
+      default: [],
+    },
     isFavorite: {
       type: Boolean,
       default: false,
