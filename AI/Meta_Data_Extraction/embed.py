@@ -1,105 +1,84 @@
 import open_clip
 import torch
 from PIL import Image
-from pymilvus import MilvusClient
+
 
 # -------------------------------
-# Load OpenCLIP Model
+# Generate CLIP Embedding
 # -------------------------------
 
-print("Loading OpenCLIP Model...")
+def generate_embedding(image):
 
-model, _, preprocess = open_clip.create_model_and_transforms(
-    "ViT-B-32",
-    pretrained="laion2b_s34b_b79k"
-)
+    print("Loading OpenCLIP Model...")
 
-# -------------------------------
-# Load Image
-# -------------------------------
-
-image_path = "images/cat.jpg"
-
-image = preprocess(Image.open(image_path).convert("RGB")).unsqueeze(0)
-
-# -------------------------------
-# Generate Embedding
-# -------------------------------
-
-with torch.no_grad():
-    embedding = model.encode_image(image)
-
-# Normalize embedding
-embedding = embedding / embedding.norm(dim=-1, keepdim=True)
-
-print("\nEmbedding Generated Successfully!")
-
-print("Shape :", embedding.shape)
-
-print("\nFirst 10 values:")
-
-print(embedding[0][:10])
-
-# Convert tensor to Python list
-vector = embedding.squeeze().cpu().numpy().tolist()
-
-print("\nVector Length :", len(vector))
-
-# -------------------------------
-# Connect to Milvus Lite
-# -------------------------------
-
-client = MilvusClient("memory.db")
-
-collection_name = "image_embeddings"
-
-# -------------------------------
-# Create Collection
-# -------------------------------
-
-existing = client.list_collections()
-
-if collection_name not in existing:
-
-    client.create_collection(
-        collection_name=collection_name,
-        dimension=512
+    # Load OpenCLIP model
+    model, _, preprocess = open_clip.create_model_and_transforms(
+        "ViT-B-32",
+        pretrained="laion2b_s34b_b79k"
     )
 
-    print("\nCollection Created!")
+    model.eval()
 
-else:
+    # -------------------------------
+    # Load Image
+    # -------------------------------
 
-    print("\nCollection Already Exists!")
+    image_path = image
+
+    image = preprocess(
+        Image.open(image_path).convert("RGB")
+    ).unsqueeze(0)
+
+    # -------------------------------
+    # Generate Embedding
+    # -------------------------------
+
+    with torch.no_grad():
+        embedding = model.encode_image(image)
+
+    # Normalize embedding
+    embedding = embedding / embedding.norm(
+        dim=-1,
+        keepdim=True
+    )
+
+    print("\nEmbedding Generated Successfully!")
+
+    print("Shape :", embedding.shape)
+
+    print("\nFirst 10 values:")
+    print(embedding[0][:10])
+
+    # -------------------------------
+    # Convert Tensor to Python List
+    # -------------------------------
+
+    vector = embedding.squeeze().cpu().numpy().tolist()
+
+    print("\nVector Length :", len(vector))
+
+    # -------------------------------
+    # RETURN RESULT
+    # -------------------------------
+
+    return {
+        "embedding": vector,
+        "dimension": len(vector)
+    }
+
 
 # -------------------------------
-# Insert Vector
+# Test the function
 # -------------------------------
 
-client.insert(
-    collection_name=collection_name,
-    data=[
-        {
-            "id": 1,
-            "vector": vector
-        }
-    ]
-)
+if __name__ == "__main__":
 
-print("\nVector Stored Successfully!")
+    image_path = r"images\cat.jpg"
 
-# -------------------------------
-# Search using the same image
-# -------------------------------
+    result = generate_embedding(image_path)
 
-results = client.query(
-    collection_name="image_embeddings",
-    filter="id >= 0",
-    output_fields=["id"]
-)
+    print("\nResult:")
+    print("Dimension:", result["dimension"])
 
-print(results)
-
-print("\nSearch Results")
-
-print(results)
+    print("\nFirst 10 embedding values:")
+    print(result["embedding"][:10])

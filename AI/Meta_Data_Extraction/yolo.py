@@ -1,19 +1,69 @@
 from ultralytics import YOLO
 
-# Load pretrained model
-model = YOLO("yolo11n.pt")      # Downloads automatically the first time
 
-# Run detection
-results = model("images/pic1.jpeg")
+# -------------------------------
+# Load YOLO Model
+# -------------------------------
 
-# Print detected objects
-for result in results:
-    for box in result.boxes:
+model = YOLO("yolo11n.pt")
 
-        class_id = int(box.cls)
 
-        class_name = model.names[class_id]
+# -------------------------------
+# Detect Objects
+# -------------------------------
 
-        confidence = float(box.conf)
+def detect_objects(image):
 
-        print(f"{class_name} ({confidence:.2f})")
+    print("Running YOLO...")
+
+    # Run detection
+    results = model(image)
+
+    objects = []
+
+    # Process detected objects
+    for result in results:
+
+        for box in result.boxes:
+
+            class_id = int(box.cls)
+
+            class_name = model.names[class_id]
+
+            confidence = float(box.conf)
+
+            objects.append({
+                "name": class_name,
+                "confidence": confidence
+            })
+
+    print("\nObjects Detected:")
+
+    for obj in objects:
+        print(
+            f"{obj['name']} "
+            f"({obj['confidence']:.2f})"
+        )
+
+    # -------------------------------
+    # RETURN RESULT TO AGENT
+    # -------------------------------
+
+    return {
+        "objects": objects,
+        "count": len(objects)
+    }
+
+
+# -------------------------------
+# Test the function
+# -------------------------------
+
+if __name__ == "__main__":
+
+    image_path = r"images\pic1.jpeg"
+
+    result = detect_objects(image_path)
+
+    print("\nResult:")
+    print(result)
