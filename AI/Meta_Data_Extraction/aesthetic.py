@@ -10,7 +10,7 @@ from urllib.request import urlretrieve
 # 1. Load CLIP
 # -----------------------------------------
 
-print("Loading CLIP...")
+print("Loading CLIP for aesthetic scoring...")
 
 model, _, preprocess = open_clip.create_model_and_transforms(
     "ViT-B-32",
@@ -55,53 +55,80 @@ aesthetic_model.eval()
 
 
 # -----------------------------------------
-# 3. Load image
+# 3. Calculate Aesthetic Score
 # -----------------------------------------
 
-image_path = r"images\image_caption.jpeg"
+def calculate_aesthetic_score(image):
 
-image = Image.open(image_path).convert("RGB")
+    print("Running Aesthetic Scoring...")
 
-image_input = preprocess(image).unsqueeze(0)
+    image_path = image
+
+    # Load image
+    image = Image.open(
+        image_path
+    ).convert("RGB")
+
+    image_input = preprocess(
+        image
+    ).unsqueeze(0)
+
+
+    # -----------------------------------------
+    # Generate CLIP embedding
+    # -----------------------------------------
+
+    with torch.no_grad():
+
+        embedding = model.encode_image(
+            image_input
+        )
+
+        # Normalize CLIP embedding
+        embedding = embedding / embedding.norm(
+            dim=-1,
+            keepdim=True
+        )
+
+
+    # -----------------------------------------
+    # Predict aesthetic score
+    # -----------------------------------------
+
+    with torch.no_grad():
+
+        score = aesthetic_model(
+            embedding
+        )
+
+
+    score = float(score.item())
+
+
+    print("\nAesthetic Score:")
+    print(round(score, 2))
+
+
+    # -----------------------------------------
+    # RETURN RESULT TO AGENT
+    # -----------------------------------------
+
+    return {
+        "score": round(score, 2)
+    }
 
 
 # -----------------------------------------
-# 4. Generate CLIP embedding
+# Test the function
 # -----------------------------------------
 
-with torch.no_grad():
+if __name__ == "__main__":
 
-    embedding = model.encode_image(image_input)
+    image_path = r"images\pic1.jpeg"
 
-    # Normalize CLIP embedding
-    embedding = embedding / embedding.norm(
-        dim=-1,
-        keepdim=True
+    result = calculate_aesthetic_score(
+        image_path
     )
 
-
-# -----------------------------------------
-# 5. Predict aesthetic score
-# -----------------------------------------
-
-with torch.no_grad():
-
-    score = aesthetic_model(embedding)
-
-
-score = score.item()
-
-
-# -----------------------------------------
-# 6. Display result
-# -----------------------------------------
-
-print("\n==============================")
-print("AESTHETIC SCORE")
-print("==============================")
-
-print("Image :", image_path)
-
-print("Score :", round(score, 2))
-
-print("==============================")
+    print("\nResult:")
+    print(result)
