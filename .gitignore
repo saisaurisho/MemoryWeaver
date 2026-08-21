@@ -159,4 +159,4 @@ docker-data/
 # ===========================================
 
 .vercel/
-.netlify/
+.netlify/AI/Meta_Data_Extraction/florence2-base/model.safetensors 
