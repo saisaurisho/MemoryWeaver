@@ -202,3 +202,6 @@ Thumbs.db
 # IDE
 .vscode/
 .idea/
+
+# Florence-2 model
+AI/Meta_Data_Extraction/florence2-base/
