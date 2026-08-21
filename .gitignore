@@ -160,3 +160,45 @@ docker-data/
 
 .vercel/
 .netlify/AI/Meta_Data_Extraction/florence2-base/model.safetensors 
+# Python virtual environments
+venv/
+.venv/
+env/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Hugging Face / Florence-2 model
+florence2-base/
+
+# Hugging Face cache
+.cache/
+huggingface/
+.huggingface/
+
+# Local test images
+images/
+*.jpg
+*.jpeg
+*.png
+*.webp
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
