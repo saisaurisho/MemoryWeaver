@@ -1,16 +1,39 @@
 import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
+
 import { ArrowLeft, MapPin, Camera, Sparkles, Clock3, UsersRound, Image, Trash2, ShieldOff, Lock } from "lucide-react";
+
+import {
+  ArrowLeft, MapPin, Sparkles, Clock3, UsersRound, Image, Trash2,
+  ShieldOff, Lock, Loader2, Upload, X, AlertCircle, Check, Plus, Info,
+} from "lucide-react";
+
 import AppLayout from "../components/layout/AppLayout";
 import TimelineEvent from "../components/memory/TimelineEvent";
 import Lightbox from "../components/common/Lightbox";
 import ManageAccessModal from "../components/memory/ManageAccessModal";
 import { memoriesAPI, peopleAPI, authAPI } from "../services/api";
 
+// ── small helpers ─────────────────────────────────────────────────────────
+function fmt(value) {
+  if (value === null || value === undefined || value === "") return "—";
+  return value;
+}
+
+function MetaRow({ label, value }) {
+  return (
+    <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderBottom: "1px solid var(--border-color)", fontSize: "13px" }}>
+      <span style={{ color: "var(--text-muted)" }}>{label}</span>
+      <span style={{ color: "var(--text-primary)", fontWeight: "600", textAlign: "right" }}>{value ?? "—"}</span>
+    </div>
+  );
+}
+
 function MemoryDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const addMediaInputRef = useRef(null);
+
 
   const [memory, setMemory]           = useState(null);
   const [taggedPeople, setTaggedPeople] = useState([]);
@@ -18,13 +41,18 @@ function MemoryDetailPage() {
   const [loading, setLoading]         = useState(true);
   const [selectedIndex, setSelectedIndex] = useState(null);
   const [activeTab, setActiveTab] = useState("timeline");
+
   const [memory, setMemory] = useState(null);
   const [taggedPeople, setTaggedPeople] = useState([]);
+  const [relatedMemories, setRelatedMemories] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [selectedIndex, setSelectedIndex] = useState(null);
+  const [activeTab, setActiveTab] = useState("timeline");
   const [isDeleting, setIsDeleting] = useState(false);
   const [showAccessModal, setShowAccessModal] = useState(false);
   const [accessError, setAccessError] = useState(null);
   const [currentUserId, setCurrentUserId] = useState(null);
+
   useEffect(() => {
   const fetchMemoryData = async () => {   // ← "async" must be here
     try {
@@ -153,6 +181,80 @@ function MemoryDetailPage() {
 
   const handleDeleteConfirmed = async () => {
     setShowDeleteDialog(false);
+
+
+  const [showAddMedia, setShowAddMedia] = useState(false);
+  const [addMediaFiles, setAddMediaFiles] = useState([]);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadError, setUploadError] = useState("");
+  const [uploadSuccess, setUploadSuccess] = useState("");
+
+  useEffect(() => {
+    const fetchMemoryData = async () => {
+      try {
+        setLoading(true);
+        const profile = await authAPI.getProfile();
+        setCurrentUserId(profile.user.id);
+
+        const data = await memoriesAPI.get(id);
+        const normalized = { ...data, id: data._id };
+        setMemory(normalized);
+
+        const ppl = await peopleAPI.list();
+        const filteredPeople = ppl.filter((p) => normalized.peopleIds?.includes(p.key));
+        setTaggedPeople(filteredPeople);
+      } catch (err) {
+        console.error("Failed to fetch memory detail", err);
+        setAccessError(err.status === 403 ? "restricted" : "not-found");
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchMemoryData();
+  }, [id]);
+
+  // ── derived ─────────────────────────────────────────────────────────────
+  const allMedia = memory?.timeline
+    ? memory.timeline.flatMap(t => t.media || [])
+    : [];
+
+  // ── actions ─────────────────────────────────────────────────────────────
+  const handleAddMediaFiles = (files) => {
+    setAddMediaFiles(prev => [
+      ...prev,
+      ...Array.from(files).map(f => ({
+        id: `${Date.now()}-${Math.random()}`,
+        file: f,
+        url: URL.createObjectURL(f),
+        name: f.name,
+      })),
+    ]);
+  };
+
+  const handleUploadMedia = async () => {
+    if (addMediaFiles.length === 0) return;
+    setIsUploading(true); setUploadError(""); setUploadSuccess("");
+    try {
+      const updated = await memoriesAPI.addMedia(id, addMediaFiles.map(f => f.file));
+      setMemory(prev => ({ ...prev, ...updated, id: updated._id || prev.id }));
+      setUploadSuccess(`${addMediaFiles.length} file${addMediaFiles.length !== 1 ? "s" : ""} added successfully.`);
+      setAddMediaFiles([]);
+      setTimeout(() => { setShowAddMedia(false); setUploadSuccess(""); }, 1500);
+    } catch (err) {
+      setUploadError(err.message || "Upload failed. Please try again.");
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const handleDeleteMemory = () => {
+    if (window.confirm("Delete this memory? This cannot be undone.")) {
+      handleDeleteConfirmed();
+    }
+  };
+
+  const handleDeleteConfirmed = async () => {
+
     setIsDeleting(true);
     try {
       await memoriesAPI.delete(id);
@@ -196,6 +298,7 @@ function MemoryDetailPage() {
     );
   }
 
+ HEAD
   const inputStyle = {
     width: "100%", padding: "9px 12px",
     background: "var(--bg-tertiary)", color: "var(--text-primary)",
@@ -203,6 +306,8 @@ function MemoryDetailPage() {
     fontSize: "14px", outline: "none", boxSizing: "border-box",
   };
   const labelStyle = { display: "block", marginBottom: "5px", fontSize: "12px", fontWeight: "600", color: "var(--text-muted)" };
+
+
 
   return (
     <AppLayout title={memory.title} subtitle="RECONSTRUCTED MEMORY DETAIL">
@@ -268,7 +373,11 @@ function MemoryDetailPage() {
             </div>
           </div>
         </div>
+
       )}
+
+      </div>
+
 
       {/* ── ADD MEDIA PANEL ───────────────────────────────────────────────── */}
       {showAddMedia && (
@@ -460,9 +569,15 @@ function MemoryDetailPage() {
             <MetaRow label="Location" value={fmt(memory.location)} />
             <MetaRow label="Event" value={fmt(memory.eventName)} />
             <MetaRow label="Memory Space" value={fmt(memory.memSpaceId)} />
+
             <MetaRow label="Media Count" value={memory.mediaCount != null ? String(memory.mediaCount) : null} />
             <MetaRow label="Import Date" value={memory.importedAt ? new Date(memory.importedAt).toLocaleDateString() : null} />
             <MetaRow label="Created" value={memory.createdAt ? new Date(memory.createdAt).toLocaleDateString() : null} />
+
+            <MetaRow label="Media Count" value={memory.mediaCount != null ? String(memory.mediaCount) : "—"} />
+            <MetaRow label="Import Date" value={memory.importedAt ? new Date(memory.importedAt).toLocaleDateString() : "—"} />
+            <MetaRow label="Created" value={memory.createdAt ? new Date(memory.createdAt).toLocaleDateString() : "—"} />
+
             <MetaRow label="Status" value={[memory.isFavorite && "Favorited", memory.isArchived && "Archived"].filter(Boolean).join(", ") || "Normal"} />
           </div>
 
