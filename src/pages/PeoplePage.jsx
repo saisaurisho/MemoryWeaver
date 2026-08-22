@@ -17,14 +17,14 @@ function PeoplePage() {
       .then((data) => {
         if (!active) return;
         const mapped = (Array.isArray(data) ? data : []).map((u) => ({
-          id: u._id || u.key || u.friendId || u.userId,
-          name: u.displayName || u.name || u.friendName,
+          id: u._id,
+          name: u.displayName || u.name,
           relation: u.username ? `@${u.username}` : "Friend",
-          avatar: u.profilePicture || u.avatar || u.friendAvatar,
-          bio: u.bio || "",
-          sharedMemoriesCount: 0,
+          avatar: u.profilePicture || "",
+          bio: "",
+          sharedMemoriesCount: 0, // real once shared-album access is built
           photosCount: 0,
-          albumsCount: 0,
+          recentMemory: "—",
         }));
         setFriends(mapped);
       })

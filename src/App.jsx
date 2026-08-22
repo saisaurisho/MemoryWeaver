@@ -10,7 +10,7 @@ import MemoriesPage from "./pages/MemoriesPage";
 import MemoryDetailPage from "./pages/MemoryDetailPage";
 import TimelinePage from "./pages/TimelinePage";
 import PeoplePage from "./pages/PeoplePage";
-import PeopleProfilePage from "./pages/PeopleProfilePage";
+import PersonDetailPage from "./pages/PersonDetailPage";
 import PublicRoute from "./components/PublicRoute"
 import PlacesPage from "./pages/PlacesPage";
 import PlaceDetailPage from "./pages/PlaceDetailPage";
@@ -47,7 +47,7 @@ function App() {
         <Route path="/memories/:id" element={<ProtectedRoute><MemoryDetailPage /></ProtectedRoute>} />
         <Route path="/timeline" element={<ProtectedRoute><TimelinePage /></ProtectedRoute>} />
         <Route path="/people" element={<ProtectedRoute><PeoplePage /></ProtectedRoute>} />
-        <Route path="/people/:userId" element={<ProtectedRoute><PeopleProfilePage /></ProtectedRoute>} />
+        <Route path="/people/:userId" element={<ProtectedRoute><PersonDetailPage /></ProtectedRoute>} />
         <Route path="/places" element={<ProtectedRoute><PlacesPage /></ProtectedRoute>} />
         <Route path="/places/:id" element={<ProtectedRoute><PlaceDetailPage /></ProtectedRoute>} />
         <Route path="/sources" element={<ProtectedRoute><SourcesPage /></ProtectedRoute>} />

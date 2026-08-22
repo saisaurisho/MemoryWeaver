@@ -14,56 +14,83 @@ export function MemSpaceProvider({ children }) {
   const loadSpaces = async () => {
     try {
       const token = localStorage.getItem("token");
-      if (token) {
-        const data = await memspacesAPI.list();
-        if (data && data.length > 0) {
-          setMemSpaces(data);
-          // Validate that activeMemSpaceId exists in loaded spaces
-          const activeExists = data.some(
-            (space) => space.id === activeMemSpaceId || space._id === activeMemSpaceId
-          );
-          if (!activeExists && data.length > 0) {
-            // Reset to first available space if current ID doesn't exist
-            const fallbackId = data[0].id || data[0]._id;
-            setActiveMemSpaceId(fallbackId);
-          }
-        } else {
-          setMemSpaces([]);
-        }
-      } else {
+
+      if (!token) {
         setMemSpaces([]);
+        return;
       }
+
+      const data = await memspacesAPI.list();
+
+      if (!data || data.length === 0) {
+        setMemSpaces([]);
+        return;
+      }
+
+      // Normalize id/_id so lookups never fail silently
+      const normalized = data.map((space) => ({
+        ...space,
+        id: space.id || space._id,
+      }));
+
+      setMemSpaces(normalized);
     } catch (err) {
       console.error("Failed to load spaces from DB", err);
       setMemSpaces([]);
     }
   };
 
+  // Load MemorySpaces once when the provider mounts.
+  // loadSpaces() only fetches data and does not change the active space.
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadSpaces();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useEffect(() => {
+    if (memSpaces.length === 0) {
+      return;
+    }
+
+    const activeExists = memSpaces.some(
+      (space) =>
+        space.id === activeMemSpaceId ||
+        space._id === activeMemSpaceId
+    );
+
+    // Keep the currently selected space if it still exists.
+    if (activeExists) {
+      return;
+    }
+
+    // If the stored/selected space no longer exists,
+    // fall back to the first available user-created space.
+    const fallbackId = memSpaces[0].id || memSpaces[0]._id;
+
+    if (fallbackId && fallbackId !== activeMemSpaceId) {
+      setActiveMemSpaceId(fallbackId);
+    }
+  }, [memSpaces, activeMemSpaceId]);
 
   useEffect(() => {
     localStorage.setItem("active_mem_space_id", activeMemSpaceId);
   }, [activeMemSpaceId]);
 
-const activeMemSpace =
-  memSpaces.find(
-    (space) =>
-      space.id === activeMemSpaceId ||
-      space._id === activeMemSpaceId
-  ) || memSpaces[0] || null;
+  const activeMemSpace =
+    memSpaces.find(
+      (space) =>
+        space.id === activeMemSpaceId ||
+        space._id === activeMemSpaceId
+    ) || memSpaces[0] || null;
 
-const resolvedActiveMemSpaceId = activeMemSpace?.id || activeMemSpace?._id || null;
+  const resolvedActiveMemSpaceId =
+    activeMemSpace?.id || activeMemSpace?._id || null;
   const createSpace = async (name, icon = "📁") => {
     try {
       const response = await memspacesAPI.create({
         name,
         icon,
         description: `Custom memory space for ${name}`,
-        tags: [name]
+        tags: [name],
       });
       await loadSpaces();
       if (response && response._id) {
@@ -73,14 +100,13 @@ const resolvedActiveMemSpaceId = activeMemSpace?.id || activeMemSpace?._id || nu
       return null;
     } catch (err) {
       console.error("Failed to create space in DB", err);
-      // Local fallback for safety
       const id = name.toLowerCase().replace(/\s+/g, "-") + `-${Date.now()}`;
       const newSpace = {
         id,
         name,
         description: `Custom memory space for ${name}`,
         icon,
-        tags: [name]
+        tags: [name],
       };
       setMemSpaces((prev) => [...prev, newSpace]);
       setActiveMemSpaceId(id);
@@ -89,11 +115,12 @@ const resolvedActiveMemSpaceId = activeMemSpace?.id || activeMemSpace?._id || nu
   };
 
   const deleteSpace = async (id) => {
+
     try {
       await memspacesAPI.delete(id);
       const updatedSpaces = await memspacesAPI.list();
       setMemSpaces(updatedSpaces);
-      
+
       if (activeMemSpaceId === id) {
         const fallbackId = updatedSpaces.length > 0 ? (updatedSpaces[0].id || updatedSpaces[0]._id) : null;
         setActiveMemSpaceId(fallbackId);
@@ -127,34 +154,37 @@ const resolvedActiveMemSpaceId = activeMemSpace?.id || activeMemSpace?._id || nu
 
   const mergeSpaces = async (sourceId, targetId) => {
     if (sourceId === targetId) return 0;
-    
+
     let updatedCount = 0;
+
     try {
-      // Fetch all memories and update their space IDs
-      const memories = await memoriesAPI.list(activeMemSpaceId);
-      const matchedMemories = memories.filter(m => m.memSpaceId === sourceId);
-      
+      const memories = await memoriesAPI.list();
+
+      const matchedMemories = memories.filter(
+        (m) => m.memSpaceId === sourceId
+      );
+
       for (const m of matchedMemories) {
-        await memoriesAPI.update(m._id, { memSpaceId: targetId });
+        await memoriesAPI.update(m._id, {
+          memSpaceId: targetId,
+        });
         updatedCount++;
       }
-      
-      // Delete source space
+
+      // Delete source space after moving its memories
       await memspacesAPI.delete(sourceId);
-      
+
       await loadSpaces();
-      
+
       if (activeMemSpaceId === sourceId) {
         setActiveMemSpaceId(targetId);
       }
     } catch (err) {
       console.error("Failed to merge spaces in DB", err);
     }
-    
+
     return updatedCount;
   };
-
-  // Helper function to check if a memory belongs to the active space based on memSpaceId
   const filterMemory = (memory) => {
     if (!activeMemSpaceId) return true; // If no space selected, show all
     return memory.memSpaceId === activeMemSpaceId;
@@ -173,7 +203,7 @@ const resolvedActiveMemSpaceId = activeMemSpace?.id || activeMemSpace?._id || nu
         renameSpace,
         mergeSpaces,
         filterMemory,
-        loadSpaces
+        loadSpaces,
       }}
     >
       {children}

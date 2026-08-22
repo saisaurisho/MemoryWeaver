@@ -3,7 +3,7 @@ import {
   X, UploadCloud, Loader2, AlertCircle, ChevronLeft, ChevronRight,
   Calendar, MapPin, Users, BookOpen, CheckCircle2, Trash2, Plus
 } from "lucide-react";
-import { notificationsAPI, getToken } from "../../services/api";
+import { notificationsAPI, eventsAPI, getToken } from "../../services/api";
 import { useMemSpace } from "../../context/MemSpaceContext";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000";
@@ -131,6 +131,11 @@ function AddMemoryModal({ isOpen, onClose, onAdd }) {
     if (hasSavedDraft()) { setShowDraftPrompt(true); } else { resetAllFields(); }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
+
+  useEffect(() => {
+    if (step !== 3) return;
+    eventsAPI.list().then(ev => setAvailableEvents(ev || [])).catch(() => setAvailableEvents([]));
+  }, [step]);
 
   useEffect(() => {
     if (!isOpen || showDraftPrompt) return;

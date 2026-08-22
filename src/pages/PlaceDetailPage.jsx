@@ -22,17 +22,17 @@ function PlaceDetailPage() {
       try {
         const placeData = await placesAPI.get(id);
         const allMemories = await memoriesAPI.list();
-        
+
         // Ensure id consistency
         const normalizedPlace = { ...placeData, id: placeData.key || placeData._id };
         setPlace(normalizedPlace);
-        
+
         // Filter memories belonging to this place and in current space
         const placeMemories = allMemories.filter((m) => {
           const isRelated = normalizedPlace.memoryIds?.includes(m._id) || m.location?.name === normalizedPlace.name;
           return isRelated && filterMemory(m);
         });
-        
+
         setMemories(placeMemories);
       } catch (err) {
         console.error("Failed to fetch place details", err);
@@ -83,19 +83,19 @@ function PlaceDetailPage() {
     <AppLayout title={place.name} subtitle={place.region} hideSidebar>
       {/* Header / Map Banner */}
       <div style={{ display: "flex", gap: "20px", marginBottom: "30px", alignItems: "flex-start" }}>
-        <button 
-          onClick={() => navigate(-1)} 
+        <button
+          onClick={() => navigate(-1)}
           className="secondary-button icon-only"
           title="Go Back"
           style={{ flexShrink: 0 }}
         >
           <ArrowLeft size={20} />
         </button>
-        
+
         <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: "20px" }}>
           <div style={{ display: "flex", gap: "20px", alignItems: "flex-end" }}>
-            <img 
-              src={place.coverImage} 
+            <img
+              src={place.coverImage}
               alt={place.name}
               style={{ width: "120px", height: "120px", objectFit: "cover", borderRadius: "12px", border: "3px solid var(--border-color)" }}
             />
@@ -110,12 +110,12 @@ function PlaceDetailPage() {
               </div>
             </div>
           </div>
-          
+
           {hasCoords && (
             <div style={{ height: "200px", borderRadius: "12px", overflow: "hidden", border: "1px solid var(--border-color)", zIndex: 1 }}>
-              <MapContainer 
-                center={[place.coordinates.lat, place.coordinates.lng]} 
-                zoom={14} 
+              <MapContainer
+                center={[place.coordinates.lat, place.coordinates.lng]}
+                zoom={14}
                 style={{ height: "100%", width: "100%" }}
                 scrollWheelZoom={false}
                 zoomControl={false}
@@ -129,22 +129,22 @@ function PlaceDetailPage() {
             </div>
           )}
         </div>
-        
+
         {/* Metrics Card */}
         <div style={{ width: "250px", background: "var(--bg-card)", padding: "20px", borderRadius: "12px", border: "1px solid var(--border-color)", flexShrink: 0 }}>
           <h3 style={{ margin: "0 0 16px 0", fontSize: "14px", color: "var(--text-primary)" }}>Place Metrics</h3>
-          
+
           <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
             <div>
               <div style={{ fontSize: "12px", color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "4px" }}>First Memory</div>
               <div style={{ fontSize: "14px", fontWeight: "600", color: "var(--text-primary)" }}>{formatDate(firstMemory)}</div>
             </div>
-            
+
             <div>
               <div style={{ fontSize: "12px", color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "4px" }}>Latest Memory</div>
               <div style={{ fontSize: "14px", fontWeight: "600", color: "var(--text-primary)" }}>{formatDate(latestMemory)}</div>
             </div>
-            
+
             {place.spots && place.spots.length > 0 && (
               <div>
                 <div style={{ fontSize: "12px", color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "8px" }}>Notable Spots</div>
