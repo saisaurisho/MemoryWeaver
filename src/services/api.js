@@ -472,3 +472,58 @@ export const friendsAPI = {
     return handleResponse(response);
   },
 };
+
+
+export const eventsAPI = {
+  list: async (memSpaceId) => {
+    const token = getToken();
+    const url = memSpaceId ? `${API_URL}/events?memSpaceId=${memSpaceId}` : `${API_URL}/events`;
+    const response = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    return handleResponse(response);
+  },
+
+  get: async (id) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/events/${id}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    return handleResponse(response);
+  },
+
+  create: async (data) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/events`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify(data)
+    });
+    return handleResponse(response);
+  },
+
+  update: async (id, data) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/events/${id}`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify(data)
+    });
+    return handleResponse(response);
+  },
+
+  delete: async (id) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/events/${id}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    return handleResponse(response);
+  }
+};

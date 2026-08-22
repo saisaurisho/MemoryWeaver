@@ -18,15 +18,21 @@ export function MemSpaceProvider({ children }) {
       if (token) {
         const data = await memspacesAPI.list();
         if (data && data.length > 0) {
-          setMemSpaces(data);
-          // Validate that activeMemSpaceId exists in loaded spaces
-          const activeExists = data.some(
-            (space) => space.id === activeMemSpaceId || space._id === activeMemSpaceId
+          // Normalize id/_id so lookups never fail silently
+          const normalized = data.map((space) => ({
+            ...space,
+            id: space.id || space._id,
+          }));
+          setMemSpaces(normalized);
+
+          const activeExists = normalized.some(
+            (space) => space.id === activeMemSpaceId
           );
-          if (!activeExists && data.length > 0) {
-            // Reset to first available space if current ID doesn't exist
-            const fallbackId = data[0].id || data[0]._id || "personal";
-            setActiveMemSpaceId(fallbackId);
+          if (!activeExists) {
+            const fallbackId = normalized[0].id || "personal";
+            if (fallbackId !== activeMemSpaceId) {
+              setActiveMemSpaceId(fallbackId);
+            }
           }
         } else {
           setMemSpaces(DEFAULT_MEM_SPACES);
@@ -40,30 +46,32 @@ export function MemSpaceProvider({ children }) {
     }
   };
 
+  // Run once on mount only — do NOT depend on activeMemSpaceId here,
+  // otherwise a fallback setActiveMemSpaceId() inside loadSpaces()
+  // re-triggers this effect and creates a fetch loop.
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadSpaces();
-  }, [activeMemSpaceId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     localStorage.setItem("active_mem_space_id", activeMemSpaceId);
   }, [activeMemSpaceId]);
 
-const activeMemSpace =
-  memSpaces.find(
-    (space) =>
-      space.id === activeMemSpaceId ||
-      space._id === activeMemSpaceId
-  ) || memSpaces[0];
+  const activeMemSpace =
+    memSpaces.find(
+      (space) => space.id === activeMemSpaceId || space._id === activeMemSpaceId
+    ) || memSpaces[0];
 
-const resolvedActiveMemSpaceId = activeMemSpace?.id || activeMemSpace?._id || "personal";
+  const resolvedActiveMemSpaceId = activeMemSpace?.id || activeMemSpace?._id || "personal";
+
   const createSpace = async (name, icon = "📁") => {
     try {
       const response = await memspacesAPI.create({
         name,
         icon,
         description: `Custom memory space for ${name}`,
-        tags: [name]
+        tags: [name],
       });
       await loadSpaces();
       if (response && response._id) {
@@ -73,14 +81,13 @@ const resolvedActiveMemSpaceId = activeMemSpace?.id || activeMemSpace?._id || "p
       return null;
     } catch (err) {
       console.error("Failed to create space in DB", err);
-      // Local fallback for safety
       const id = name.toLowerCase().replace(/\s+/g, "-") + `-${Date.now()}`;
       const newSpace = {
         id,
         name,
         description: `Custom memory space for ${name}`,
         icon,
-        tags: [name]
+        tags: [name],
       };
       setMemSpaces((prev) => [...prev, newSpace]);
       setActiveMemSpaceId(id);
@@ -89,7 +96,7 @@ const resolvedActiveMemSpaceId = activeMemSpace?.id || activeMemSpace?._id || "p
   };
 
   const deleteSpace = async (id) => {
-    if (DEFAULT_MEM_SPACES.some((s) => s.id === id)) return; // Prevent deleting default spaces
+    if (DEFAULT_MEM_SPACES.some((s) => s.id === id)) return;
     try {
       await memspacesAPI.delete(id);
       await loadSpaces();
@@ -124,36 +131,33 @@ const resolvedActiveMemSpaceId = activeMemSpace?.id || activeMemSpace?._id || "p
 
   const mergeSpaces = async (sourceId, targetId) => {
     if (sourceId === targetId) return 0;
-    
+
     let updatedCount = 0;
     try {
-      // Fetch all memories and update their space IDs
       const memories = await memoriesAPI.list();
-      const matchedMemories = memories.filter(m => m.memSpaceId === sourceId);
-      
+      const matchedMemories = memories.filter((m) => m.memSpaceId === sourceId);
+
       for (const m of matchedMemories) {
         await memoriesAPI.update(m._id, { memSpaceId: targetId });
         updatedCount++;
       }
-      
-      // Delete source space if it's custom
+
       if (!DEFAULT_MEM_SPACES.some((s) => s.id === sourceId)) {
         await memspacesAPI.delete(sourceId);
       }
-      
+
       await loadSpaces();
-      
+
       if (activeMemSpaceId === sourceId) {
         setActiveMemSpaceId(targetId);
       }
     } catch (err) {
       console.error("Failed to merge spaces in DB", err);
     }
-    
+
     return updatedCount;
   };
 
-  // Helper function to check if a memory belongs to the active space based on memSpaceId
   const filterMemory = (memory) => {
     if (!activeMemSpaceId) return true;
     return memory.memSpaceId === activeMemSpaceId;
@@ -172,7 +176,7 @@ const resolvedActiveMemSpaceId = activeMemSpace?.id || activeMemSpace?._id || "p
         renameSpace,
         mergeSpaces,
         filterMemory,
-        loadSpaces
+        loadSpaces,
       }}
     >
       {children}

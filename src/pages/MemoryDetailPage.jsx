@@ -569,4 +569,8 @@ function MemoryDetailPage() {
   );
 }
 
+
+//hello from new memory detail page
+
+
 export default MemoryDetailPage;
