@@ -8,6 +8,8 @@ function Input({
   error,
   autoComplete,
 }) {
+  const errorId = `${name}-error`;
+  
   return (
     <div className="form-group">
 
@@ -24,10 +26,12 @@ function Input({
         placeholder={placeholder}
         autoComplete={autoComplete}
         className={error ? "input-error" : ""}
+        aria-invalid={!!error}
+        aria-describedby={error ? errorId : undefined}
       />
 
       {error && (
-        <span className="error-message">
+        <span id={errorId} className="error-message" role="alert">
           {error}
         </span>
       )}

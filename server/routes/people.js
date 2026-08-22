@@ -9,9 +9,14 @@ const router = express.Router();
 // @access  Private
 router.get("/", protect, async (req, res) => {
   const userId = req.user._id.toString();
+  const { memSpaceId } = req.query;
 
   try {
-    const people = await Person.find({ userId });
+    const query = { userId };
+    if (memSpaceId) {
+      query.memSpaceId = memSpaceId;
+    }
+    const people = await Person.find(query);
     return res.json(people);
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -24,9 +29,14 @@ router.get("/", protect, async (req, res) => {
 router.get("/:key", protect, async (req, res) => {
   const userId = req.user._id.toString();
   const { key } = req.params;
+  const { memSpaceId } = req.query;
 
   try {
-    const person = await Person.findOne({ key, userId });
+    const query = { key, userId };
+    if (memSpaceId) {
+      query.memSpaceId = memSpaceId;
+    }
+    const person = await Person.findOne(query);
     if (!person) {
       return res.status(404).json({ message: "Person not found" });
     }

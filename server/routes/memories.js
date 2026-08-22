@@ -131,7 +131,13 @@ router.patch("/:id/restrictions", protect, async (req, res) => {
 // @access  Private
 router.post("/", protect, async (req, res) => {
   const userId = req.user._id.toString();
-  const memoryData = { ...req.body, userId };
+  const { memSpaceId, ...rest } = req.body;
+
+  if (!memSpaceId) {
+    return res.status(400).json({ message: "memSpaceId is required" });
+  }
+
+  const memoryData = { ...rest, userId, memSpaceId };
 
   try {
     const memory = await Memory.create(memoryData);
@@ -164,6 +170,10 @@ router.post(
 
     if (!album || !album.trim()) {
       return res.status(400).json({ message: "Album name is required" });
+    }
+
+    if (!memSpaceId) {
+      return res.status(400).json({ message: "memSpaceId is required" });
     }
 
     try {
@@ -235,7 +245,7 @@ router.post(
         memory = await Memory.create({
           userId,
           requestId: requestId || undefined,
-          memSpaceId: memSpaceId || "personal",
+          memSpaceId,
           title: album.trim(),
           description: description?.trim() || `Imported album "${album.trim()}"`,
           coverImage: allMediaItems[0].url,

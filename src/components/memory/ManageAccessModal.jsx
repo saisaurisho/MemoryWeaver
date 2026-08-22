@@ -71,6 +71,8 @@ function ManageAccessModal({ memoryId, onClose }) {
           maxHeight: "80vh",
           overflowY: "auto",
           border: "1px solid var(--border-color)",
+          boxShadow: "var(--shadow-lg)",
+          backdropFilter: "blur(10px)",
         }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -132,10 +134,12 @@ function ManageAccessModal({ memoryId, onClose }) {
                     style={{
                       fontSize: "0.78rem",
                       fontWeight: 600,
-                      padding: "4px 10px",
+                      padding: "6px 12px",
                       borderRadius: "20px",
                       background: friend.restricted ? "rgba(220, 38, 38, 0.15)" : "rgba(34, 197, 94, 0.15)",
                       color: friend.restricted ? "#dc2626" : "#22c55e",
+                      border: friend.restricted ? "1px solid rgba(220, 38, 38, 0.3)" : "1px solid rgba(34, 197, 94, 0.3)",
+                      transition: "all 0.2s ease",
                     }}
                   >
                     {friend.restricted ? "Restricted" : "Can View"}
@@ -154,21 +158,15 @@ function ManageAccessModal({ memoryId, onClose }) {
           <button
             onClick={onClose}
             disabled={saving}
-            style={{
-              background: "transparent",
-              border: "1px solid var(--border-color)",
-              color: "var(--text-secondary)",
-              padding: "8px 16px",
-              borderRadius: "10px",
-              cursor: "pointer",
-            }}
+            className="secondary-button compact"
+            style={{ padding: "8px 16px", opacity: saving ? 0.6 : 1 }}
           >
             Cancel
           </button>
           <button
             onClick={handleSave}
             disabled={saving || loading}
-            className="primary-button"
+            className="primary-button compact"
             style={{ padding: "8px 16px", opacity: saving ? 0.6 : 1 }}
           >
             {saving ? "Saving..." : "Save Changes"}

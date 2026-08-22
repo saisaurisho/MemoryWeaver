@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useParams, Link, useNavigate, useLocation } from "react-router-dom";
+import { useParams, Link, useLocation } from "react-router-dom";
 import { ArrowLeft, Users, Image as ImageIcon, MapPin, Share2, UserPlus, Check } from "lucide-react";
 import AppLayout from "../components/layout/AppLayout";
 import MemoryCard from "../components/memory/MemoryCard";
@@ -9,7 +9,6 @@ import { useMemSpace } from "../context/MemSpaceContext";
 
 function PeopleProfilePage() {
   const { userId } = useParams();
-  const navigate = useNavigate();
   const location = useLocation();
   const { filterMemory, activeMemSpaceId } = useMemSpace();
 
@@ -168,17 +167,18 @@ function PeopleProfilePage() {
 
             <div className="profile-actions">
               <button 
-                className={`primary-button ${isFollowing ? 'following' : ''}`}
+                className={`primary-button compact ${isFollowing ? 'following' : ''}`}
                 onClick={handleFollowToggle}
+                style={{ padding: "8px 16px" }}
               >
                 {isFollowing ? (
-                  <><Check size={16} strokeWidth={2} /> Following</>
+                  <><Check size={14} strokeWidth={2} /> Following</>
                 ) : (
-                  <><UserPlus size={16} strokeWidth={2} /> Friends</>
+                  <><UserPlus size={14} strokeWidth={2} /> Friends</>
                 )}
               </button>
-              <button className="secondary-button" onClick={handleShare}>
-                <Share2 size={16} strokeWidth={2} /> Share Profile
+              <button className="secondary-button compact" onClick={handleShare} style={{ padding: "8px 16px" }}>
+                <Share2 size={14} strokeWidth={2} /> Share Profile
               </button>
             </div>
           </div>

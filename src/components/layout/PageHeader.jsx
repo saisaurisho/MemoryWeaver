@@ -38,13 +38,13 @@ function PageHeader({ title, subtitle, onOpenSearch, onOpenAddModal }) {
 
   const getSearchPlaceholder = () => {
     const path = location.pathname;
-    if (path.startsWith("/people")) return "Search people... (Ctrl+K)";
-    if (path.startsWith("/places")) return "Search places... (Ctrl+K)";
-    if (path.startsWith("/sources")) return "Search sources... (Ctrl+K)";
-    if (path.startsWith("/timeline")) return "Search timeline... (Ctrl+K)";
-    if (path.startsWith("/settings")) return "Search settings... (Ctrl+K)";
-    if (path.startsWith("/profile")) return "Search profile... (Ctrl+K)";
-    return "Search memories... (Ctrl+K)";
+    if (path.startsWith("/people")) return "Search people...";
+    if (path.startsWith("/places")) return "Search places...";
+    if (path.startsWith("/sources")) return "Search sources...";
+    if (path.startsWith("/timeline")) return "Search timeline...";
+    if (path.startsWith("/settings")) return "Search settings...";
+    if (path.startsWith("/profile")) return "Search profile...";
+    return "Search memories...";
   };
 
   return (
@@ -69,8 +69,11 @@ function PageHeader({ title, subtitle, onOpenSearch, onOpenAddModal }) {
           aria-label="Search"
           onClick={onOpenSearch}
         >
-          <span className="search-icon"><Search size={18} strokeWidth={2} /></span>
+          <span className="search-icon"><Search size={16} strokeWidth={2.5} /></span>
           <span className="search-text">{getSearchPlaceholder()}</span>
+          <div className="search-shortcut">
+            <kbd>Ctrl</kbd> <kbd>K</kbd>
+          </div>
         </button>
 
         <button className="add-memory-button page-header-add-button" onClick={onOpenAddModal}>

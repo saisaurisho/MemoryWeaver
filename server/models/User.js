@@ -45,13 +45,6 @@ const UserSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
-    twoFactorEnabled: {
-      type: Boolean,
-      default: false,
-    },
-    twoFactorSecret: {
-      type: String,
-    },
     settings: {
       type: Object,
       default: {},

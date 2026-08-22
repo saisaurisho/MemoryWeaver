@@ -3,7 +3,6 @@ import { Link, useNavigate } from "react-router-dom";
 import { authAPI, API_URL } from "../services/api";
 
 import Input from "../components/Input";
-import PasswordInput from "../components/PasswordInput";
 import Button from "../components/Button";
 import BrandLogo from "../components/BrandLogo";
 import signupBackground from "../assets/Signup-Page-Background.png";
@@ -29,8 +28,6 @@ function OnboardingPage() {
 
   // Form State
   const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
   const [profilePicture, setProfilePicture] = useState("");
   const [firstMemSpaceName, setFirstMemSpaceName] = useState("Personal");
 
@@ -117,41 +114,22 @@ function OnboardingPage() {
 
   const googlePictureUrl = isGoogleUser ? currentUser?.profilePicture : null;
 
-  // Password Requirements Evaluation
-  const passReqs = {
-    length: password.length >= 8,
-    uppercase: /[A-Z]/.test(password),
-    lowercase: /[a-z]/.test(password),
-    number: /[0-9]/.test(password),
-    special: /[!@#$%^&*(),.?":{}|<>]/.test(password)
-  };
-
-  const strengthScore = Object.values(passReqs).filter(Boolean).length;
-  const passwordsMatch = password && password === confirmPassword;
-
   // Step validation
   const canGoNext = () => {
     if (step === 1) return true;
     if (step === 2) return usernameFeedback.status === "success";
-    if (step === 3) {
-      if (!isGoogleUser) return true;
-      return strengthScore === 5 && passwordsMatch;
-    }
+    if (step === 3) return true;
     if (step === 4) return true;
-    if (step === 5) return true;
     return true;
   };
 
   const handleNext = () => {
     if (!canGoNext()) return;
-    // Email users skip Step 3 (password)
-    if (step === 2 && !isGoogleUser) { setStep(4); }
-    else { setStep(prev => prev + 1); }
+    setStep(prev => prev + 1);
   };
 
   const handleBack = () => {
-    if (step === 4 && !isGoogleUser) { setStep(2); }
-    else { setStep(prev => prev - 1); }
+    setStep(prev => prev - 1);
   };
 
   const handleSubmit = async () => {
@@ -164,11 +142,6 @@ function OnboardingPage() {
       profilePicture: profilePicture || "",
       firstMemSpaceName: firstMemSpaceName || "Personal"
     };
-
-    if (isGoogleUser) {
-      payload.password = password;
-      payload.confirmPassword = confirmPassword;
-    }
 
     try {
       await authAPI.completeProfile(payload);
@@ -197,19 +170,16 @@ function OnboardingPage() {
     const stepsList = [
       { num: 1, label: "Welcome" },
       { num: 2, label: "Username" },
-      { num: 3, label: "Password", skip: !isGoogleUser },
-      { num: 4, label: "Profile Picture" },
-      { num: 5, label: "First Space" },
-      { num: 6, label: "Finish" }
-    ].filter(s => !s.skip);
+      { num: 3, label: "Profile Picture" },
+      { num: 4, label: "First Space" },
+      { num: 5, label: "Finish" }
+    ];
 
     return (
       <div className="onboarding-steps-indicator" style={{ marginTop: "40px" }}>
         {stepsList.map((s, idx) => {
-          let currentStepIndex = step;
-          if (!isGoogleUser && step >= 4) currentStepIndex = step - 1;
-          const isActive = idx + 1 === currentStepIndex;
-          const isCompleted = idx + 1 < currentStepIndex;
+          const isActive = idx + 1 === step;
+          const isCompleted = idx + 1 < step;
           return (
             <div key={s.num} style={{ display: "flex", alignItems: "center", marginBottom: "20px" }}>
               <div style={{
@@ -273,8 +243,8 @@ function OnboardingPage() {
               <div className="auth-form-heading">
                 <h2>Welcome to MemoryWeaver!</h2>
                 <p style={{ marginTop: "12px" }}>
-                  Let&apos;s complete your onboarding steps. You will configure your identity,
-                  secure your credentials, and establish your first space.
+                  Let&apos;s complete your onboarding steps. You will configure your identity
+                  and establish your first space.
                 </p>
               </div>
               <div style={{ marginTop: "24px" }}>
@@ -326,77 +296,8 @@ function OnboardingPage() {
             </div>
           )}
 
-          {/* STEP 3: PASSWORD (GOOGLE USERS ONLY) */}
-          {step === 3 && isGoogleUser && (
-            <div>
-              <div className="auth-form-heading">
-                <h2>Create a password</h2>
-                <p>
-                  You signed in with Google. Creating a password lets you also sign in with your
-                  email + password in the future \u2014 useful if you lose access to your Google account.
-                  Your password is hashed securely and never stored in plain text.
-                </p>
-              </div>
-
-              <div style={{ marginTop: "20px" }}>
-                <PasswordInput
-                  label="Password"
-                  name="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Choose a strong password"
-                />
-
-                {password && (
-                  <div style={{ marginTop: "8px", marginBottom: "16px" }}>
-                    <div style={{ display: "flex", gap: "4px", height: "6px", borderRadius: "3px", overflow: "hidden", background: "rgba(0,0,0,0.1)" }}>
-                      <div style={{ flex: 1, background: strengthScore >= 1 ? (strengthScore <= 2 ? "#ef4444" : strengthScore <= 4 ? "#f59e0b" : "#10b981") : "transparent", transition: "all 0.3s ease" }} />
-                      <div style={{ flex: 1, background: strengthScore >= 3 ? (strengthScore <= 4 ? "#f59e0b" : "#10b981") : "transparent", transition: "all 0.3s ease" }} />
-                      <div style={{ flex: 1, background: strengthScore >= 5 ? "#10b981" : "transparent", transition: "all 0.3s ease" }} />
-                    </div>
-                    <span style={{ fontSize: "11px", display: "block", marginTop: "4px", fontWeight: "600", color: strengthScore <= 2 ? "#ef4444" : strengthScore <= 4 ? "#f59e0b" : "#10b981" }}>
-                      {strengthScore <= 2 ? "Weak password" : strengthScore <= 4 ? "Medium password" : "Strong password"}
-                    </span>
-                  </div>
-                )}
-
-                <div style={{ background: "rgba(0,0,0,0.03)", padding: "12px", borderRadius: "8px", marginBottom: "20px" }}>
-                  <span style={{ fontSize: "11px", fontWeight: "bold", display: "block", marginBottom: "6px", color: "var(--text-secondary)" }}>PASSWORD REQUIREMENTS:</span>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px" }}>
-                    {[
-                      { key: "length", label: "8+ Characters" },
-                      { key: "uppercase", label: "Uppercase letter" },
-                      { key: "lowercase", label: "Lowercase letter" },
-                      { key: "number", label: "Number" },
-                      { key: "special", label: "Special character" }
-                    ].map(req => (
-                      <div key={req.key} style={{ display: "flex", alignItems: "center", fontSize: "11px", color: passReqs[req.key] ? "#10b981" : "var(--text-muted)" }}>
-                        <span style={{ marginRight: "6px" }}>{passReqs[req.key] ? "\u2714" : "\u25cb"}</span>
-                        {req.label}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <PasswordInput
-                  label="Confirm Password"
-                  name="confirmPassword"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Verify your password"
-                />
-
-                {confirmPassword && (
-                  <div style={{ fontSize: "11px", fontWeight: "500", marginTop: "6px", color: passwordsMatch ? "#10b981" : "#ef4444" }}>
-                    {passwordsMatch ? "\u2714 Passwords match" : "\u274c Passwords do not match"}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* STEP 4: PROFILE PICTURE */}
-          {step === 4 && (
+          {/* STEP 3: PROFILE PICTURE */}
+          {step === 3 && (
             <div>
               <div className="auth-form-heading">
                 <h2>Set Profile Picture</h2>
@@ -547,8 +448,8 @@ function OnboardingPage() {
             </div>
           )}
 
-          {/* STEP 5: FIRST MEMSPACE */}
-          {step === 5 && (
+          {/* STEP 4: FIRST MEMSPACE */}
+          {step === 4 && (
             <div>
               <div className="auth-form-heading">
                 <h2>Your First MemSpace</h2>
@@ -572,8 +473,8 @@ function OnboardingPage() {
             </div>
           )}
 
-          {/* STEP 6: FINISH / SUMMARY */}
-          {step === 6 && (
+          {/* STEP 5: FINISH / SUMMARY */}
+          {step === 5 && (
             <div>
               <div className="auth-form-heading">
                 <h2>Onboarding Completed!</h2>
@@ -607,9 +508,9 @@ function OnboardingPage() {
                     <strong style={{ color: "var(--text-primary)" }}>@{username}</strong>
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: "13px" }}>
-                    <span style={{ color: "var(--text-secondary)" }}>Sign-in methods:</span>
+                    <span style={{ color: "var(--text-secondary)" }}>Sign-in method:</span>
                     <strong style={{ color: "var(--text-primary)" }}>
-                      {isGoogleUser ? "Google + Password" : "Email + Password"}
+                      {isGoogleUser ? "Google" : "Email + Password"}
                     </strong>
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: "13px" }}>
@@ -629,7 +530,7 @@ function OnboardingPage() {
               </Button>
             )}
 
-            {step < 6 ? (
+            {step < 5 ? (
               <Button
                 type="button"
                 className="auth-submit"

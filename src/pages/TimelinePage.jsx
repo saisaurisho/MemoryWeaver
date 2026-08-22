@@ -7,7 +7,7 @@ import { memoriesAPI } from "../services/api";
 
 function TimelinePage() {
   const navigate = useNavigate();
-  const { filterMemory, activeMemSpaceId } = useMemSpace();
+  const { filterMemory, activeMemSpaceId, activeMemSpace } = useMemSpace();
   const [selectedYear, setSelectedYear] = useState("All");
   const [memories, setMemories] = useState([]);
 
@@ -15,12 +15,18 @@ function TimelinePage() {
 
   useEffect(() => {
     const fetchMemories = async () => {
+      if (!activeMemSpaceId) {
+        setMemories([]);
+        return;
+      }
+
       try {
-        const data = await memoriesAPI.list();
+        const data = await memoriesAPI.list(activeMemSpaceId);
         // Normalize _id to id
         setMemories(data.map((m) => ({ ...m, id: m._id })));
       } catch (err) {
         console.error("Failed to fetch memories for timeline", err);
+        setMemories([]);
       }
     };
     fetchMemories();
@@ -78,7 +84,7 @@ function TimelinePage() {
           background: "var(--bg-card)",
           border: "1px solid var(--border-color)",
           borderRadius: "20px",
-          padding: "0",
+          padding: "48px 32px",
           boxShadow: "0 12px 30px rgba(0,0,0,0.03)"
         }}>
           <div className="empty-state-container">
@@ -88,7 +94,12 @@ function TimelinePage() {
                 <polyline points="12 6 12 12 16 14" />
               </svg>
             </div>
-            <h3 className="empty-state-title">No memories on this timeline yet</h3>
+            <h3 className="empty-state-title">
+              {selectedYear === "All"
+                ? `No memories in ${activeMemSpace?.name || "this MemSpace"} yet`
+                : `No memories found for ${selectedYear}`
+              }
+            </h3>
             <p className="empty-state-body">
               {selectedYear === "All"
                 ? "Start adding memories to see them arranged chronologically here. Each memory becomes a milestone in your personal story."

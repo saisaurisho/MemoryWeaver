@@ -30,7 +30,7 @@ const MemorySchema = new mongoose.Schema(
     },
     memSpaceId: {
       type: String,
-      default: "personal",
+      required: true,
     },
     title: {
       type: String,

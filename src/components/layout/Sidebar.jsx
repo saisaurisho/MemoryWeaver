@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Home, Image, Clock3, UsersRound, MapPin, FolderOpen, ChevronDown, Pencil, Shuffle, Plus, Trash2, User, Settings, LogOut, UserRound, Briefcase } from "lucide-react";
+import { Home, Clock3, UsersRound, MapPin, FolderOpen, ChevronDown, Pencil, Shuffle, Plus, Trash2, User, Settings, LogOut, UserRound, Briefcase, Image } from "lucide-react";
 import { useMemSpace } from "../../context/MemSpaceContext";
 import { authAPI } from "../../services/api";
 import CustomDialog from "../common/CustomDialog";
@@ -12,7 +12,6 @@ function Sidebar() {
   const { 
     memSpaces, 
     activeMemSpace,
-    activeMemSpaceId,
     resolvedActiveMemSpaceId,
     setActiveMemSpaceId, 
     createSpace, 
@@ -168,6 +167,8 @@ function Sidebar() {
               key={item.name}
               className={`dashboard-nav-item ${isActive(item.path) ? "active" : ""}`}
               onClick={() => navigate(item.path)}
+              aria-label={item.name}
+              aria-current={isActive(item.path) ? "page" : undefined}
             >
               <span className="dashboard-nav-icon">{item.icon}</span>
               <span className="nav-item-text">{item.name}</span>
@@ -182,63 +183,68 @@ function Sidebar() {
       </div>
 
       {/* 3. SCROLLABLE MEMSPACES CONTENT AREA */}
-      <div className="memspace-section" style={{ marginBottom: "1.5rem", flexGrow: 1, position: "relative", overflow: "visible" }}>
-        {/* Active MemSpace Pill Card */}
-
-        <div 
-          className="memspace-pill-card"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            padding: "10px 14px",
-            background: "var(--bg-card)",
-            border: "1px solid var(--border-color)",
-            borderRadius: "14px",
-            cursor: "pointer",
-            margin: "0 18px 0 30px",
-            transition: "all 0.2s"
-          }}
-          onClick={() => setIsDropdownOpen(prev => !prev)}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            {renderIcon(activeMemSpace?.icon)}
-            <span style={{ fontSize: "0.85rem", fontWeight: "600", textTransform: "capitalize", color: "var(--text-primary)" }}>{activeMemSpace?.name}</span>
-          </div>
-          <span style={{ display: "flex", alignItems: "center", color: "var(--text-muted)", transition: "transform 0.2s", transform: isDropdownOpen ? "rotate(180deg)" : "rotate(0deg)" }}>
-            <ChevronDown size={18} strokeWidth={2} />
-          </span>
-        </div>
-
-        {/* Dropdown Menu */}
-        {isDropdownOpen && (
+      <div className="memspace-section" style={{ marginBottom: "1.5rem", flexGrow: 1, overflow: "visible" }}>
+        
+        <div style={{ position: "relative" }}>
+          {/* Active MemSpace Pill Card */}
           <div 
-            className="memspace-dropdown-menu"
+            className="memspace-pill-card"
             style={{
-              position: "absolute",
-              bottom: "48px",
-              left: "30px",
-              right: "18px",
-              background: "var(--bg-tertiary)",
-              border: "1px solid var(--border-color)",
-              borderRadius: "12px",
-              boxShadow: "0 10px 25px rgba(0, 0, 0, 0.2)",
-              padding: "6px",
-              zIndex: 150,
               display: "flex",
-              flexDirection: "column",
-              gap: "2px"
+              alignItems: "center",
+              justifyContent: "space-between",
+              padding: "10px 14px",
+              background: "var(--bg-card)",
+              border: "1px solid var(--border-color)",
+              borderRadius: "14px",
+              cursor: "pointer",
+              margin: "0 18px 0 30px",
+              transition: "all 0.2s"
             }}
+            onClick={() => setIsDropdownOpen(prev => !prev)}
+            aria-expanded={isDropdownOpen}
+            aria-haspopup="true"
+            aria-label={`Current MemSpace: ${activeMemSpace?.name}`}
           >
-            <div style={{ fontSize: "0.68rem", fontWeight: "600", color: "var(--text-muted)", padding: "4px 8px", letterSpacing: "0.5px" }}>SWITCH SPACE</div>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+              {renderIcon(activeMemSpace?.icon)}
+              <span style={{ fontSize: "0.85rem", fontWeight: "600", textTransform: "capitalize", color: "var(--text-primary)" }}>{activeMemSpace?.name}</span>
+            </div>
+            <span style={{ display: "flex", alignItems: "center", color: "var(--text-secondary)", transition: "transform 0.2s", transform: isDropdownOpen ? "rotate(180deg)" : "rotate(0deg)" }}>
+              <ChevronDown size={18} strokeWidth={2} />
+            </span>
+          </div>
+
+          {/* Dropdown Menu */}
+          {isDropdownOpen && (
+            <div 
+              className="memspace-dropdown-menu"
+              style={{
+                position: "absolute",
+                top: "calc(100% + 8px)",
+                left: "30px",
+                right: "18px",
+                background: "var(--bg-card)",
+                border: "1px solid var(--border-color)",
+                borderRadius: "16px",
+                boxShadow: "0 12px 35px rgba(0, 0, 0, 0.15), 0 4px 12px rgba(0,0,0,0.1)",
+                padding: "8px",
+                zIndex: 150,
+                display: "flex",
+                flexDirection: "column",
+                gap: "4px"
+              }}
+            >
+              <div style={{ fontSize: "0.7rem", fontWeight: "700", color: "var(--text-muted)", padding: "8px 10px 4px", letterSpacing: "0.5px" }}>SWITCH SPACE</div>
             
             {memSpaces.map((space) => {
-              if (space.id === resolvedActiveMemSpaceId || space._id === resolvedActiveMemSpaceId) return null;
+              const spaceId = space.id || space._id;
+              if (spaceId === resolvedActiveMemSpaceId) return null;
               return (
                 <button
-                  key={space.id}
+                  key={space.id || space._id}
                   onClick={() => {
-                    setActiveMemSpaceId(space.id);
+                    setActiveMemSpaceId(space.id || space._id);
                     setIsDropdownOpen(false);
                   }}
                   style={{
@@ -258,6 +264,7 @@ function Sidebar() {
                   }}
                   onMouseEnter={(e) => e.currentTarget.style.background = "var(--bg-card)"}
                   onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
+                  aria-label={`Switch to ${space.name} MemSpace`}
                 >
                   <span>
                     {typeof space.icon === "function" ? (
@@ -272,7 +279,7 @@ function Sidebar() {
                         try {
                           const IconComponent = space.icon;
                           return <IconComponent size={18} strokeWidth={2} />;
-                        } catch (e) {
+                        } catch {
                           return "📁";
                         }
                       })()
@@ -319,6 +326,7 @@ function Sidebar() {
               }}
               onMouseEnter={(e) => e.currentTarget.style.background = "var(--bg-card)"}
               onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
+              aria-label="Rename current MemSpace"
             >
               <span style={{ display: "flex", alignItems: "center" }}>
                 <Pencil size={13} strokeWidth={2.5} />
@@ -383,6 +391,7 @@ function Sidebar() {
               }}
               onMouseEnter={(e) => e.currentTarget.style.background = "var(--bg-card)"}
               onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
+              aria-label="Combine current MemSpace with another"
             >
               <span style={{ display: "flex", alignItems: "center" }}>
                 <Shuffle size={13} strokeWidth={2.5} />
@@ -422,6 +431,7 @@ function Sidebar() {
               }}
               onMouseEnter={(e) => e.currentTarget.style.background = "var(--bg-card)"}
               onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
+              aria-label="Create new MemSpace"
             >
               <span style={{ display: "flex", alignItems: "center" }}>
                 <Plus size={13} strokeWidth={2.5} />
@@ -436,7 +446,7 @@ function Sidebar() {
                   showDialog({
                     type: "confirm",
                     title: "Delete Memory Space",
-                    message: `Are you sure you want to delete the space "${activeMemSpace.name}"? This cannot be undone and will delete all custom settings for this space.`,
+                    message: `Are you sure you want to delete "${activeMemSpace.name}"? This action is destructive and cannot be undone. All memories in this space will be permanently deleted.`,
                     confirmText: "Delete Space",
                     cancelText: "Cancel",
                     onConfirm: () => {
@@ -452,14 +462,19 @@ function Sidebar() {
                   background: "transparent",
                   border: "none",
                   borderRadius: "6px",
-                  color: "var(--emotion-color)",
+                  color: "#ef4444",
                   fontSize: "0.8rem",
                   cursor: "pointer",
                   textAlign: "left",
                   width: "100%"
                 }}
-                onMouseEnter={(e) => e.currentTarget.style.background = "var(--bg-card)"}
-                onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.background = "rgba(239, 68, 68, 0.1)";
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.background = "transparent";
+                }}
+                aria-label={`Delete ${activeMemSpace.name} MemSpace`}
               >
                 <span style={{ display: "flex", alignItems: "center" }}>
                   <Trash2 size={13} strokeWidth={2.5} />
@@ -469,6 +484,7 @@ function Sidebar() {
             )}
           </div>
         )}
+        </div>
       </div>
 
       {/* 4. PROFILE MENU POPUP AND FLAT TRIGGER STUCK TO THE BOTTOM */}
@@ -516,6 +532,7 @@ function Sidebar() {
               style={{ display: "flex", alignItems: "center", gap: "10px", padding: "8px 12px", background: "transparent", border: "none", borderRadius: "8px", color: "var(--text-primary)", fontSize: "12px", cursor: "pointer", textAlign: "left", transition: "background 0.15s ease", width: "100%" }}
               onMouseEnter={(e) => e.currentTarget.style.background = "var(--bg-card)"}
               onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
+              aria-label="Go to Profile"
             >
               <User size={14} strokeWidth={2.5} />
               Profile
@@ -526,6 +543,7 @@ function Sidebar() {
               style={{ display: "flex", alignItems: "center", gap: "10px", padding: "8px 12px", background: "transparent", border: "none", borderRadius: "8px", color: "var(--text-primary)", fontSize: "12px", cursor: "pointer", textAlign: "left", transition: "background 0.15s ease", width: "100%" }}
               onMouseEnter={(e) => e.currentTarget.style.background = "var(--bg-card)"}
               onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
+              aria-label="Go to Settings"
             >
               <Settings size={14} strokeWidth={2.5} />
               Settings
@@ -535,9 +553,10 @@ function Sidebar() {
 
             <button
               onClick={() => { setIsProfileMenuOpen(false); authAPI.logout(); navigate("/login"); }}
-              style={{ display: "flex", alignItems: "center", gap: "10px", padding: "8px 12px", background: "transparent", border: "none", borderRadius: "8px", color: "var(--emotion-color)", fontSize: "12px", cursor: "pointer", textAlign: "left", transition: "background 0.15s ease", width: "100%" }}
+              style={{ display: "flex", alignItems: "center", gap: "10px", padding: "8px 12px", background: "transparent", border: "none", borderRadius: "8px", color: "#ef4444", fontSize: "12px", cursor: "pointer", textAlign: "left", transition: "background 0.15s ease", width: "100%" }}
               onMouseEnter={(e) => e.currentTarget.style.background = "var(--bg-card)"}
               onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
+              aria-label="Log out"
             >
               <LogOut size={14} strokeWidth={2.5} />
               Log out
@@ -552,6 +571,8 @@ function Sidebar() {
           role="button"
           tabIndex={0}
           aria-expanded={isProfileMenuOpen}
+          aria-label="User menu"
+          aria-haspopup="true"
           onKeyDown={(e) => e.key === "Enter" && setIsProfileMenuOpen(prev => !prev)}
         >
           <div className="sidebar-profile-avatar">{userInitials}</div>

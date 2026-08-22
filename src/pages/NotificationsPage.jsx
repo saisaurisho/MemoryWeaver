@@ -61,7 +61,7 @@ function NotificationsPage() {
   const visibleNotifications = useMemo(() => notifications.filter((item) => {
     if (item.archived) return false;
     if (filter === "all") return true;
-    if (filter === "unread") return item.unread;
+    if (filter === "unread") return item.unread && !item.resolved;
     return item.category === filter;
   }), [filter, notifications]);
 
@@ -97,16 +97,41 @@ function NotificationsPage() {
 
   const resolveRequest = async (item, accepted) => {
     if (!item.friendshipId) return;
+    
+    // Disable the action buttons by setting a processing state
+    updateNotification(item.id, { processing: true });
+    
     try {
       if (accepted) {
         await friendsAPI.accept(item.friendshipId);
       } else {
         await friendsAPI.reject(item.friendshipId);
       }
-      updateNotification(item.id, { unread: false, resolved: accepted ? "accepted" : "declined" });
-      notificationsAPI.markRead(item.id).catch(() => {});
+      
+      // Mark as read and update the notification state
+      await notificationsAPI.markRead(item.id).catch(() => {});
+      
+      // Update the notification to show resolved state
+      updateNotification(item.id, { 
+        unread: false, 
+        resolved: accepted ? "accepted" : "declined",
+        processing: false
+      });
+      
+      // Update the unread count in localStorage
+      const currentUnread = Number(localStorage.getItem("mw-notification-unread") || 0);
+      localStorage.setItem("mw-notification-unread", String(Math.max(0, currentUnread - 1)));
+      window.dispatchEvent(new Event("mw-notifications-changed"));
+      
+      // Auto-archive resolved notifications after 3 seconds
+      setTimeout(() => {
+        updateNotification(item.id, { archived: true });
+      }, 3000);
+      
     } catch (err) {
       console.error("Failed to resolve friend request:", err.message);
+      // Re-enable the buttons on error
+      updateNotification(item.id, { processing: false });
     }
   };
 
@@ -144,25 +169,51 @@ function NotificationsPage() {
           {visibleNotifications.map((item) => (
             <article key={item.id} className={`notification-card ${item.unread ? "unread" : ""}`} onClick={() => markRead(item.id)}>
               <button className="notification-select" aria-label={`Select ${item.title}`} onClick={(event) => { event.stopPropagation(); toggleSelected(item.id); }}>
-                {selected.has(item.id) ? <CheckCircle2 size={19} /> : <span />}
+                {selected.has(item.id) ? <CheckCircle2 size={16} /> : <span />}
               </button>
               <div className={`notification-icon ${item.category}`}>{iconFor(item.category)}</div>
               <div className="notification-content">
-                <div className="notification-card-title"><h3>{item.title}</h3>{item.unread && <span className="notification-unread-dot" aria-label="Unread" />}</div>
-                <p>{item.description}</p>
-                <div className="notification-meta"><Clock3 size={14} /> {item.time}</div>
+                <div className="notification-card-header">
+                  <h3>{item.title}</h3>
+                  {item.unread && <span className="notification-unread-dot" aria-label="Unread" />}
+                </div>
+                {item.description && <p>{item.description}</p>}
+                <div className="notification-meta"><Clock3 size={12} /> {item.time}</div>
                 {item.category === "requests" && !item.resolved && (
                   <div className="notification-actions" onClick={(event) => event.stopPropagation()}>
-                    <button className="primary-button compact" onClick={() => resolveRequest(item, true)}><Check size={15} /> Accept</button>
-                    <button className="secondary-button compact" onClick={() => resolveRequest(item, false)}><X size={15} /> Decline</button>
+                    <button 
+                      className="primary-button compact" 
+                      onClick={() => resolveRequest(item, true)}
+                      disabled={item.processing}
+                      style={{ opacity: item.processing ? 0.6 : 1, cursor: item.processing ? "not-allowed" : "pointer" }}
+                    >
+                      {item.processing ? "Processing..." : <><Check size={12} /> Accept</>}
+                    </button>
+                    <button 
+                      className="secondary-button compact" 
+                      onClick={() => resolveRequest(item, false)}
+                      disabled={item.processing}
+                      style={{ opacity: item.processing ? 0.6 : 1, cursor: item.processing ? "not-allowed" : "pointer" }}
+                    >
+                      {item.processing ? "Processing..." : <><X size={12} /> Decline</>}
+                    </button>
                   </div>
                 )}
-                {item.resolved && <span className="notification-resolved"><CheckCircle2 size={15} /> Request {item.resolved}</span>}
+                {item.resolved && (
+                  <span className="notification-resolved">
+                    <CheckCircle2 size={12} /> 
+                    {item.resolved === "accepted" ? "You are now friends" : "Request declined"}
+                  </span>
+                )}
               </div>
             </article>
           ))}
           {!visibleNotifications.length && !loading && (
-            <div className="notifications-empty"><Bell size={34} /><h3>You&apos;re all caught up.</h3><p>No notifications match this view right now.</p></div>
+            <div className="notifications-empty">
+              <Bell size={32} />
+              <h3>You&apos;re all caught up.</h3>
+              <p>No notifications match this view right now.</p>
+            </div>
           )}
         </div>
       </section>

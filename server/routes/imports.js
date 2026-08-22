@@ -65,6 +65,10 @@ router.post("/upload", protect, async (req, res) => {
     return res.status(400).json({ message: "File name is required" });
   }
 
+  if (!memSpaceId) {
+    return res.status(400).json({ message: "memSpaceId is required" });
+  }
+
   try {
     // 1. Validate file size and type
     const size = fileSize || 1024 * 1024; // default 1MB
@@ -79,7 +83,7 @@ router.post("/upload", protect, async (req, res) => {
     const memoryData = {
       ...metadata,
       userId,
-      memSpaceId: memSpaceId || "personal"
+      memSpaceId
     };
 
     // 3. Store in DB

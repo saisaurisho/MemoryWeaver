@@ -17,22 +17,65 @@
 /* ─── Topbar ─── */
 .dashboard-search-button {
   width: auto;
-  min-width: 240px;
-  height: 41px;
-  padding: 0 16px;
+  min-width: 200px;
+  max-width: 320px;
+  height: 40px;
+  padding: 0 12px 0 14px;
   display: flex;
   align-items: center;
-  justify-content: flex-start;
-  gap: var(--space-2);
-  border-radius: var(--radius-sm);
-  border: var(--border-thin) solid var(--border-color);
+  justify-content: space-between;
+  gap: 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
   color: var(--text-secondary);
   background: var(--bg-card);
   cursor: pointer;
-  transition: border-color var(--duration-fast) ease, background var(--duration-fast) ease;
+  transition: all 0.2s ease;
 }
-.dashboard-search-button:hover { background: var(--bg-secondary); border-color: var(--accent-border); }
-.dashboard-search-button .search-text { font-size: var(--text-sm); color: var(--text-muted); }
+.dashboard-search-button:hover { 
+  background: var(--bg-secondary); 
+  border-color: var(--accent-border);
+}
+.dashboard-search-button:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+.dashboard-search-button:focus-within {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.1);
+}
+.dashboard-search-button .search-icon { 
+  display: flex;
+  align-items: center;
+  color: var(--text-muted);
+}
+.dashboard-search-button .search-text { 
+  flex: 1;
+  font-size: 0.85rem; 
+  color: var(--text-muted);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dashboard-search-button .search-shortcut {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dashboard-search-button .search-shortcut kbd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--bg-card);
+  padding: 3px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border-color);
+  border-bottom-width: 2px;
+  white-space: nowrap;
+}
 
 /* ─── Overview ─── */
 .dashboard-overview {
@@ -296,14 +339,15 @@
 /* Add memory modal */
 .add-memory-modal {
   width: 90%; max-width: 580px;
-  background: #0f172a;
-  border: var(--border-thin) solid rgba(255, 255, 255, 0.12);
+  background: var(--bg-card);
+  border: var(--border-thin) solid var(--border-color);
   border-radius: var(--radius-lg);
   padding: 24px;
-  box-shadow: var(--shadow-xl);
+  box-shadow: var(--shadow-lg);
 }
 .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-5); }
-.modal-header h2 { font-size: var(--text-xl); color: #ffffff; }
+.modal-header h2 { font-size: var(--text-xl); color: var(--text-primary); }
+.modal-actions { display: flex; gap: var(--space-3); justify-content: flex-end; margin-top: var(--space-4); }
 
 /* Google login modal */
 .google-modal-backdrop {

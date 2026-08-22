@@ -59,17 +59,98 @@ function PeoplePage() {
         <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}><ShieldCheck size={16} strokeWidth={2} />Privacy First:</span> Only accepted friends appear here. Folder access is granted separately and never automatic.
       </div>
 
-      {error && <p className="search-error">{error}</p>}
-
-      {!loading && !error && friends.length === 0 && (
-        <p className="search-empty">You haven't added any friends yet. Use search to find people.</p>
+      {error && (
+        <div style={{ 
+          color: "var(--color-danger)", 
+          fontSize: "var(--text-sm)", 
+          textAlign: "center", 
+          padding: "20px", 
+          background: "var(--color-danger-bg)", 
+          border: "1px solid var(--color-danger-border)", 
+          borderRadius: "12px", 
+          maxWidth: "var(--container-lg)", 
+          margin: "0 auto 20px" 
+        }}>
+          {error}
+        </div>
       )}
 
-      <div className="people-page-grid">
-        {filteredFriends.map((person) => (
-          <PersonCard key={person.id} person={person} />
-        ))}
-      </div>
+      {loading && (
+        <div style={{ 
+          textAlign: "center", 
+          padding: "60px 40px", 
+          color: "var(--text-secondary)",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          gap: "16px"
+        }}>
+          <div style={{ 
+            width: "40px", 
+            height: "40px", 
+            borderRadius: "50%", 
+            border: "3px solid var(--accent-border)", 
+            borderTopColor: "var(--accent-primary)",
+            animation: "spin 1s linear infinite"
+          }}></div>
+          <p style={{ margin: 0 }}>Loading friends...</p>
+        </div>
+      )}
+
+      {!loading && !error && friends.length === 0 && (
+        <div style={{ 
+          background: "var(--bg-card)", 
+          border: "1px solid var(--border-color)", 
+          borderRadius: "16px", 
+          boxShadow: "0 8px 24px rgba(0,0,0,0.03)",
+          padding: "48px 32px",
+          textAlign: "center"
+        }}>
+          <div style={{ 
+            width: "48px", 
+            height: "48px", 
+            borderRadius: "50%", 
+            background: "var(--accent-transparent)", 
+            display: "flex", 
+            alignItems: "center", 
+            justifyContent: "center",
+            margin: "0 auto 16px"
+          }}>
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="var(--accent-primary)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+              <circle cx="9" cy="7" r="4"/>
+              <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+              <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+            </svg>
+          </div>
+          <h3 style={{ 
+            fontSize: "1.1rem", 
+            fontWeight: "600", 
+            color: "var(--text-primary)", 
+            margin: "0 0 8px" 
+          }}>
+            No friends yet
+          </h3>
+          <p style={{ 
+            fontSize: "0.9rem", 
+            color: "var(--text-secondary)", 
+            margin: "0 0 20px",
+            maxWidth: "400px",
+            marginLeft: "auto",
+            marginRight: "auto"
+          }}>
+            You haven't added any friends yet. When you connect with people, they'll appear here and you can share memories with them.
+          </p>
+        </div>
+      )}
+
+      {!loading && !error && friends.length > 0 && (
+        <div className="people-page-grid">
+          {filteredFriends.map((person) => (
+            <PersonCard key={person.id} person={person} />
+          ))}
+        </div>
+      )}
     </AppLayout>
   );
 }

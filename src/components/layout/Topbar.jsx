@@ -14,15 +14,27 @@ function Topbar({ title, subtitle, onOpenSearch, onOpenAddModal }) {
     return () => window.removeEventListener("mw-notifications-changed", refreshUnreadCount);
   }, []);
 
+  // Handle Ctrl+K / Cmd+K shortcut
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+        e.preventDefault();
+        onOpenSearch?.();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onOpenSearch]);
+
   const getSearchPlaceholder = () => {
     const path = location.pathname;
-    if (path.startsWith("/people")) return "Search people... (⌘K)";
-    if (path.startsWith("/places")) return "Search places... (⌘K)";
-    if (path.startsWith("/sources")) return "Search sources... (⌘K)";
-    if (path.startsWith("/timeline")) return "Search timeline... (⌘K)";
-    if (path.startsWith("/settings")) return "Search settings... (⌘K)";
-    if (path.startsWith("/profile")) return "Search profile... (⌘K)";
-    return "Search memories... (⌘K)";
+    if (path.startsWith("/people")) return "Search people...";
+    if (path.startsWith("/places")) return "Search places...";
+    if (path.startsWith("/sources")) return "Search sources...";
+    if (path.startsWith("/timeline")) return "Search timeline...";
+    if (path.startsWith("/settings")) return "Search settings...";
+    if (path.startsWith("/profile")) return "Search profile...";
+    return "Search memories...";
   };
 
   return (
@@ -37,17 +49,20 @@ function Topbar({ title, subtitle, onOpenSearch, onOpenAddModal }) {
           <Bell size={19} strokeWidth={2} />
           {unreadCount > 0 && <span className="notification-bell-badge">{unreadCount > 9 ? "9+" : unreadCount}</span>}
         </button>
+        
         <button
           className="dashboard-search-button"
           aria-label="Search"
           onClick={onOpenSearch}
+          title="Search (Ctrl+K)"
         >
-          <span className="search-icon"><Search size={18} strokeWidth={2} /></span>
+          <span className="search-icon"><Search size={16} strokeWidth={2} /></span>
           <span className="search-text">{getSearchPlaceholder()}</span>
+          <span className="search-shortcut">Ctrl K</span>
         </button>
 
-        <button className="add-memory-button" onClick={onOpenAddModal}>
-          <Plus size={18} strokeWidth={2} />
+        <button className="add-memory-button" onClick={onOpenAddModal} aria-label="Add new memory">
+          <Plus size={16} strokeWidth={2} />
           <span className="add-text">Add Memory</span>
         </button>
       </div>

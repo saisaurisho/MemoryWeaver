@@ -28,22 +28,28 @@ function MapController({ places, memories, filterMemory }) {
   const [centered, setCentered] = useState(false);
 
   useEffect(() => {
+    // Only center on initial load, not on every data change
     if (centered) return;
 
-    // Try geolocation first
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          map.flyTo([position.coords.latitude, position.coords.longitude], 12);
-          setCentered(true);
-        },
-        () => {
-          fitToBounds();
-        }
-      );
-    } else {
-      fitToBounds();
-    }
+    // Small delay to ensure map is fully rendered
+    const timer = setTimeout(() => {
+      // Try geolocation first
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (position) => {
+            map.flyTo([position.coords.latitude, position.coords.longitude], 12);
+            setCentered(true);
+          },
+          () => {
+            fitToBounds();
+          }
+        );
+      } else {
+        fitToBounds();
+      }
+    }, 100);
+
+    return () => clearTimeout(timer);
 
     function fitToBounds() {
       const activeMemories = memories.filter(filterMemory);
@@ -73,8 +79,13 @@ function MapController({ places, memories, filterMemory }) {
         map.setView([20, 0], 2);
       }
       setCentered(true);
+      
+      // Invalidate map size after fitting bounds to ensure proper rendering
+      setTimeout(() => {
+        map.invalidateSize();
+      }, 200);
     }
-  }, [places, memories, filterMemory, map, centered]);
+  }, [map]); // Only depend on map instance, not data changes
 
   return null;
 }
@@ -88,16 +99,23 @@ function PlacesPage() {
 
   useEffect(() => {
     const fetchData = async () => {
+      if (!activeMemSpaceId) {
+        setIsLoading(false);
+        return;
+      }
+
       setIsLoading(true);
       try {
         const [placesData, memoriesData] = await Promise.all([
-          placesAPI.list(),
-          memoriesAPI.list()
+          placesAPI.list(activeMemSpaceId),
+          memoriesAPI.list(activeMemSpaceId)
         ]);
         setPlaces(placesData.map((p) => ({ ...p, id: p.key || p._id })));
         setMemories(memoriesData.map((m) => ({ ...m, id: m._id })));
       } catch (err) {
         console.error("Failed to fetch data for places page", err);
+        setPlaces([]);
+        setMemories([]);
       } finally {
         setIsLoading(false);
       }
@@ -160,7 +178,8 @@ function PlacesPage() {
           marginBottom: "30px",
           border: "1px solid var(--border-color)",
           boxShadow: "0 10px 30px rgba(0,0,0,0.1)",
-          zIndex: 1 // Keep leaflet below overlays like modals/nav
+          zIndex: 1, // Keep leaflet below overlays like modals/nav
+          position: "relative"
         }}
       >
         <MapContainer 
@@ -168,10 +187,18 @@ function PlacesPage() {
           zoom={2} 
           style={{ height: "100%", width: "100%", zIndex: 1 }}
           scrollWheelZoom={true}
+          whenReady={() => {
+            // Ensure map is properly sized when ready
+            const mapContainer = document.querySelector('.leaflet-container');
+            if (mapContainer) {
+              mapContainer.style.zIndex = '1';
+            }
+          }}
         >
           <TileLayer
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
             url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
+            maxZoom={19}
           />
           {!isLoading && (
             <MapController places={places} memories={memories} filterMemory={filterMemory} />
@@ -180,7 +207,7 @@ function PlacesPage() {
           {markers.map((marker, idx) => (
             <Marker key={idx} position={marker.position}>
               <Popup>
-                <div style={{ padding: "4px", textAlign: "center" }}>
+                <div style={{ padding: "4px", textAlign: "center", minWidth: "150px" }}>
                   {marker.coverImage && (
                     <img 
                       src={marker.coverImage} 
@@ -218,27 +245,80 @@ function PlacesPage() {
 
       {/* PLACES GRID */}
       {isLoading ? (
-        <div style={{ textAlign: "center", padding: "40px", color: "var(--text-muted)" }}>
-          Loading places...
+        <div style={{ 
+          textAlign: "center", 
+          padding: "60px 40px", 
+          color: "var(--text-secondary)",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          gap: "16px"
+        }}>
+          <div style={{ 
+            width: "40px", 
+            height: "40px", 
+            borderRadius: "50%", 
+            border: "3px solid var(--accent-border)", 
+            borderTopColor: "var(--accent-primary)",
+            animation: "spin 1s linear infinite"
+          }}></div>
+          <p style={{ margin: 0 }}>Loading places...</p>
         </div>
       ) : filteredPlaces.length === 0 ? (
-        <div style={{ background: "var(--bg-card)", border: "1px solid var(--border-color)", borderRadius: "20px", boxShadow: "0 8px 24px rgba(0,0,0,0.03)" }}>
-          <div className="empty-state-container">
-            <div className="empty-state-icon-ring">
-              <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <div style={{ 
+          background: "var(--bg-card)", 
+          border: "1px solid var(--border-color)", 
+          borderRadius: "16px", 
+          boxShadow: "0 8px 24px rgba(0,0,0,0.03)",
+          padding: "48px 32px"
+        }}>
+          <div style={{ textAlign: "center" }}>
+            <div style={{ 
+              width: "48px", 
+              height: "48px", 
+              borderRadius: "50%", 
+              background: "var(--accent-transparent)", 
+              display: "flex", 
+              alignItems: "center", 
+              justifyContent: "center",
+              margin: "0 auto 16px"
+            }}>
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="var(--accent-primary)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
                 <circle cx="12" cy="10" r="3"/>
               </svg>
             </div>
-            <h3 className="empty-state-title">No places discovered yet</h3>
-            <p className="empty-state-body">
+            <h3 style={{ 
+              fontSize: "1.1rem", 
+              fontWeight: "600", 
+              color: "var(--text-primary)", 
+              margin: "0 0 8px" 
+            }}>
+              No places discovered yet
+            </h3>
+            <p style={{ 
+              fontSize: "0.9rem", 
+              color: "var(--text-secondary)", 
+              margin: "0 0 20px",
+              maxWidth: "400px",
+              marginLeft: "auto",
+              marginRight: "auto"
+            }}>
               Import your photo library or Google Takeout archive to automatically extract geolocation data and pin your memories on the map.
             </p>
-            <div className="empty-state-actions">
-              <button className="secondary-button compact" onClick={() => navigate("/memories")}>
+            <div style={{ display: "flex", gap: "12px", justifyContent: "center" }}>
+              <button 
+                className="secondary-button compact" 
+                onClick={() => navigate("/memories")}
+                style={{ padding: "8px 16px" }}
+              >
                 Browse Memories
               </button>
-              <button className="primary-button compact" onClick={() => navigate("/sources")}>
+              <button 
+                className="primary-button compact" 
+                onClick={() => navigate("/sources")}
+                style={{ padding: "8px 16px" }}
+              >
                 Import Photos
               </button>
             </div>

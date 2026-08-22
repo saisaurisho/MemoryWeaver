@@ -3,8 +3,11 @@ import jwt from "jsonwebtoken";
 import { OAuth2Client } from "google-auth-library";
 import User from "../models/User.js";
 import MemSpace from "../models/MemSpace.js";
+import Memory from "../models/Memory.js";
+import Person from "../models/Person.js";
+import Place from "../models/Place.js";
 import { protect } from "../middleware/auth.js";
-import { seedUserData } from "../utils/seeder.js";
+import { upload, uploadBufferToCloudinary, cloudinary } from "../middleware/upload.js";
 
 const router = express.Router();
 
@@ -34,6 +37,7 @@ const buildUserPayload = (user) => ({
   profilePicture: user.profilePicture || "",
   authProviders: user.authProviders || [],
   onboardingComplete: !!user.onboardingComplete,
+  createdAt: user.createdAt,
 });
 
 const ensurePasswordProvider = (providers = []) => {
@@ -71,8 +75,6 @@ router.post("/register", async (req, res) => {
       authProviders: ["password"],
       onboardingComplete: false,
     });
-
-    await seedUserData(user._id.toString());
 
     res.status(201).json({
       token: generateToken(user._id),
@@ -219,10 +221,6 @@ router.post("/google", async (req, res) => {
       await user.save();
     }
 
-    if (isNewUser) {
-      await seedUserData(user._id.toString());
-    }
-
     return res.json({
       token: generateToken(user._id),
       needsOnboarding: !user.onboardingComplete,
@@ -244,8 +242,6 @@ router.post("/complete-profile", protect, async (req, res) => {
     username,
     displayName,
     profilePicture,
-    password,
-    confirmPassword,
     firstMemSpaceName,
   } = req.body;
 
@@ -269,41 +265,6 @@ router.post("/complete-profile", protect, async (req, res) => {
     });
   }
 
-  const hasPasswordProvider = req.user.authProviders && req.user.authProviders.includes("password");
-  if (!hasPasswordProvider && !password) {
-    return res.status(400).json({ message: "Password is required to secure your account" });
-  }
-
-  if (password || confirmPassword) {
-    if (!password || !confirmPassword) {
-      return res.status(400).json({ message: "Please confirm your password" });
-    }
-
-    if (password !== confirmPassword) {
-      return res.status(400).json({ message: "Passwords do not match" });
-    }
-
-    if (password.length < 8) {
-      return res.status(400).json({ message: "Password must be at least 8 characters" });
-    }
-
-    if (!/[A-Z]/.test(password)) {
-      return res.status(400).json({ message: "Password must contain at least one uppercase letter" });
-    }
-
-    if (!/[a-z]/.test(password)) {
-      return res.status(400).json({ message: "Password must contain at least one lowercase letter" });
-    }
-
-    if (!/[0-9]/.test(password)) {
-      return res.status(400).json({ message: "Password must contain at least one number" });
-    }
-
-    if (!/[!@#$%^&*(),.?":{}|<>]/.test(password)) {
-      return res.status(400).json({ message: "Password must contain at least one special character" });
-    }
-  }
-
   try {
     const usernameExists = await User.findOne({
       username: normalizedUsername,
@@ -324,13 +285,6 @@ router.post("/complete-profile", protect, async (req, res) => {
     dbUser.name = dbUser.displayName;
     dbUser.profilePicture = nextProfilePicture;
     dbUser.onboardingComplete = true;
-    dbUser.authProviders = password
-      ? ensurePasswordProvider(dbUser.authProviders)
-      : ensureProvider(dbUser.authProviders, "password");
-
-    if (password) {
-      dbUser.password = password;
-    }
 
     await dbUser.save();
 
@@ -409,65 +363,295 @@ router.delete("/delete", protect, async (req, res) => {
 });
 
 
-// ===================== 2FA SETUP =====================
 
-router.post("/2fa/setup", protect, async (req, res) => {
+
+// ===================== USER STATISTICS =====================
+
+router.get("/statistics", protect, async (req, res) => {
+  const userId = req.user._id.toString();
+  const { memSpaceId } = req.query;
+
   try {
-    const secret = `MW-2FA-${Math.random()
-      .toString(36)
-      .substring(2, 8)
-      .toUpperCase()}`;
+    const memoryQuery = { userId };
+    if (memSpaceId) {
+      memoryQuery.memSpaceId = memSpaceId;
+    }
 
-    const qrCodeUrl =
-      `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=` +
-      `otpauth://totp/MemoryWeaver:${encodeURIComponent(
-        req.user.email
-      )}?secret=${secret}&issuer=MemoryWeaver`;
+    const memories = await Memory.find(memoryQuery).sort({ createdAt: 1 });
+    
+    // Count total memories
+    const totalMemories = memories.length;
 
-    await User.findByIdAndUpdate(req.user._id, {
-      twoFactorSecret: secret,
+    // Count total media files across all memories
+    let totalMediaFiles = 0;
+    memories.forEach(memory => {
+      if (memory.media && Array.isArray(memory.media)) {
+        totalMediaFiles += memory.media.length;
+      }
+      // Also count media in timeline
+      if (memory.timeline && Array.isArray(memory.timeline)) {
+        memory.timeline.forEach(event => {
+          if (event.media && Array.isArray(event.media)) {
+            totalMediaFiles += event.media.length;
+          }
+        });
+      }
     });
+
+    // Count unique places
+    const uniquePlaceKeys = new Set();
+    memories.forEach(memory => {
+      if (memory.location) {
+        uniquePlaceKeys.add(memory.location);
+      }
+    });
+    const totalPlaces = uniquePlaceKeys.size;
+
+    // Count unique people associated with memories
+    const uniquePeopleIds = new Set();
+    memories.forEach(memory => {
+      if (memory.peopleIds && Array.isArray(memory.peopleIds)) {
+        memory.peopleIds.forEach(personId => uniquePeopleIds.add(personId));
+      }
+    });
+    const totalPeopleInMemories = uniquePeopleIds.size;
+
+    // Count total people records
+    const totalPeopleRecords = await Person.countDocuments({ userId });
+
+    // Use the larger of the two counts for people
+    const totalPeople = Math.max(totalPeopleInMemories, totalPeopleRecords);
+
+    // Calculate first and latest memory dates
+    let firstMemoryDate = null;
+    let latestMemoryDate = null;
+
+    if (memories.length > 0) {
+      firstMemoryDate = memories[0].createdAt;
+      latestMemoryDate = memories[memories.length - 1].createdAt;
+    }
 
     res.json({
-      secret,
-      qrCodeUrl,
+      totalMemories,
+      totalMediaFiles,
+      totalPlaces,
+      totalPeople,
+      firstMemoryDate,
+      latestMemoryDate,
     });
   } catch (error) {
-    res.status(500).json({
-      message: error.message,
-    });
+    res.status(500).json({ message: error.message });
   }
 });
 
+// ===================== RECENT MEMORIES =====================
 
-// ===================== VERIFY 2FA =====================
-
-router.post("/2fa/verify", protect, async (req, res) => {
-  const { code, enable } = req.body;
+router.get("/recent-memories", protect, async (req, res) => {
+  const userId = req.user._id.toString();
+  const { memSpaceId, limit = 5 } = req.query;
 
   try {
-    if (enable && code !== "123456" && code !== "000000") {
-      return res.status(400).json({
-        message: "Invalid 6-digit TOTP verification code",
-      });
+    const memoryQuery = { userId };
+    if (memSpaceId) {
+      memoryQuery.memSpaceId = memSpaceId;
     }
 
-    const setEnabled = !!enable;
+    const memories = await Memory.find(memoryQuery)
+      .sort({ createdAt: -1 })
+      .limit(parseInt(limit));
 
-    await User.findByIdAndUpdate(req.user._id, {
-      twoFactorEnabled: setEnabled,
-    });
+    // Transform memories to include only necessary fields for profile display
+    const recentMemories = memories.map(memory => ({
+      _id: memory._id,
+      title: memory.title,
+      coverImage: memory.coverImage,
+      location: memory.location,
+      dateFormatted: memory.dateFormatted,
+      createdAt: memory.createdAt,
+      mediaCount: memory.mediaCount || 0,
+      memSpaceId: memory.memSpaceId,
+    }));
+
+    res.json(recentMemories);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// ===================== MEMSPACE OVERVIEW =====================
+
+router.get("/memspace-overview", protect, async (req, res) => {
+  const userId = req.user._id.toString();
+
+  try {
+    const memSpaces = await MemSpace.find({ userId });
+
+    // Get memory counts for each MemSpace
+    const memSpacesWithCounts = await Promise.all(
+      memSpaces.map(async (memSpace) => {
+        const memoryCount = await Memory.countDocuments({
+          userId,
+          memSpaceId: memSpace._id.toString(),
+        });
+
+        return {
+          _id: memSpace._id,
+          name: memSpace.name,
+          description: memSpace.description,
+          icon: memSpace.icon,
+          memoryCount,
+          isPersonal: memSpace.name.toLowerCase() === "personal",
+        };
+      })
+    );
+
+    res.json(memSpacesWithCounts);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// ===================== UPDATE PROFILE =====================
+
+router.put("/profile", protect, async (req, res) => {
+  const { name, email } = req.body;
+  const userId = req.user._id.toString();
+
+  try {
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    // Update name if provided
+    if (name) {
+      user.name = name.trim();
+      user.displayName = name.trim();
+    }
+
+    // Update email if provided
+    if (email) {
+      // Check if email is already taken by another user
+      const existingUser = await User.findOne({ 
+        email: email.toLowerCase().trim(),
+        _id: { $ne: userId }
+      });
+      
+      if (existingUser) {
+        return res.status(400).json({ message: "Email is already in use by another account" });
+      }
+
+      user.email = email.toLowerCase().trim();
+    }
+
+    await user.save();
 
     res.json({
-      message: setEnabled
-        ? "Two-Factor Authentication activated successfully"
-        : "Two-Factor Authentication deactivated",
-      twoFactorEnabled: setEnabled,
+      message: "Profile updated successfully",
+      user: buildUserPayload(user),
     });
   } catch (error) {
-    res.status(500).json({
-      message: error.message,
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// ===================== CHANGE PASSWORD =====================
+
+router.put("/password", protect, async (req, res) => {
+  const { currentPassword, newPassword } = req.body;
+  const userId = req.user._id.toString();
+
+  try {
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    // Verify current password
+    const isPasswordValid = await user.comparePassword(currentPassword);
+    if (!isPasswordValid) {
+      return res.status(400).json({ message: "Current password is incorrect" });
+    }
+
+    // Update password
+    user.password = newPassword;
+    await user.save();
+
+    res.json({ message: "Password changed successfully" });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// ===================== UPDATE AVATAR =====================
+
+router.put("/avatar", protect, async (req, res) => {
+  const { profilePicture } = req.body;
+  const userId = req.user._id.toString();
+
+  try {
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    user.profilePicture = profilePicture || "";
+    await user.save();
+
+    res.json({
+      message: "Avatar updated successfully",
+      user: buildUserPayload(user),
     });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// ===================== UPLOAD AVATAR =====================
+
+router.post("/avatar/upload", protect, upload.single("avatar"), async (req, res) => {
+  const userId = req.user._id.toString();
+
+  try {
+    if (!req.file) {
+      return res.status(400).json({ message: "No file uploaded" });
+    }
+
+    // Validate file type
+    if (!req.file.mimetype.startsWith("image/")) {
+      return res.status(400).json({ message: "Only image files are allowed" });
+    }
+
+    // Upload to Cloudinary
+    const folder = `memoryweaver/avatars/${userId}`;
+    const result = await uploadBufferToCloudinary(req.file, folder);
+
+    // Update user profile with new avatar URL
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    // Delete old avatar from Cloudinary if it exists
+    if (user.profilePicture) {
+      try {
+        const publicId = user.profilePicture.split("/").slice(-2).join("/").split(".")[0];
+        await cloudinary.uploader.destroy(publicId, { resource_type: "image" });
+      } catch (err) {
+        console.error("Failed to delete old avatar:", err.message);
+      }
+    }
+
+    user.profilePicture = result.secure_url;
+    await user.save();
+
+    res.json({
+      message: "Avatar uploaded successfully",
+      user: buildUserPayload(user),
+    });
+  } catch (error) {
+    console.error("Avatar upload error:", error);
+    res.status(500).json({ message: error.message || "Failed to upload avatar" });
   }
 });
 

@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Search, Sparkles, Clock3, UsersRound, MapPin, Compass, ArrowRight, UserRound, Home, Briefcase, Plus, Image, FileText, Download } from "lucide-react";
+import { Clock3, UsersRound, MapPin, Compass, Plus, FolderOpen } from "lucide-react";
 import AppLayout from "../components/layout/AppLayout";
 import MemoryCard from "../components/memory/MemoryCard";
 import AddMemoryModal from "../components/common/AddMemoryModal";
@@ -9,18 +9,11 @@ import { memoriesAPI } from "../services/api";
 
 function DashboardPage() {
   const navigate = useNavigate();
-  const { filterMemory, activeMemSpace, resolvedActiveMemSpaceId, renameSpace, deleteSpace } = useMemSpace();
-  const [askQuery, setAskQuery] = useState("");
+  const { filterMemory, activeMemSpace, resolvedActiveMemSpaceId } = useMemSpace();
   const [memories, setMemories] = useState([]);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-
-  // Icon mapping for default memory spaces
-  const iconMap = {
-    personal: UserRound,
-    family: Home,
-    friends: UsersRound,
-    work: Briefcase
-  };
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
   const renderIcon = (icon) => {
     // Lucide React component - safely render it
@@ -39,12 +32,6 @@ function DashboardPage() {
       }
     }
 
-    // Use the known icon for default MemSpaces
-    if (resolvedActiveMemSpaceId && iconMap[resolvedActiveMemSpaceId]) {
-      const IconComponent = iconMap[resolvedActiveMemSpaceId];
-      return <IconComponent size={24} strokeWidth={2} />;
-    }
-
     // Custom MemSpaces normally store an emoji/string icon
     if (typeof icon === "string") {
       return icon;
@@ -56,13 +43,24 @@ function DashboardPage() {
 
   useEffect(() => {
     const fetchMemories = async () => {
+      if (!resolvedActiveMemSpaceId) {
+        setLoading(false);
+        return;
+      }
+
       try {
-        const data = await memoriesAPI.list();
+        setLoading(true);
+        setError(null);
+        const data = await memoriesAPI.list(resolvedActiveMemSpaceId);
         // Normalize _id to id
         const normalized = data.map((m) => ({ ...m, id: m._id }));
         setMemories(normalized.filter(filterMemory));
       } catch (err) {
         console.error("Failed to fetch memories for dashboard", err);
+        setError(err.message || "Failed to load memories");
+        setMemories([]);
+      } finally {
+        setLoading(false);
       }
     };
     fetchMemories();
@@ -78,12 +76,6 @@ function DashboardPage() {
     setMemories(prev => [...prev, newMemory]);
   };
 
-  const handleAskSubmit = (e) => {
-    e.preventDefault();
-    if (!askQuery.trim()) return;
-    navigate(`/memories?q=${encodeURIComponent(askQuery)}`);
-  };
-
 
 
   // Force render even if loading
@@ -95,141 +87,195 @@ function DashboardPage() {
         justifyContent: "space-between",
         alignItems: "center",
         marginBottom: "25px",
-        padding: "16px 24px",
+        padding: "20px 28px",
         background: "var(--bg-card)",
         border: "1px solid var(--border-color)",
         borderRadius: "20px",
         boxShadow: "0 8px 30px rgba(0,0,0,0.02)"
       }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-          <span style={{ fontSize: "1.3rem", display: "flex", alignItems: "center" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
+          <div style={{
+            width: "56px",
+            height: "56px",
+            borderRadius: "16px",
+            background: "var(--accent-transparent)",
+            border: "1px solid var(--accent-border)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            fontSize: "1.5rem"
+          }}>
             {renderIcon(activeMemSpace?.icon)}
-          </span>
+          </div>
           <div style={{ textAlign: "left" }}>
-            <h4 style={{ margin: 0, fontFamily: "Manrope, sans-serif", fontSize: "0.95rem", fontWeight: "700", color: "var(--text-primary)" }}>
-              {activeMemSpace?.name} Space
-            </h4>
-            <p style={{ margin: "2px 0 0", fontSize: "0.75rem", color: "var(--text-muted)" }}>
+            <div style={{ 
+              display: "flex", 
+              alignItems: "center", 
+              gap: "8px",
+              marginBottom: "4px"
+            }}>
+              <h4 style={{ 
+                margin: 0, 
+                fontFamily: "DM Serif Display, serif", 
+                fontSize: "1.4rem", 
+                fontWeight: "400", 
+                color: "var(--text-primary)",
+                letterSpacing: "-0.5px"
+              }}>
+                {activeMemSpace?.name}
+              </h4>
+              <span style={{
+                fontSize: "0.75rem",
+                fontWeight: "600",
+                color: "var(--accent-primary)",
+                background: "var(--accent-transparent)",
+                padding: "4px 10px",
+                borderRadius: "20px",
+                border: "1px solid var(--accent-border)"
+              }}>
+                ACTIVE
+              </span>
+            </div>
+            <p style={{ 
+              margin: 0, 
+              fontSize: "0.85rem", 
+              color: "var(--text-muted)",
+              fontWeight: "500"
+            }}>
               {activeMemSpace?.description || "Custom memory space"}
             </p>
           </div>
         </div>
       </div>
 
-      {/* ADD MEMORY HERO SECTION */}
-      <section className="dashboard-add-memory-hero" style={{
-        background: "var(--bg-card)",
-        border: "1px solid var(--border-color)",
-        borderRadius: "20px",
-        padding: "40px",
-        boxShadow: "0 12px 35px rgba(0,0,0,0.04)",
-        marginBottom: "30px",
-        position: "relative",
-        overflow: "hidden"
-      }}>
-        <div style={{ position: "relative", zIndex: 2, display: "flex", alignItems: "center", gap: "40px" }}>
-          {/* Left Content */}
-          <div style={{ flex: 1, minWidth: 0 }}>
-            {memories.length === 0 ? (
-              <>
-                <h2 style={{ fontFamily: "DM Serif Display, serif", fontSize: "2.5rem", color: "var(--text-primary)", marginBottom: "12px", fontWeight: "400" }}>
-                  Start your memory collection
-                </h2>
-                <p style={{ color: "var(--text-secondary)", fontSize: "1.1rem", marginBottom: "20px", lineHeight: "1.6" }}>
-                  Add your first memory and begin weaving your moments together.
-                </p>
-                <button 
-                  onClick={handleAddMemory}
-                  className="primary-button"
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "12px",
-                    padding: "18px 36px",
-                    fontSize: "1.15rem",
-                    fontWeight: "700",
-                    borderRadius: "12px",
-                    boxShadow: "0 8px 25px rgba(124, 58, 237, 0.25)",
-                    transition: "all 0.2s ease"
-                  }}
-                  onMouseOver={(e) => e.currentTarget.style.transform = "translateY(-2px)"}
-                  onMouseOut={(e) => e.currentTarget.style.transform = "translateY(0)"}
-                >
-                  <Plus size={22} strokeWidth={2.5} />
-                  Add Your First Memory
-                </button>
-                <p style={{ color: "var(--text-muted)", fontSize: "0.9rem", marginTop: "16px", lineHeight: "1.5" }}>
-                  Bring photos, videos, documents, and other moments together in one memory.
-                </p>
-              </>
-            ) : (
-              <>
-                <h2 style={{ fontFamily: "DM Serif Display, serif", fontSize: "2.2rem", color: "var(--text-primary)", marginBottom: "8px", fontWeight: "400" }}>
-                  Add a memory
-                </h2>
-                <p style={{ color: "var(--text-secondary)", fontSize: "1rem", marginBottom: "20px", lineHeight: "1.5" }}>
-                  Preserve a moment before it gets lost in the noise.
-                </p>
-                <button 
-                  onClick={handleAddMemory}
-                  className="primary-button"
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "12px",
-                    padding: "16px 32px",
-                    fontSize: "1.1rem",
-                    fontWeight: "700",
-                    borderRadius: "12px",
-                    boxShadow: "0 8px 25px rgba(124, 58, 237, 0.25)",
-                    transition: "all 0.2s ease"
-                  }}
-                  onMouseOver={(e) => e.currentTarget.style.transform = "translateY(-2px)"}
-                  onMouseOut={(e) => e.currentTarget.style.transform = "translateY(0)"}
-                >
-                  <Plus size={20} strokeWidth={2.5} />
-                  Add Memory
-                </button>
-                <p style={{ color: "var(--text-muted)", fontSize: "0.9rem", marginTop: "16px", lineHeight: "1.5" }}>
-                  Bring photos, videos, documents, and other moments together in one memory.
-                </p>
-              </>
-            )}
-          </div>
-
-          {/* Right Content - Media Types */}
-          <div style={{ 
-            display: "flex", 
-            flexDirection: "column", 
-            gap: "16px",
-            padding: "24px",
-            background: "var(--bg-tertiary)",
-            borderRadius: "16px",
-            border: "1px solid var(--border-color)",
-            minWidth: "200px"
-          }}>
-            <div style={{ fontSize: "0.85rem", fontWeight: "600", color: "var(--text-muted)", marginBottom: "8px" }}>
-              Add to your memory:
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: "12px", color: "var(--text-secondary)", fontSize: "0.95rem" }}>
-              <Image size={18} strokeWidth={2} style={{ color: "var(--accent-primary)" }} />
-              <span>Photos</span>
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: "12px", color: "var(--text-secondary)", fontSize: "0.95rem" }}>
-              <Image size={18} strokeWidth={2} style={{ color: "var(--accent-primary)" }} />
-              <span>Videos</span>
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: "12px", color: "var(--text-secondary)", fontSize: "0.95rem" }}>
-              <FileText size={18} strokeWidth={2} style={{ color: "var(--accent-primary)" }} />
-              <span>Documents</span>
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: "12px", color: "var(--text-secondary)", fontSize: "0.95rem" }}>
-              <Download size={18} strokeWidth={2} style={{ color: "var(--accent-primary)" }} />
-              <span>Imports</span>
-            </div>
-          </div>
+      {/* LOADING STATE */}
+      {loading && (
+        <div style={{
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: "60px 40px",
+          background: "var(--bg-card)",
+          border: "1px solid var(--border-color)",
+          borderRadius: "20px",
+          marginBottom: "30px"
+        }}>
+          <div style={{
+            width: "48px",
+            height: "48px",
+            borderRadius: "50%",
+            border: "3px solid var(--accent-border)",
+            borderTopColor: "var(--accent-primary)",
+            animation: "spin 1s linear infinite",
+            marginBottom: "16px"
+          }}></div>
+          <p style={{ margin: 0, color: "var(--text-secondary)" }}>Loading memories...</p>
         </div>
-      </section>
+      )}
+
+      {/* ERROR STATE */}
+      {error && !loading && (
+        <div style={{
+          padding: "20px",
+          background: "rgba(239, 68, 68, 0.1)",
+          border: "1px solid rgba(239, 68, 68, 0.3)",
+          borderRadius: "12px",
+          marginBottom: "30px",
+          color: "#ef4444"
+        }}>
+          {error}
+        </div>
+      )}
+
+      {/* NO SPACE SELECTED STATE */}
+      {!loading && !error && !resolvedActiveMemSpaceId && (
+        <div style={{
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: "60px 40px",
+          background: "var(--bg-card)",
+          border: "1px solid var(--border-color)",
+          borderRadius: "20px",
+          marginBottom: "30px",
+          textAlign: "center"
+        }}>
+          <FolderOpen size={48} strokeWidth={1.5} style={{ color: "var(--text-muted)", marginBottom: "16px" }} />
+          <h3 style={{ margin: "0 0 8px 0", color: "var(--text-primary)" }}>No memory space selected</h3>
+          <p style={{ margin: 0, color: "var(--text-secondary)", marginBottom: "20px" }}>
+            Create a memory space to start organizing your memories.
+          </p>
+          <button 
+            onClick={() => navigate("/settings")}
+            className="primary-button"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "8px",
+              padding: "12px 24px"
+            }}
+          >
+            <Plus size={18} strokeWidth={2} />
+            Create Space
+          </button>
+        </div>
+      )}
+
+      
+      {/* ADD MEMORY HERO SECTION - Show when we have an active space */}
+      {!loading && !error && resolvedActiveMemSpaceId && (
+        <section className="dashboard-add-memory-hero" style={{
+          background: "linear-gradient(135deg, rgba(88, 28, 135, 0.35), rgba(15, 23, 42, 0.8)), radial-gradient(circle at top right, rgba(168, 85, 247, 0.15), transparent)",
+          border: "1px solid rgba(168, 85, 247, 0.25)",
+          borderRadius: "20px",
+          padding: "40px",
+          marginBottom: "30px",
+          position: "relative",
+          overflow: "hidden"
+        }}>
+          <div style={{ position: "relative", zIndex: 2, display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", gap: "24px" }}>
+            <div style={{ maxWidth: "600px" }}>
+              <span className="sparkle-pill" style={{ 
+                display: "inline-flex", alignItems: "center", gap: "8px", padding: "5px 12px", 
+                background: "rgba(168, 85, 247, 0.15)", border: "1px solid rgba(168, 85, 247, 0.3)", 
+                borderRadius: "20px", color: "#c084fc", fontSize: "0.85rem", fontWeight: "600", marginBottom: "16px" 
+              }}>
+                <Plus size={14} strokeWidth={2.5} /> Create New
+              </span>
+              <h2 style={{ fontFamily: "DM Serif Display, serif", fontSize: "2.5rem", color: "#ffffff", marginBottom: "12px", fontWeight: "400" }}>
+                Preserve a moment
+              </h2>
+              <p style={{ color: "#a1a1aa", fontSize: "1.05rem", lineHeight: "1.5" }}>
+                Bring photos, videos, and stories together into a single memory before it gets lost in the noise.
+              </p>
+            </div>
+
+            <div style={{ display: "flex", gap: "16px", flexWrap: "wrap", justifyContent: "center", width: "100%", marginTop: "8px" }}>
+              <button 
+                onClick={handleAddMemory}
+                className="primary-button"
+                style={{
+                  display: "flex", flexDirection: "column", alignItems: "center", gap: "12px",
+                  padding: "24px 32px", fontSize: "1.1rem", fontWeight: "700",
+                  borderRadius: "16px", background: "var(--accent-primary)", color: "#ffffff",
+                  border: "1px solid rgba(255,255,255,0.1)",
+                  boxShadow: "0 8px 25px rgba(124, 58, 237, 0.35)",
+                  transition: "all 0.2s ease",
+                  minWidth: "220px"
+                }}
+                onMouseOver={(e) => { e.currentTarget.style.transform = "translateY(-4px)"; e.currentTarget.style.boxShadow = "0 12px 30px rgba(124, 58, 237, 0.5)"; }}
+                onMouseOut={(e) => { e.currentTarget.style.transform = "translateY(0)"; e.currentTarget.style.boxShadow = "0 8px 25px rgba(124, 58, 237, 0.35)"; }}
+              >
+                <Plus size={28} strokeWidth={2.5} />
+                Add Memory
+                <span style={{ fontSize: "0.8rem", fontWeight: "500", color: "rgba(255,255,255,0.8)" }}>Upload or import photos</span>
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* 2-COLUMN RESPONSIVE WORKSPACE */}
       <section className="dashboard-workspace-grid">
@@ -255,49 +301,7 @@ function DashboardPage() {
             </p>
           </div>
 
-          {/* AI Search */}
-          <div style={{
-            background: "var(--bg-card)",
-            border: "1px solid var(--border-color)",
-            borderRadius: "20px",
-            padding: "24px",
-            boxShadow: "0 12px 35px rgba(0,0,0,0.04)"
-          }}>
-            <h3 style={{ fontFamily: "DM Serif Display, serif", fontSize: "1.35rem", color: "var(--text-primary)", fontWeight: "400", marginBottom: "20px" }}>AI Memory Search</h3>
-            <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem", marginBottom: "16px" }}>
-              Ask your memories anything using natural language.
-            </p>
-            <form onSubmit={handleAskSubmit} style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "10px",
-              background: "var(--bg-tertiary)",
-              padding: "10px 14px",
-              borderRadius: "12px",
-              border: "1px solid var(--border-color)"
-            }}>
-              <span style={{ display: "flex", alignItems: "center", color: "var(--text-muted)" }}>
-                <Search size={16} strokeWidth={2} />
-              </span>
-              <input
-                type="text"
-                placeholder="e.g., 'What did we do on the second day of the Goa trip?'"
-                value={askQuery}
-                onChange={(e) => setAskQuery(e.target.value)}
-                style={{
-                  flex: 1,
-                  border: "none",
-                  background: "transparent",
-                  outline: "none",
-                  color: "var(--text-primary)",
-                  fontSize: "0.9rem"
-                }}
-              />
-              <button type="submit" className="primary-button" style={{ padding: "8px 16px", fontSize: "0.85rem" }}>
-                Ask AI
-              </button>
-            </form>
-          </div>
+
 
         </div>
 
@@ -348,10 +352,15 @@ function DashboardPage() {
                 <span style={{ display: "flex", alignItems: "center", color: "var(--accent-primary)", flexShrink: 0 }}>
                   <Compass size={22} strokeWidth={2} />
                 </span>
-                <div style={{ textAlign: "left", overflow: "hidden" }}>
-                  <strong style={{ display: "block", fontSize: "0.85rem", color: "var(--text-primary)", fontFamily: "Manrope, sans-serif", lineHeight: "1.2", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Trips</strong>
-                  <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", lineHeight: "1.2", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Scenic logs</span>
+                <div style={{ textAlign: "left", overflow: "hidden", flex: 1 }}>
+                  <strong style={{ display: "block", fontSize: "0.85rem", color: "var(--text-primary)", fontFamily: "Manrope, sans-serif", lineHeight: "1.2", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Memories</strong>
+                  <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", lineHeight: "1.2", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{memories.length > 0 ? `${memories.length} saved` : "All memories"}</span>
                 </div>
+                {memories.length > 0 && (
+                  <span style={{ fontSize: "0.7rem", fontWeight: "700", color: "var(--accent-primary)", background: "var(--accent-transparent)", padding: "2px 8px", borderRadius: "10px", border: "1px solid var(--accent-border)", flexShrink: 0 }}>
+                    {memories.length}
+                  </span>
+                )}
               </div>
 
             </div>
@@ -360,32 +369,34 @@ function DashboardPage() {
         </div>
       </section>
 
-      {/* FULL-WIDTH RECENT MEMORIES */}
-      <section style={{ marginBottom: "30px" }}>
-        <div style={{
-          background: "var(--bg-card)",
-          border: "1px solid var(--border-color)",
-          borderRadius: "20px",
-          padding: "24px",
-          boxShadow: "0 12px 35px rgba(0,0,0,0.04)"
-        }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
-            <div>
-              <h3 style={{ fontFamily: "DM Serif Display, serif", fontSize: "1.35rem", color: "var(--text-primary)", fontWeight: "400" }}>Recent Memories</h3>
-              <p style={{ color: "var(--text-secondary)", fontSize: "0.88rem", marginTop: "4px" }}>Your latest reconstructed moments across platforms.</p>
+      {/* FULL-WIDTH RECENT MEMORIES - Only show when we have memories */}
+      {!loading && !error && memories.length > 0 && resolvedActiveMemSpaceId && (
+        <section style={{ marginBottom: "30px" }}>
+          <div style={{
+            background: "var(--bg-card)",
+            border: "1px solid var(--border-color)",
+            borderRadius: "20px",
+            padding: "24px",
+            boxShadow: "0 12px 35px rgba(0,0,0,0.04)"
+          }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
+              <div>
+                <h3 style={{ fontFamily: "DM Serif Display, serif", fontSize: "1.35rem", color: "var(--text-primary)", fontWeight: "400" }}>Recent Memories</h3>
+                <p style={{ color: "var(--text-secondary)", fontSize: "0.88rem", marginTop: "4px" }}>Your latest reconstructed moments across platforms.</p>
+              </div>
+              <button className="secondary-button compact" onClick={() => navigate("/memories")}>
+                View all ({memories.length})
+              </button>
             </div>
-            <button className="secondary-button compact" onClick={() => navigate("/memories")}>
-              View all ({memories.length})
-            </button>
-          </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "20px" }}>
-            {memories.slice(0, 3).map((mem) => (
-              <MemoryCard key={mem.id} memory={mem} />
-            ))}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "20px" }}>
+              {memories.slice(0, 3).map((mem) => (
+                <MemoryCard key={mem.id} memory={mem} />
+              ))}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       <AddMemoryModal
         isOpen={isAddModalOpen}

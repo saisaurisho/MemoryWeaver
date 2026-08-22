@@ -6,6 +6,10 @@ const PlaceSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    memSpaceId: {
+      type: String,
+      required: true,
+    },
     key: {
       type: String,
       required: true,

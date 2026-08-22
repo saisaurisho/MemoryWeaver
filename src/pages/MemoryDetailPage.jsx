@@ -1,20 +1,21 @@
 import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
-import { ArrowLeft, MapPin, Camera, Sparkles, Clock3, UsersRound, Image, Trash2, ShieldOff, Lock, Loader2, X, Upload, AlertCircle, Check, Info, Plus } from "lucide-react";
+import { ArrowLeft, Sparkles, Clock3, UsersRound, Image, Trash2, ShieldOff, Lock, Loader2, X, Upload, AlertCircle, Check, Info, Plus, MapPin } from "lucide-react";
 import AppLayout from "../components/layout/AppLayout";
 import TimelineEvent from "../components/memory/TimelineEvent";
 import Lightbox from "../components/common/Lightbox";
 import ManageAccessModal from "../components/memory/ManageAccessModal";
 import { memoriesAPI, peopleAPI, authAPI } from "../services/api";
+import { useMemSpace } from "../context/MemSpaceContext";
 
 function MemoryDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const addMediaInputRef = useRef(null);
+  const { activeMemSpaceId } = useMemSpace();
 
   const [memory, setMemory] = useState(null);
   const [taggedPeople, setTaggedPeople] = useState([]);
-  const [relatedMemories, setRelatedMemories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedIndex, setSelectedIndex] = useState(null);
   const [activeTab, setActiveTab] = useState("timeline");
@@ -22,23 +23,11 @@ function MemoryDetailPage() {
   const [showAccessModal, setShowAccessModal] = useState(false);
   const [accessError, setAccessError] = useState(null);
   const [currentUserId, setCurrentUserId] = useState(null);
-  const [isEditing, setIsEditing] = useState(false);
-  const [editTitle, setEditTitle] = useState("");
-  const [editDesc, setEditDesc] = useState("");
-  const [editDate, setEditDate] = useState("");
-  const [editTime, setEditTime] = useState("");
-  const [editLocation, setEditLocation] = useState("");
-  const [editEvent, setEditEvent] = useState("");
-  const [isSaving, setIsSaving] = useState(false);
-  const [saveError, setSaveError] = useState("");
   const [showAddMedia, setShowAddMedia] = useState(false);
   const [addMediaFiles, setAddMediaFiles] = useState([]);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [uploadSuccess, setUploadSuccess] = useState("");
-  const [isTogglingFav, setIsTogglingFav] = useState(false);
-  const [isTogglingArchive, setIsTogglingArchive] = useState(false);
-  const [shareMsg, setShareMsg] = useState("");
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
 
   // Helper function for formatting
@@ -50,14 +39,12 @@ function MemoryDetailPage() {
         setLoading(true);
         const profile = await authAPI.getProfile();
         setCurrentUserId(profile.user.id);
-        console.log("PROFILE:", profile);
 
         const data = await memoriesAPI.get(id);
         const normalized = { ...data, id: data._id };
         setMemory(normalized);
-        console.log("MEMORY userId:", normalized.userId);
 
-        const ppl = await peopleAPI.list();
+        const ppl = await peopleAPI.list(activeMemSpaceId);
         const filteredPeople = ppl.filter((p) => normalized.peopleIds?.includes(p.key));
         setTaggedPeople(filteredPeople);
       } catch (err) {
@@ -68,7 +55,7 @@ function MemoryDetailPage() {
       }
     };
     fetchMemoryData();
-  }, [id]);
+  }, [id, activeMemSpaceId]);
 
   // ── derived ─────────────────────────────────────────────────────────────────
   const allMedia = memory?.timeline
@@ -76,38 +63,6 @@ function MemoryDetailPage() {
     : [];
 
   // ── actions ─────────────────────────────────────────────────────────────────
-  const handleSaveEdit = async () => {
-    if (!editTitle.trim()) { setSaveError("Title is required."); return; }
-    setIsSaving(true); setSaveError("");
-    try {
-      const updated = await memoriesAPI.update(id, {
-        title: editTitle.trim(),
-        description: editDesc.trim(),
-        date: editDate,
-        time: editTime,
-        location: editLocation.trim(),
-        eventName: editEvent,
-      });
-      setMemory(prev => ({ ...prev, ...updated, id: updated._id || prev.id }));
-      setIsEditing(false);
-    } catch (err) {
-      setSaveError(err.message || "Failed to save changes.");
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const handleCancelEdit = () => {
-    setIsEditing(false);
-    setSaveError("");
-    setEditTitle(memory?.title || "");
-    setEditDesc(memory?.description || "");
-    setEditDate(memory?.date || "");
-    setEditTime(memory?.time || "");
-    setEditLocation(memory?.location || "");
-    setEditEvent(memory?.eventName || "");
-  };
-
   const handleAddMediaFiles = (files) => {
     setAddMediaFiles(prev => [
       ...prev,
@@ -134,40 +89,6 @@ function MemoryDetailPage() {
     } finally {
       setIsUploading(false);
     }
-  };
-
-  const handleToggleFavorite = async () => {
-    if (isTogglingFav) return;
-    setIsTogglingFav(true);
-    try {
-      const updated = await memoriesAPI.update(id, { isFavorite: !memory.isFavorite });
-      setMemory(prev => ({ ...prev, isFavorite: updated.isFavorite ?? !prev.isFavorite }));
-    } catch (err) { console.error("Toggle favorite failed", err); }
-    finally { setIsTogglingFav(false); }
-  };
-
-  const handleToggleArchive = async () => {
-    if (isTogglingArchive) return;
-    setIsTogglingArchive(true);
-    try {
-      const updated = await memoriesAPI.update(id, { isArchived: !memory.isArchived });
-      setMemory(prev => ({ ...prev, isArchived: updated.isArchived ?? !prev.isArchived }));
-    } catch (err) { console.error("Toggle archive failed", err); }
-    finally { setIsTogglingArchive(false); }
-  };
-
-  const handleShare = async () => {
-    const url = window.location.href;
-    const title = memory?.title || "Memory";
-    try {
-      if (navigator.share) {
-        await navigator.share({ title, url });
-      } else {
-        await navigator.clipboard.writeText(url);
-        setShareMsg("Link copied to clipboard!");
-        setTimeout(() => setShareMsg(""), 2500);
-      }
-    } catch { /* user cancelled or not supported */ }
   };
 
   const handleDeleteConfirmed = async () => {
@@ -214,14 +135,6 @@ function MemoryDetailPage() {
       </AppLayout>
     );
   }
-
-  const inputStyle = {
-    width: "100%", padding: "9px 12px",
-    background: "var(--bg-tertiary)", color: "var(--text-primary)",
-    border: "1px solid var(--border-color)", borderRadius: "8px",
-    fontSize: "14px", outline: "none", boxSizing: "border-box",
-  };
-  const labelStyle = { display: "block", marginBottom: "5px", fontSize: "12px", fontWeight: "600", color: "var(--text-muted)" };
 
   return (
     <AppLayout title={memory.title} subtitle="RECONSTRUCTED MEMORY DETAIL">
@@ -285,6 +198,50 @@ function MemoryDetailPage() {
                 </>
               )}
             </div>
+          </div>
+
+          {/* Memory title */}
+          <h2 style={{ fontSize: "2rem", fontWeight: "400", fontFamily: "DM Serif Display, serif", margin: "0 0 16px", color: "#ffffff" }}>
+            {memory.title}
+          </h2>
+
+          {/* Provenance Pills Row */}
+          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+            {memory.dateFormatted && (
+              <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: "rgba(255,255,255,0.15)", backdropFilter: "blur(8px)", border: "1px solid rgba(255,255,255,0.25)", padding: "5px 12px", borderRadius: "20px", fontSize: "0.82rem", fontWeight: "600", color: "#fff" }}>
+                <Clock3 size={13} strokeWidth={2} />{memory.dateFormatted}
+              </span>
+            )}
+            {memory.location && (
+              <Link
+                to={`/places?search=${encodeURIComponent(memory.location)}`}
+                style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: "rgba(255,255,255,0.15)", backdropFilter: "blur(8px)", border: "1px solid rgba(255,255,255,0.25)", padding: "5px 12px", borderRadius: "20px", fontSize: "0.82rem", fontWeight: "600", color: "#fff", textDecoration: "none", transition: "background 0.15s" }}
+                onMouseOver={e => e.currentTarget.style.background = "rgba(255,255,255,0.25)"}
+                onMouseOut={e => e.currentTarget.style.background = "rgba(255,255,255,0.15)"}
+              >
+                <MapPin size={13} strokeWidth={2} />{memory.location}
+              </Link>
+            )}
+            {taggedPeople.length > 0 && (
+              <button
+                onClick={() => setActiveTab("people")}
+                style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: "rgba(255,255,255,0.15)", backdropFilter: "blur(8px)", border: "1px solid rgba(255,255,255,0.25)", padding: "5px 12px", borderRadius: "20px", fontSize: "0.82rem", fontWeight: "600", color: "#fff", cursor: "pointer", transition: "background 0.15s" }}
+                onMouseOver={e => e.currentTarget.style.background = "rgba(255,255,255,0.25)"}
+                onMouseOut={e => e.currentTarget.style.background = "rgba(255,255,255,0.15)"}
+              >
+                <UsersRound size={13} strokeWidth={2} />{taggedPeople.length} {taggedPeople.length === 1 ? "person" : "people"}
+              </button>
+            )}
+            {memory.mediaCount > 0 && (
+              <button
+                onClick={() => setActiveTab("gallery")}
+                style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: "rgba(255,255,255,0.15)", backdropFilter: "blur(8px)", border: "1px solid rgba(255,255,255,0.25)", padding: "5px 12px", borderRadius: "20px", fontSize: "0.82rem", fontWeight: "600", color: "#fff", cursor: "pointer", transition: "background 0.15s" }}
+                onMouseOver={e => e.currentTarget.style.background = "rgba(255,255,255,0.25)"}
+                onMouseOut={e => e.currentTarget.style.background = "rgba(255,255,255,0.15)"}
+              >
+                <Image size={13} strokeWidth={2} />{memory.mediaCount} {memory.mediaCount === 1 ? "photo" : "photos"}
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -476,7 +433,11 @@ function MemoryDetailPage() {
             <MetaRow label="Title" value={fmt(memory.title)} />
             <MetaRow label="Date" value={fmt(memory.dateFormatted || memory.date)} />
             <MetaRow label="Time" value={fmt(memory.time)} />
-            <MetaRow label="Location" value={fmt(memory.location)} />
+            <MetaRow label="Location" value={
+              memory.location
+                ? <Link to={`/places?search=${encodeURIComponent(memory.location)}`} style={{ color: "var(--accent-primary)", textDecoration: "none", fontWeight: "600" }}>{memory.location} ↗</Link>
+                : <span style={{ color: "var(--text-muted)" }}>—</span>
+            } />
             <MetaRow label="Event" value={fmt(memory.eventName)} />
             <MetaRow label="Memory Space" value={fmt(memory.memSpaceId)} />
             <MetaRow label="Media Count" value={fmt(memory.mediaCount != null ? String(memory.mediaCount) : null)} />

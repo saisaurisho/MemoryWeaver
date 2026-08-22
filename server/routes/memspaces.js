@@ -4,14 +4,6 @@ import { protect } from "../middleware/auth.js";
 
 const router = express.Router();
 
-// Default hardcoded memory spaces that everyone gets access to
-const defaultSpaces = [
-  { id: "personal", name: "Personal Space", description: "My private memories vault", icon: "🔒", tags: ["personal"] },
-  { id: "family", name: "Family Space", description: "Shared family archive", icon: "👨‍👩‍👧‍👦", tags: ["family"] },
-  { id: "friends", name: "Friend Crew", description: "College & travel trips", icon: "🥂", tags: ["friends"] },
-  { id: "work", name: "Office Portal", description: "Professional milestones", icon: "💼", tags: ["work"] }
-];
-
 // @desc    Get all memory spaces for a user
 // @route   GET /api/memspaces
 // @access  Private
@@ -19,8 +11,8 @@ router.get("/", protect, async (req, res) => {
   const userId = req.user._id.toString();
 
   try {
-    const customSpaces = await MemSpace.find({ userId });
-    return res.json([...defaultSpaces, ...customSpaces]);
+    const spaces = await MemSpace.find({ userId }).sort({ createdAt: 1 });
+    return res.json(spaces);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -54,11 +46,6 @@ router.put("/:id", protect, async (req, res) => {
   const userId = req.user._id.toString();
   const { id } = req.params;
 
-  // Protect default spaces from edits
-  if (defaultSpaces.some((s) => s.id === id)) {
-    return res.status(400).json({ message: "Default memory spaces cannot be modified" });
-  }
-
   try {
     const memSpace = await MemSpace.findOneAndUpdate(
       { _id: id, userId },
@@ -80,10 +67,6 @@ router.put("/:id", protect, async (req, res) => {
 router.delete("/:id", protect, async (req, res) => {
   const userId = req.user._id.toString();
   const { id } = req.params;
-
-  if (defaultSpaces.some((s) => s.id === id)) {
-    return res.status(400).json({ message: "Default memory spaces cannot be deleted" });
-  }
 
   try {
     const memSpace = await MemSpace.findOneAndDelete({ _id: id, userId });
@@ -117,16 +100,58 @@ router.post("/:id/invite", protect, async (req, res) => {
       { new: true }
     );
     if (!memSpace) {
-      // In case it's a default space, let's return success message representing simulated invite
-      if (defaultSpaces.some((s) => s.id === id)) {
-        return res.json({
-          message: `Simulated invitation email successfully sent to ${email}`,
-          memSpace: { id, userId, name: id.charAt(0).toUpperCase() + id.slice(1) + " Space", contributors: [inviteInfo] }
-        });
-      }
       return res.status(404).json({ message: "Memory space not found" });
     }
     return res.json({ message: `Simulated invitation email successfully sent to ${email}`, memSpace });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// @desc    Merge memory spaces
+// @route   POST /api/memspaces/merge
+// @access  Private
+router.post("/merge", protect, async (req, res) => {
+  const userId = req.user._id.toString();
+  const { sourceId, targetId } = req.body;
+
+  if (!sourceId || !targetId) {
+    return res.status(400).json({ message: "Both sourceId and targetId are required" });
+  }
+
+  if (sourceId === targetId) {
+    return res.status(400).json({ message: "Source and target spaces must be different" });
+  }
+
+  try {
+    // Verify both spaces belong to the user
+    const sourceSpace = await MemSpace.findOne({ _id: sourceId, userId });
+    const targetSpace = await MemSpace.findOne({ _id: targetId, userId });
+
+    if (!sourceSpace) {
+      return res.status(404).json({ message: "Source space not found" });
+    }
+
+    if (!targetSpace) {
+      return res.status(404).json({ message: "Target space not found" });
+    }
+
+    // Import Memory model to update memories
+    const Memory = (await import("../models/Memory.js")).default;
+
+    // Update all memories in source space to target space
+    const updateResult = await Memory.updateMany(
+      { userId, memSpaceId: sourceId },
+      { memSpaceId: targetId }
+    );
+
+    // Delete source space
+    await MemSpace.findOneAndDelete({ _id: sourceId, userId });
+
+    return res.json({
+      message: "Memory spaces merged successfully",
+      memoriesUpdated: updateResult.modifiedCount
+    });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

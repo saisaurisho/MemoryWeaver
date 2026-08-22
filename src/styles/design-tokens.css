@@ -63,14 +63,14 @@
   /* =================================================
      SHADOW SCALE
      ================================================= */
-  --shadow-xs:        0 1px 3px rgba(0, 0, 0, 0.06);
-  --shadow-sm:        0 4px 12px rgba(0, 0, 0, 0.06);
-  --shadow-md:        0 8px 24px rgba(0, 0, 0, 0.08);
-  --shadow-lg:        0 12px 35px rgba(0, 0, 0, 0.10);
-  --shadow-xl:        0 20px 50px rgba(0, 0, 0, 0.14);
-  --shadow-accent-sm: 0 4px 15px var(--accent-glow);
-  --shadow-accent-md: 0 8px 24px var(--accent-glow);
-  --shadow-accent-lg: 0 12px 35px var(--accent-glow);
+  --shadow-xs:        0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-sm:        0 2px 8px rgba(0, 0, 0, 0.04);
+  --shadow-md:        0 4px 16px rgba(0, 0, 0, 0.06);
+  --shadow-lg:        0 8px 24px rgba(0, 0, 0, 0.08);
+  --shadow-xl:        0 12px 40px rgba(0, 0, 0, 0.10);
+  --shadow-accent-sm: 0 2px 10px var(--accent-glow);
+  --shadow-accent-md: 0 4px 16px var(--accent-glow);
+  --shadow-accent-lg: 0 8px 24px var(--accent-glow);
 
   /* =================================================
      BLUR SCALE (backdrop-filter values)
@@ -125,7 +125,7 @@
   --bg-primary:          #FAF5EF;
   --bg-secondary:        #F3ECE2;
   --bg-tertiary:         #FFFFFF;
-  --bg-card:             rgba(255, 255, 255, 0.70);
+  --bg-card:             rgba(255, 255, 255, 0.82);
   --border-color:        rgba(124, 58, 237, 0.08);
   --border-color-subtle: rgba(124, 58, 237, 0.04);
   --text-primary:        #1E1B4B;
@@ -136,16 +136,16 @@
   --accent-secondary:      #6366F1;
   --accent-gradient:       linear-gradient(135deg, #7C3AED, #A78BFA);
   --accent-gradient-hover: linear-gradient(135deg, #6D28D9, #8B5CF6);
-  --accent-glow:           rgba(124, 58, 237, 0.12);
-  --accent-transparent:    rgba(124, 58, 237, 0.06);
-  --accent-border:         rgba(124, 58, 237, 0.15);
+  --accent-glow:           rgba(124, 58, 237, 0.08);
+  --accent-transparent:    rgba(124, 58, 237, 0.05);
+  --accent-border:         rgba(124, 58, 237, 0.12);
   --accent-color:          #FBBF24;
   --emotion-color:         #059669;
   --connection-color:      #7C3AED;
 
   /* Dashboard and Sidebar backgrounds */
-  --dashboard-bg:          linear-gradient(180deg, rgba(250, 245, 239, 0.85), rgba(243, 236, 226, 0.7)), url("../assets/Beau-Background.png") center center / cover no-repeat;
-  --sidebar-bg:            rgba(243, 236, 226, 0.82);
+  --dashboard-bg:          linear-gradient(180deg, rgba(250, 245, 239, 0.92), rgba(243, 236, 226, 0.88)), url("../assets/Beau-Background.png") center center / cover no-repeat;
+  --sidebar-bg:            rgba(243, 236, 226, 0.88);
 
   /* Semantic colours */
   --color-success:        #059669;

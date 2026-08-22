@@ -169,6 +169,15 @@
 .timeline-month-label { position: absolute; left: -80px; font-size: var(--text-xs); font-weight: 700; color: var(--text-muted); writing-mode: vertical-lr; transform: rotate(180deg); }
 
 /* Responsive */
+@media (max-width: 768px) {
+  .timeline-rail { padding-left: 60px; }
+  .timeline-rail::before { left: 26px; }
+  .timeline-event-card { gap: 16px; }
+  .event-content { padding: 18px; }
+  .event-media-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  .timeline-event-date-label { left: -60px; }
+}
+
 @media (max-width: 600px) {
   .timeline-rail { padding-left: 44px; }
   .timeline-rail::before { left: 16px; }
@@ -176,4 +185,6 @@
   .event-content { padding: 16px; }
   .event-media-grid { grid-template-columns: 1fr; }
   .timeline-event-date-label { display: none; }
+  .timeline-year-strip { gap: var(--space-1); }
+  .timeline-year-btn { height: 30px; padding: 0 12px; font-size: var(--text-xs); }
 }

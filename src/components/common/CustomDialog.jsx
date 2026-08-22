@@ -39,10 +39,10 @@ function CustomDialog({
         onClick={(e) => e.stopPropagation()}
         style={{
           maxWidth: "440px",
-          borderRadius: "20px",
+          borderRadius: "16px",
           background: "var(--bg-card)",
           border: "1px solid var(--border-color)",
-          boxShadow: "var(--shadow-soft)",
+          boxShadow: "var(--shadow-lg)",
           backdropFilter: "blur(10px)",
           padding: "24px"
         }}

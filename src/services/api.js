@@ -144,45 +144,135 @@ export const authAPI = {
     return data;
   },
 
-  // Setup 2FA
-  setup2fa: async () => {
-    const token = getToken();
-    const headers = token ? { Authorization: `Bearer ${token}` } : {};
-    const response = await fetch(`${API_URL}/auth/2fa/setup`, {
-      method: "POST",
-      headers: {
-        ...headers,
-        "Content-Type": "application/json"
-      }
-    });
-    return handleResponse(response);
-  },
-
-  // Verify/Toggle 2FA
-  verify2fa: async (code, enable) => {
-    const token = getToken();
-    const headers = token ? { Authorization: `Bearer ${token}` } : {};
-    const response = await fetch(`${API_URL}/auth/2fa/verify`, {
-      method: "POST",
-      headers: {
-        ...headers,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({ code, enable })
-    });
-    return handleResponse(response);
-  },
-
   // Logout user
   logout: () => {
     setToken(null);
+  },
+
+  // Get user statistics
+  getStatistics: async (memSpaceId) => {
+    const token = getToken();
+    if (!token) throw new Error("No token found");
+
+    const url = memSpaceId 
+      ? `${API_URL}/auth/statistics?memSpaceId=${memSpaceId}`
+      : `${API_URL}/auth/statistics`;
+    
+    const response = await fetch(url, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    return handleResponse(response);
+  },
+
+  // Get recent memories
+  getRecentMemories: async (memSpaceId, limit = 5) => {
+    const token = getToken();
+    if (!token) throw new Error("No token found");
+
+    const url = memSpaceId 
+      ? `${API_URL}/auth/recent-memories?memSpaceId=${memSpaceId}&limit=${limit}`
+      : `${API_URL}/auth/recent-memories?limit=${limit}`;
+    
+    const response = await fetch(url, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    return handleResponse(response);
+  },
+
+  // Get MemSpace overview
+  getMemSpaceOverview: async () => {
+    const token = getToken();
+    if (!token) throw new Error("No token found");
+
+    const response = await fetch(`${API_URL}/auth/memspace-overview`, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    return handleResponse(response);
+  },
+
+  // Update user profile (name, email)
+  updateProfile: async (data) => {
+    const token = getToken();
+    if (!token) throw new Error("No token found");
+
+    const response = await fetch(`${API_URL}/auth/profile`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(data),
+    });
+    return handleResponse(response);
+  },
+
+  // Change password
+  changePassword: async (currentPassword, newPassword) => {
+    const token = getToken();
+    if (!token) throw new Error("No token found");
+
+    const response = await fetch(`${API_URL}/auth/password`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+    return handleResponse(response);
+  },
+
+  // Update avatar
+  updateAvatar: async (profilePicture) => {
+    const token = getToken();
+    if (!token) throw new Error("No token found");
+
+    const response = await fetch(`${API_URL}/auth/avatar`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ profilePicture }),
+    });
+    return handleResponse(response);
+  },
+
+  // Upload avatar
+  uploadAvatar: async (file) => {
+    const token = getToken();
+    if (!token) throw new Error("No token found");
+
+    const formData = new FormData();
+    formData.append("avatar", file);
+
+    const response = await fetch(`${API_URL}/auth/avatar/upload`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+      body: formData,
+    });
+    return handleResponse(response);
   },
 };
 
 export const memoriesAPI = {
   list: async (memSpaceId) => {
     const token = getToken();
-    const url = memSpaceId ? `${API_URL}/memories?memSpaceId=${memSpaceId}` : `${API_URL}/memories`;
+    if (!memSpaceId) {
+      throw new Error("memSpaceId is required");
+    }
+    const url = `${API_URL}/memories?memSpaceId=${memSpaceId}`;
     const response = await fetch(url, {
       headers: { Authorization: `Bearer ${token}` }
     });
@@ -310,20 +400,41 @@ export const memspacesAPI = {
     });
     return handleResponse(response);
   },
+
+  merge: async (sourceId, targetId) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/memspaces/merge`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({ sourceId, targetId }),
+    });
+    return handleResponse(response);
+  },
 };
 
 export const peopleAPI = {
-  list: async () => {
+  list: async (memSpaceId) => {
     const token = getToken();
-    const response = await fetch(`${API_URL}/people`, {
+    if (!memSpaceId) {
+      throw new Error("memSpaceId is required");
+    }
+    const url = `${API_URL}/people?memSpaceId=${memSpaceId}`;
+    const response = await fetch(url, {
       headers: { Authorization: `Bearer ${token}` }
     });
     return handleResponse(response);
   },
 
-  get: async (key) => {
+  get: async (key, memSpaceId) => {
     const token = getToken();
-    const response = await fetch(`${API_URL}/people/${key}`, {
+    if (!memSpaceId) {
+      throw new Error("memSpaceId is required");
+    }
+    const url = `${API_URL}/people/${key}?memSpaceId=${memSpaceId}`;
+    const response = await fetch(url, {
       headers: { Authorization: `Bearer ${token}` }
     });
     return handleResponse(response);
@@ -331,17 +442,25 @@ export const peopleAPI = {
 };
 
 export const placesAPI = {
-  list: async () => {
+  list: async (memSpaceId) => {
     const token = getToken();
-    const response = await fetch(`${API_URL}/places`, {
+    if (!memSpaceId) {
+      throw new Error("memSpaceId is required");
+    }
+    const url = `${API_URL}/places?memSpaceId=${memSpaceId}`;
+    const response = await fetch(url, {
       headers: { Authorization: `Bearer ${token}` }
     });
     return handleResponse(response);
   },
 
-  get: async (key) => {
+  get: async (key, memSpaceId) => {
     const token = getToken();
-    const response = await fetch(`${API_URL}/places/${key}`, {
+    if (!memSpaceId) {
+      throw new Error("memSpaceId is required");
+    }
+    const url = `${API_URL}/places/${key}?memSpaceId=${memSpaceId}`;
+    const response = await fetch(url, {
       headers: { Authorization: `Bearer ${token}` }
     });
     return handleResponse(response);
@@ -412,6 +531,14 @@ export const notificationsAPI = {
 };
 
 export const friendsAPI = {
+  list: async () => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/friends`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    return handleResponse(response);
+  },
+
   sendRequest: async (userId) => {
     const token = getToken();
     const response = await fetch(`${API_URL}/friends/request/${userId}`, {
@@ -443,14 +570,6 @@ export const friendsAPI = {
     const token = getToken();
     const response = await fetch(`${API_URL}/friends/${friendshipId}`, {
       method: "DELETE",
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    return handleResponse(response);
-  },
-
-  list: async () => {
-    const token = getToken();
-    const response = await fetch(`${API_URL}/friends`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     return handleResponse(response);

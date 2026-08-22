@@ -133,12 +133,6 @@ function AddMemoryModal({ isOpen, onClose, onAdd }) {
   }, [isOpen]);
 
   useEffect(() => {
-    if (step !== 3) return;
-    // eventsAPI not available, set empty array
-    setAvailableEvents([]);
-  }, [step]);
-
-  useEffect(() => {
     if (!isOpen || showDraftPrompt) return;
     saveDraft();
   }, [isOpen, showDraftPrompt, saveDraft]);
@@ -299,7 +293,12 @@ function AddMemoryModal({ isOpen, onClose, onAdd }) {
     if (isSubmitting) return;
     setIsSubmitting(true); setSubmitError(""); setSubmitSuccess(false);
     try {
-      const memSpaceId = selectedMemSpaceId || activeMemSpaceId || "personal";
+      const memSpaceId = selectedMemSpaceId || activeMemSpaceId;
+      
+      if (!memSpaceId) {
+        throw new Error("Please select a memory space before creating a memory.");
+      }
+      
       const googleCount = mediaFiles.filter(f => f.source === "Google Photos").length;
       const formData = new FormData();
       formData.append("album", title.trim()); formData.append("title", title.trim());

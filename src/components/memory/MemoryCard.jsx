@@ -19,6 +19,16 @@ function MemoryCard({ memory, layout = "grid", isMultiSelectActive = false, isSe
     <div
       className={`memory-card-visual ${isList ? "list-layout" : ""} ${isSelected ? "selected" : ""}`}
       onClick={handleCardClick}
+      role="button"
+      tabIndex={0}
+      aria-label={`Memory: ${memory.title}${memory.location ? `, located at ${memory.location}` : ''}`}
+      aria-pressed={isSelected}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          handleCardClick();
+        }
+      }}
       style={{
         display: isList ? "flex" : "block",
         flexDirection: isList ? "row" : "column",

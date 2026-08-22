@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
+import { Plus } from "lucide-react";
 import AppLayout from "../components/layout/AppLayout";
 import MemoryCard from "../components/memory/MemoryCard";
 import Lightbox from "../components/common/Lightbox";
@@ -19,7 +20,7 @@ const loadingMessages = [
 function MemoriesPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { filterMemory } = useMemSpace();
+  const { filterMemory, activeMemSpaceId, activeMemSpace } = useMemSpace();
   const initialQuery = searchParams.get("q") || "";
 
   // Standard Memories States
@@ -29,7 +30,6 @@ function MemoriesPage() {
   const [layout, setLayout] = useState("grid"); // grid | list
   const [sortOrder, setSortOrder] = useState("newest"); // newest | oldest
   const [viewFilter, setViewFilter] = useState("all"); // all | favorites | archived
-  const [searchAllSpaces, setSearchAllSpaces] = useState(false);
   const [isMultiSelectActive, setIsMultiSelectActive] = useState(false);
   const [selectedIds, setSelectedIds] = useState([]);
   const [toast, setToast] = useState(null);
@@ -56,10 +56,23 @@ function MemoriesPage() {
   const [memoriesList, setMemoriesList] = useState([]);
   const [people, setPeople] = useState([]);
   const [places, setPlaces] = useState([]);
+  const [isLoadingMemories, setIsLoadingMemories] = useState(false);
+  const [memoriesError, setMemoriesError] = useState("");
 
-  const loadMemories = async () => {
+  const loadMemories = useCallback(async () => {
+    await Promise.resolve();
+    if (!activeMemSpaceId) {
+      Promise.resolve().then(() => {
+        setMemoriesList([]);
+        setMemoriesError("");
+      });
+      return;
+    }
+
+    setIsLoadingMemories(true);
+    setMemoriesError("");
     try {
-      const data = await memoriesAPI.list();
+      const data = await memoriesAPI.list(activeMemSpaceId);
       // Normalize _id to id
       const normalized = data.map((m) => ({
         ...m,
@@ -70,25 +83,41 @@ function MemoriesPage() {
       setMemoriesList(normalized);
     } catch (err) {
       console.error("Failed to load memories", err);
+      setMemoriesError(err.message || "Failed to load memories");
+      setMemoriesList([]);
+    } finally {
+      setIsLoadingMemories(false);
     }
-  };
+  }, [activeMemSpaceId]);
 
-  const loadPeopleAndPlaces = async () => {
+  const loadPeopleAndPlaces = useCallback(async () => {
+    await Promise.resolve();
+    if (!activeMemSpaceId) {
+      Promise.resolve().then(() => {
+        setPeople([]);
+        setPlaces([]);
+      });
+      return;
+    }
+
     try {
-      const ppl = await peopleAPI.list();
-      const plc = await placesAPI.list();
+      const ppl = await peopleAPI.list(activeMemSpaceId);
+      const plc = await placesAPI.list(activeMemSpaceId);
       setPeople(ppl.map((p) => ({ ...p, id: p.key })));
       setPlaces(plc.map((p) => ({ ...p, id: p.key })));
     } catch (err) {
       console.error("Failed to load people and places", err);
+      setPeople([]);
+      setPlaces([]);
     }
-  };
+  }, [activeMemSpaceId]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     loadMemories();
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadPeopleAndPlaces();
-  }, []);
+  }, [activeMemSpaceId, loadMemories, loadPeopleAndPlaces]);
 
   const dynamicChips = useMemo(() => {
     const memoriesInSpace = memoriesList.filter(filterMemory);
@@ -262,7 +291,7 @@ function MemoriesPage() {
   // Standard Filtering pipeline
   const filteredMemories = memoriesList
     .filter((m) => {
-      const matchesSpace = searchAllSpaces ? true : filterMemory(m);
+      const matchesSpace = filterMemory(m);
 
       const matchesSearch =
         m.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -634,15 +663,6 @@ function MemoriesPage() {
 
           <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "1rem" }}>
             <div className="filter-dropdowns" style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-              <label style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "12px", color: "var(--text-secondary)", marginRight: "10px", cursor: "pointer" }}>
-                <input 
-                  type="checkbox" 
-                  checked={searchAllSpaces} 
-                  onChange={(e) => setSearchAllSpaces(e.target.checked)} 
-                />
-                Search All Spaces
-              </label>
-
               <select
                 value={selectedYear}
                 onChange={(e) => setSelectedYear(e.target.value)}
@@ -747,11 +767,47 @@ function MemoriesPage() {
       >
         <div className="results-meta-header" style={{ marginBottom: "1.5rem" }}>
           <span style={{ color: "var(--text-secondary)" }}>
-            Showing <strong>{filteredMemories.length}</strong> reconstructed memories
+            {isLoadingMemories ? (
+              "Loading memories..."
+            ) : memoriesError ? (
+              <span style={{ color: "#ef4444" }}>Error: {memoriesError}</span>
+            ) : (
+              `Showing <strong>${filteredMemories.length}</strong> reconstructed memories`
+            )}
           </span>
         </div>
 
-        {filteredMemories.length > 0 ? (
+        {isLoadingMemories ? (
+          <div className="empty-state-container">
+            <div className="empty-state-icon-ring">
+              <div style={{ 
+                width: "32px", 
+                height: "32px", 
+                border: "3px solid var(--border-color)", 
+                borderTopColor: "var(--accent-primary)", 
+                borderRadius: "50%", 
+                animation: "spin 1s linear infinite" 
+              }}></div>
+            </div>
+            <h3 className="empty-state-title">Loading memories...</h3>
+            <p className="empty-state-body">Fetching your memories from this MemSpace</p>
+          </div>
+        ) : memoriesError ? (
+          <div className="empty-state-container">
+            <div className="empty-state-icon-ring" style={{ borderColor: "rgba(239,68,68,0.4)", color: "#ef4444" }}>
+              <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="8" x2="12" y2="12"></line>
+                <line x1="12" y1="16" x2="12.01" y2="16"></line>
+              </svg>
+            </div>
+            <h3 className="empty-state-title">Failed to load memories</h3>
+            <p className="empty-state-body">{memoriesError}</p>
+            <div className="empty-state-actions">
+              <button className="secondary-button compact" onClick={loadMemories}>Retry</button>
+            </div>
+          </div>
+        ) : filteredMemories.length > 0 ? (
           <div 
             className="memories-container"
             style={{
@@ -783,21 +839,29 @@ function MemoriesPage() {
               </svg>
             </div>
             <h3 className="empty-state-title">
-              {memoriesList.length === 0 ? "Your memory library is empty" : "No memories match your search"}
+              {memoriesList.length === 0 
+                ? `No memories in ${activeMemSpace?.name || "this MemSpace"} yet` 
+                : "No memories match your search"}
             </h3>
             <p className="empty-state-body">
               {memoriesList.length === 0
-                ? "Add your first memory to start building your personal archive. Every photo, place and story deserves a home."
+                ? "Start preserving your first moment in this MemSpace."
                 : "Try adjusting your filters, search terms, or clearing the current selection to see more results."}
             </p>
             <div className="empty-state-actions">
-              {(searchTerm || selectedYear !== "All" || selectedLocation !== "All" || viewFilter !== "all") && (
-                <button
-                  className="secondary-button compact"
-                  onClick={() => { setSearchTerm(""); setSelectedYear("All"); setSelectedLocation("All"); setViewFilter("all"); }}
-                >
-                  Clear All Filters
+              {memoriesList.length === 0 ? (
+                <button className="primary-button compact" onClick={() => document.querySelector('.add-memory-button')?.click()}>
+                  <Plus size={14} strokeWidth={2} /> Add Memory
                 </button>
+              ) : (
+                (searchTerm || selectedYear !== "All" || selectedLocation !== "All" || viewFilter !== "all") && (
+                  <button
+                    className="secondary-button compact"
+                    onClick={() => { setSearchTerm(""); setSelectedYear("All"); setSelectedLocation("All"); setViewFilter("all"); }}
+                  >
+                    Clear All Filters
+                  </button>
+                )
               )}
             </div>
           </div>

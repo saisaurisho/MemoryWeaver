@@ -9,11 +9,13 @@
   cursor: pointer;
 }
 
+/* Primary Button - Main actions */
 .primary-button {
   font-family: 'Manrope', sans-serif;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 8px;
   min-height: 42px;
   padding: 0 22px;
   border-radius: var(--radius-sm);
@@ -28,18 +30,20 @@
 }
 .primary-button:hover  { transform: translateY(-2px); box-shadow: var(--shadow-accent-md); }
 .primary-button:active { transform: scale(0.98); }
-.primary-button:disabled,
-.auth-submit:disabled {
+.primary-button:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+.primary-button:disabled {
   opacity: 0.65;
   cursor: not-allowed;
   transform: none;
 }
 
+/* Secondary Button - Cancel/Back actions */
 .secondary-button {
   font-family: 'Manrope', sans-serif;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 8px;
   min-height: 42px;
   padding: 0 22px;
   border-radius: var(--radius-sm);
@@ -53,9 +57,73 @@
 }
 .secondary-button:hover  { color: #ffffff; background: var(--accent-primary); box-shadow: var(--shadow-accent-md); }
 .secondary-button:active { transform: scale(0.98); }
+.secondary-button:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+.secondary-button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  transform: none;
+}
 
+/* Destructive Button - Delete/Remove actions */
+.destructive-button {
+  font-family: 'Manrope', sans-serif;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 22px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-base);
+  font-weight: 700;
+  color: #ffffff;
+  background: var(--color-danger);
+  border: none;
+  box-shadow: 0 2px 8px rgba(239, 68, 68, 0.2);
+  transition: transform var(--duration-normal) var(--ease-standard), box-shadow var(--duration-normal) var(--ease-standard), background var(--duration-normal) var(--ease-standard);
+  cursor: pointer;
+}
+.destructive-button:hover  { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(239, 68, 68, 0.3); }
+.destructive-button:active { transform: scale(0.98); }
+.destructive-button:focus-visible { outline: 2px solid var(--color-danger); outline-offset: 2px; }
+.destructive-button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* Neutral Button - Neutral actions */
+.neutral-button {
+  font-family: 'Manrope', sans-serif;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 22px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-base);
+  font-weight: 700;
+  color: var(--text-primary);
+  background: var(--bg-tertiary);
+  border: var(--border-thin) solid var(--border-color);
+  transition: transform var(--duration-normal) var(--ease-standard), background var(--duration-normal) var(--ease-standard), box-shadow var(--duration-normal) var(--ease-standard);
+  cursor: pointer;
+}
+.neutral-button:hover  { transform: translateY(-2px); background: var(--bg-secondary); box-shadow: var(--shadow-sm); }
+.neutral-button:active { transform: scale(0.98); }
+.neutral-button:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+.neutral-button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* Compact variants */
 .primary-button.compact,
-.secondary-button.compact {
+.secondary-button.compact,
+.destructive-button.compact,
+.neutral-button.compact {
   min-height: 34px;
   padding: 0 16px;
   font-size: var(--text-sm);
@@ -113,29 +181,34 @@
 }
 
 .add-memory-button {
-  height: 41px;
+  height: 40px;
   padding: 0 16px;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  border-radius: var(--radius-sm);
-  border: var(--border-thin) solid var(--accent-border);
-  font-size: var(--text-sm);
+  gap: 8px;
+  border-radius: 8px;
+  border: 1px solid var(--accent-border);
+  font-size: 0.85rem;
   font-weight: 500;
   color: #ffffff;
   background: var(--accent-gradient);
   cursor: pointer;
+  transition: all 0.2s ease;
+}
+.add-memory-button:hover {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
 }
 
 .notification-bell-button {
   position: relative;
-  width: 41px;
-  height: 41px;
+  width: 40px;
+  height: 40px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius-sm);
-  border: var(--border-thin) solid var(--border-color);
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
   background: var(--bg-card);
   color: var(--text-secondary);
   cursor: pointer;
@@ -145,6 +218,27 @@
   background: var(--bg-secondary);
   border-color: var(--accent-border);
   color: var(--accent-primary);
+}
+.notification-bell-button:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+.notification-bell-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--radius-full);
+  background: var(--accent-primary);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
 }
 
 .source-hub-sync-btn,

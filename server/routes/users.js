@@ -26,7 +26,7 @@ router.get("/search", protect, async (req, res) => {
         { name: { $regex: query, $options: "i" } },
       ],
     })
-      .select("name username displayName profilePicture") // never leak email/password/2FA
+      .select("name username displayName profilePicture") // never leak email/password
       .limit(20);
 
     return res.json(users);
