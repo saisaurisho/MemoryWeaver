@@ -4,6 +4,7 @@ import {
   ArrowLeft, MapPin, Sparkles, Clock3, UsersRound, Image, Trash2,
   ShieldOff, Lock, Loader2, Upload, X, AlertCircle, Check, Plus, Info,
 } from "lucide-react";
+
 import AppLayout from "../components/layout/AppLayout";
 import TimelineEvent from "../components/memory/TimelineEvent";
 import Lightbox from "../components/common/Lightbox";
@@ -105,12 +106,6 @@ function MemoryDetailPage() {
     }
   };
 
-  const handleDeleteMemory = () => {
-    if (window.confirm("Delete this memory? This cannot be undone.")) {
-      handleDeleteConfirmed();
-    }
-  };
-
   const handleDeleteConfirmed = async () => {
     setIsDeleting(true);
     try {
@@ -119,6 +114,12 @@ function MemoryDetailPage() {
     } catch (err) {
       console.error("Failed to delete memory", err);
       setIsDeleting(false);
+    }
+  };
+
+  const handleDeleteMemory = () => {
+    if (window.confirm("Delete this memory? This cannot be undone.")) {
+      handleDeleteConfirmed();
     }
   };
 
@@ -175,18 +176,10 @@ function MemoryDetailPage() {
                   <button
                     onClick={() => setShowAccessModal(true)}
                     style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: "6px",
-                      background: "rgba(255,255,255,0.2)",
-                      color: "#fff",
-                      border: "none",
-                      padding: "8px 14px",
-                      borderRadius: "10px",
-                      cursor: "pointer",
-                      fontSize: "0.85rem",
-                      fontWeight: 600,
-                      marginRight: "10px",
+                      display: "inline-flex", alignItems: "center", gap: "6px",
+                      background: "rgba(255,255,255,0.2)", color: "#fff", border: "none",
+                      padding: "8px 14px", borderRadius: "10px", cursor: "pointer",
+                      fontSize: "0.85rem", fontWeight: 600, marginRight: "10px",
                     }}
                   >
                     <ShieldOff size={14} strokeWidth={2} />
@@ -197,18 +190,11 @@ function MemoryDetailPage() {
                     onClick={handleDeleteMemory}
                     disabled={isDeleting}
                     style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: "6px",
-                      background: "rgba(220, 38, 38, 0.85)",
-                      color: "#fff",
-                      border: "none",
-                      padding: "8px 14px",
-                      borderRadius: "10px",
+                      display: "inline-flex", alignItems: "center", gap: "6px",
+                      background: "rgba(220, 38, 38, 0.85)", color: "#fff", border: "none",
+                      padding: "8px 14px", borderRadius: "10px",
                       cursor: isDeleting ? "not-allowed" : "pointer",
-                      fontSize: "0.85rem",
-                      fontWeight: 600,
-                      opacity: isDeleting ? 0.6 : 1,
+                      fontSize: "0.85rem", fontWeight: 600, opacity: isDeleting ? 0.6 : 1,
                     }}
                   >
                     <Trash2 size={14} strokeWidth={2} />
@@ -401,8 +387,6 @@ function MemoryDetailPage() {
       {/* ── TAB: DETAILS ─────────────────────────────────────────────────── */}
       {activeTab === "details" && (
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px" }}>
-
-          {/* Core metadata */}
           <div style={{ background: "var(--bg-card)", border: "1px solid var(--border-color)", borderRadius: "14px", padding: "18px" }}>
             <h4 style={{ margin: "0 0 14px", fontSize: "13px", fontWeight: "700", color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Memory Details</h4>
             <MetaRow label="Title" value={fmt(memory.title)} />
@@ -417,7 +401,6 @@ function MemoryDetailPage() {
             <MetaRow label="Status" value={[memory.isFavorite && "Favorited", memory.isArchived && "Archived"].filter(Boolean).join(", ") || "Normal"} />
           </div>
 
-          {/* EXIF / camera metadata */}
           <div style={{ background: "var(--bg-card)", border: "1px solid var(--border-color)", borderRadius: "14px", padding: "18px" }}>
             <h4 style={{ margin: "0 0 14px", fontSize: "13px", fontWeight: "700", color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Camera & EXIF</h4>
             {(memory.exif || memory.metadata) ? (
@@ -437,7 +420,6 @@ function MemoryDetailPage() {
             )}
           </div>
 
-          {/* Sources */}
           {memory.sources?.length > 0 && (
             <div style={{ background: "var(--bg-card)", border: "1px solid var(--border-color)", borderRadius: "14px", padding: "18px", gridColumn: "1 / -1" }}>
               <h4 style={{ margin: "0 0 14px", fontSize: "13px", fontWeight: "700", color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Data Sources</h4>
@@ -455,8 +437,6 @@ function MemoryDetailPage() {
 
       {/* ── RELATED SECTIONS ──────────────────────────────────────────────── */}
       <div style={{ marginTop: "36px", display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: "16px" }}>
-
-        {/* Related Memories */}
         <div style={{ background: "var(--bg-card)", border: "1px solid var(--border-color)", borderRadius: "14px", padding: "18px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
             <h4 style={{ margin: 0, fontSize: "14px", fontWeight: "700", color: "var(--text-primary)" }}>Related Memories</h4>
@@ -481,7 +461,6 @@ function MemoryDetailPage() {
           )}
         </div>
 
-        {/* Related People */}
         <div style={{ background: "var(--bg-card)", border: "1px solid var(--border-color)", borderRadius: "14px", padding: "18px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
             <h4 style={{ margin: 0, fontSize: "14px", fontWeight: "700", color: "var(--text-primary)" }}>People</h4>
@@ -505,7 +484,6 @@ function MemoryDetailPage() {
           )}
         </div>
 
-        {/* Related Places */}
         <div style={{ background: "var(--bg-card)", border: "1px solid var(--border-color)", borderRadius: "14px", padding: "18px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
             <h4 style={{ margin: 0, fontSize: "14px", fontWeight: "700", color: "var(--text-primary)" }}>Places</h4>
@@ -521,7 +499,6 @@ function MemoryDetailPage() {
           )}
         </div>
 
-        {/* Related Events */}
         <div style={{ background: "var(--bg-card)", border: "1px solid var(--border-color)", borderRadius: "14px", padding: "18px" }}>
           <h4 style={{ margin: "0 0 14px", fontSize: "14px", fontWeight: "700", color: "var(--text-primary)" }}>Event</h4>
           {memory.eventName ? (
@@ -532,7 +509,6 @@ function MemoryDetailPage() {
             <p style={{ fontSize: "13px", color: "var(--text-muted)", margin: 0 }}>No event linked. Events tagged during memory creation appear here.</p>
           )}
         </div>
-
       </div>
 
       {/* ── LIGHTBOX ──────────────────────────────────────────────────────── */}
@@ -568,9 +544,5 @@ function MemoryDetailPage() {
     </AppLayout>
   );
 }
-
-
-//hello from new memory detail page
-
 
 export default MemoryDetailPage;

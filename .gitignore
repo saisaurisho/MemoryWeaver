@@ -159,6 +159,9 @@ docker-data/
 # ===========================================
 
 .vercel/
+<<<<<<< HEAD
+.netlify/
+=======
 .netlify/AI/Meta_Data_Extraction/florence2-base/model.safetensors 
 # Python virtual environments
 venv/
@@ -205,3 +208,4 @@ Thumbs.db
 
 # Florence-2 model
 AI/Meta_Data_Extraction/florence2-base/
+>>>>>>> d48c1ec7a3d69157b5d5615e01d14f745481a9a4
