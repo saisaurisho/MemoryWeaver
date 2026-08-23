@@ -1,6 +1,7 @@
 import express from "express";
 import Memory from "../models/Memory.js";
 import Notification from "../models/Notification.js";
+import { extractMetadata } from "../utils/metadataExtractor.js";
 import { protect } from "../middleware/auth.js";
 
 const router = express.Router();

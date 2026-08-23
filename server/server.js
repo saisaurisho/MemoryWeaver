@@ -15,8 +15,8 @@ import peopleRoutes from "./routes/people.js";
 import placesRoutes from "./routes/places.js";
 import usersRoutes from "./routes/users.js";
 import friendsRoutes from "./routes/friends.js";
-
-
+import { connectAIQueue } from "./utils/aiQueue.js";
+import { startAIResultWorker } from "./utils/aiResultWorker.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -33,7 +33,6 @@ app.use(cors({
   credentials: true,
 }));
 app.use(express.json());
-
 // Serve uploaded photos/videos statically, e.g. GET /uploads/memories/<userId>/<filename>
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
@@ -68,6 +67,20 @@ mongoose
     process.exit(1);
   });
 
-app.listen(PORT, () => {
+app.listen(PORT, async () => {
   console.log(`Server running on port ${PORT}`);
+
+  try {
+    await connectAIQueue();
+    console.log("AI request queue connected");
+
+    await startAIResultWorker();
+    console.log("AI result worker started");
+
+  } catch (error) {
+    console.error(
+      "AI/RabbitMQ connection failed:",
+      error.message
+    );
+  }
 });

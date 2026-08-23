@@ -2,6 +2,8 @@ import express from "express";
 import Memory from "../models/Memory.js";
 import { protect } from "../middleware/auth.js";
 import { areFriends, getFriendIds } from "../utils/friendship.js";
+import { sendAIRequest } from "../utils/aiQueue.js";
+
 import {
   upload,
   cloudinary,
@@ -11,36 +13,50 @@ import {
 
 const router = express.Router();
 
-// @desc    Get all memories for a user
-// @route   GET /api/memories
-// @access  Private
+// ============================================================
+// GET ALL MEMORIES
+// GET /api/memories
+// ============================================================
 router.get("/", protect, async (req, res) => {
   const userId = req.user._id.toString();
   const { memSpaceId } = req.query;
 
   try {
     const query = { userId };
+
     if (memSpaceId) {
       query.memSpaceId = memSpaceId;
     }
-    const memories = await Memory.find(query).sort({ createdAt: -1 });
+
+    const memories = await Memory.find(query).sort({
+      createdAt: -1,
+    });
+
     return res.json(memories);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error("Failed to get memories:", error);
+
+    return res.status(500).json({
+      message: error.message,
+    });
   }
 });
 
-// @desc    Get single memory details (owner OR non-restricted friend)
-// @route   GET /api/memories/:id
-// @access  Private
+// ============================================================
+// GET SINGLE MEMORY
+// GET /api/memories/:id
+// ============================================================
 router.get("/:id", protect, async (req, res) => {
   const requesterId = req.user._id.toString();
   const { id } = req.params;
 
   try {
     const memory = await Memory.findById(id);
+
     if (!memory) {
-      return res.status(404).json({ message: "Memory not found" });
+      return res.status(404).json({
+        message: "Memory not found",
+      });
     }
 
     // Owner always has access
@@ -48,111 +64,212 @@ router.get("/:id", protect, async (req, res) => {
       return res.json(memory);
     }
 
-    // Not the owner -> must be an accepted friend
-    const friends = await areFriends(memory.userId, requesterId);
+    // Non-owner must be a friend
+    const friends = await areFriends(
+      memory.userId,
+      requesterId
+    );
+
     if (!friends) {
-      return res.status(403).json({ message: "Not authorized to view this memory" });
+      return res.status(403).json({
+        message: "Not authorized to view this memory",
+      });
     }
 
-    // Friend, but check if owner has restricted this specific requester
-    if (memory.restrictedUsers.includes(requesterId)) {
-      return res.status(403).json({ message: "Access to this memory has been restricted" });
+    // Check restrictions
+    if (
+      memory.restrictedUsers &&
+      memory.restrictedUsers.includes(requesterId)
+    ) {
+      return res.status(403).json({
+        message:
+          "Access to this memory has been restricted",
+      });
     }
 
     return res.json(memory);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error("Failed to get memory:", error);
+
+    return res.status(500).json({
+      message: error.message,
+    });
   }
 });
 
+// ============================================================
+// GET MEMORY RESTRICTIONS
+// GET /api/memories/:id/restrictions
+// ============================================================
+router.get(
+  "/:id/restrictions",
+  protect,
+  async (req, res) => {
+    const userId = req.user._id.toString();
+    const { id } = req.params;
 
-// @desc    Get owner's friends + restriction status for a memory (owner only)
-// @route   GET /api/memories/:id/restrictions
-// @access  Private
-router.get("/:id/restrictions", protect, async (req, res) => {
-  const userId = req.user._id.toString();
-  const { id } = req.params;
+    try {
+      const memory = await Memory.findOne({
+        _id: id,
+        userId,
+      });
 
-  try {
-    const memory = await Memory.findOne({ _id: id, userId });
-    if (!memory) {
-      return res.status(404).json({ message: "Memory not found" });
+      if (!memory) {
+        return res.status(404).json({
+          message: "Memory not found",
+        });
+      }
+
+      const friendIds = await getFriendIds(userId);
+
+      const User = (
+        await import("../models/User.js")
+      ).default;
+
+      const friends = await User.find({
+        _id: {
+          $in: friendIds,
+        },
+      }).select(
+        "name displayName profilePicture"
+      );
+
+      const result = friends.map((friend) => ({
+        _id: friend._id,
+        name:
+          friend.displayName ||
+          friend.name,
+        profilePicture:
+          friend.profilePicture,
+
+        restricted:
+          memory.restrictedUsers.includes(
+            friend._id.toString()
+          ),
+      }));
+
+      return res.json(result);
+    } catch (error) {
+      console.error(
+        "Failed to get restrictions:",
+        error
+      );
+
+      return res.status(500).json({
+        message: error.message,
+      });
+    }
+  }
+);
+
+// ============================================================
+// UPDATE MEMORY RESTRICTIONS
+// PATCH /api/memories/:id/restrictions
+// ============================================================
+router.patch(
+  "/:id/restrictions",
+  protect,
+  async (req, res) => {
+    const userId = req.user._id.toString();
+    const { id } = req.params;
+
+    const { restrictedUsers } = req.body;
+
+    if (!Array.isArray(restrictedUsers)) {
+      return res.status(400).json({
+        message:
+          "restrictedUsers must be an array",
+      });
     }
 
-    const friendIds = await getFriendIds(userId);
-    // Fetch friend user docs for display (name, avatar) - adjust fields as needed
-    const User = (await import("../models/User.js")).default;
-    const friends = await User.find({ _id: { $in: friendIds } }).select(
-      "name displayName profilePicture"
-    );
+    try {
+      const memory =
+        await Memory.findOneAndUpdate(
+          {
+            _id: id,
+            userId,
+          },
+          {
+            restrictedUsers,
+          },
+          {
+            new: true,
+            runValidators: true,
+          }
+        );
 
-    const result = friends.map((f) => ({
-      _id: f._id,
-      name: f.displayName || f.name,
-      profilePicture: f.profilePicture,
-      restricted: memory.restrictedUsers.includes(f._id.toString()),
-    }));
+      if (!memory) {
+        return res.status(404).json({
+          message: "Memory not found",
+        });
+      }
 
-    return res.json(result);
-  } catch (error) {
-    res.status(500).json({ message: error.message });
-  }
-});
+      return res.json(memory);
+    } catch (error) {
+      console.error(
+        "Failed to update restrictions:",
+        error
+      );
 
-
-// @desc    Set the restricted friend list for a memory (owner only)
-// @route   PATCH /api/memories/:id/restrictions
-// @access  Private
-router.patch("/:id/restrictions", protect, async (req, res) => {
-  const userId = req.user._id.toString();
-  const { id } = req.params;
-  const { restrictedUsers } = req.body; // array of userIds
-
-  if (!Array.isArray(restrictedUsers)) {
-    return res.status(400).json({ message: "restrictedUsers must be an array" });
-  }
-
-  try {
-    const memory = await Memory.findOneAndUpdate(
-      { _id: id, userId },
-      { restrictedUsers },
-      { new: true, runValidators: true }
-    );
-    if (!memory) {
-      return res.status(404).json({ message: "Memory not found" });
+      return res.status(400).json({
+        message: error.message,
+      });
     }
-    return res.json(memory);
-  } catch (error) {
-    res.status(400).json({ message: error.message });
   }
-});
-// @desc    Create a new memory (no media - JSON body only)
-// @route   POST /api/memories
-// @access  Private
+);
+
+// ============================================================
+// CREATE MEMORY WITHOUT MEDIA
+// POST /api/memories
+// ============================================================
 router.post("/", protect, async (req, res) => {
   const userId = req.user._id.toString();
-  const memoryData = { ...req.body, userId };
+
+  const memoryData = {
+    ...req.body,
+    userId,
+  };
 
   try {
-    const memory = await Memory.create(memoryData);
+    const memory =
+      await Memory.create(memoryData);
+
     return res.status(201).json(memory);
   } catch (error) {
-    res.status(400).json({ message: error.message });
+    console.error(
+      "Memory creation failed:",
+      error
+    );
+
+    return res.status(400).json({
+      message: error.message,
+    });
   }
 });
 
-// @desc    Create a new memory WITH uploaded media (device files + Google Photos)
-// @route   POST /api/memories/upload
-// @access  Private
+// ============================================================
+// CREATE MEMORY WITH MEDIA
+// POST /api/memories/upload
+// ============================================================
 router.post(
   "/upload",
   protect,
+
   upload.fields([
-    { name: "media", maxCount: 50 },
-    { name: "googleMedia", maxCount: 50 },
+    {
+      name: "media",
+      maxCount: 50,
+    },
+    {
+      name: "googleMedia",
+      maxCount: 50,
+    },
   ]),
+
   async (req, res) => {
-    const userId = req.user._id.toString();
+    const userId =
+      req.user._id.toString();
+
     const {
       album,
       description,
@@ -162,226 +279,623 @@ router.post(
       requestId,
     } = req.body;
 
+    // --------------------------------------------------------
+    // Validate album
+    // --------------------------------------------------------
+
     if (!album || !album.trim()) {
-      return res.status(400).json({ message: "Album name is required" });
+      return res.status(400).json({
+        message: "Album name is required",
+      });
     }
 
     try {
-      // --- Idempotency check -------------------------------------------------
+      // ------------------------------------------------------
+      // IDEMPOTENCY CHECK
+      // ------------------------------------------------------
+
       if (requestId) {
-        const existing = await Memory.findOne({ userId, requestId });
+        const existing =
+          await Memory.findOne({
+            userId,
+            requestId,
+          });
+
         if (existing) {
-          return res.status(200).json(existing);
+          console.log(
+            "Existing memory found for requestId"
+          );
+
+          return res.status(200).json(
+            existing
+          );
         }
       }
 
-      const deviceFiles = req.files?.media || [];
-      const googleFiles = req.files?.googleMedia || [];
-      const isPrivate = keepPrivate === "true" || keepPrivate === true;
+      // ------------------------------------------------------
+      // GET UPLOADED FILES
+      // ------------------------------------------------------
 
-      const folder = `memoryweaver/${getAlbumUrlPath(userId, album)}`;
+      const deviceFiles =
+        req.files?.media || [];
 
-      // Upload every file's buffer to Cloudinary and build the MediaItem
-      // from Cloudinary's response (secure_url + public_id).
-      const uploadAndBuildItem = async (file, idx, source) => {
-        const result = await uploadBufferToCloudinary(file, folder);
+      const googleFiles =
+        req.files?.googleMedia || [];
+
+      const isPrivate =
+        keepPrivate === "true" ||
+        keepPrivate === true;
+
+      // ------------------------------------------------------
+      // CLOUDINARY FOLDER
+      // ------------------------------------------------------
+
+      const folder =
+        `memoryweaver/${getAlbumUrlPath(
+          userId,
+          album
+        )}`;
+
+      // ------------------------------------------------------
+      // UPLOAD FILE TO CLOUDINARY
+      // ------------------------------------------------------
+
+      const uploadAndBuildItem = async (
+        file,
+        idx,
+        source
+      ) => {
+        const result =
+          await uploadBufferToCloudinary(
+            file,
+            folder
+          );
+
         return {
-          id: `media-${Date.now()}-${idx}-${Math.round(Math.random() * 1e6)}`,
+          // IMPORTANT:
+          // This is a STRING ID.
+          // AIAnalysis.mediaId must therefore
+          // also be a String.
+          id: `media-${Date.now()}-${idx}-${Math.round(
+            Math.random() * 1000000
+          )}`,
+
           url: result.secure_url,
-          publicId: result.public_id,
-          caption: file.originalname,
+
+          publicId:
+            result.public_id,
+
+          caption:
+            file.originalname,
+
           source,
-          timestamp: new Date().toISOString(),
+
+          timestamp:
+            new Date().toISOString(),
         };
       };
 
-      const deviceMediaItems = await Promise.all(
-        deviceFiles.map((f, i) => uploadAndBuildItem(f, i, "Device Upload"))
-      );
-      const googleMediaItems = await Promise.all(
-        googleFiles.map((f, i) =>
-          uploadAndBuildItem(f, i, isPrivate ? "Private Google Photos" : "Google Photos")
-        )
-      );
+      // ------------------------------------------------------
+      // DEVICE MEDIA
+      // ------------------------------------------------------
 
-      const allMediaItems = [...deviceMediaItems, ...googleMediaItems];
+      const deviceMediaItems =
+        await Promise.all(
+          deviceFiles.map(
+            (file, index) =>
+              uploadAndBuildItem(
+                file,
+                index,
+                "Device Upload"
+              )
+          )
+        );
+
+      // ------------------------------------------------------
+      // GOOGLE MEDIA
+      // ------------------------------------------------------
+
+      const googleMediaItems =
+        await Promise.all(
+          googleFiles.map(
+            (file, index) =>
+              uploadAndBuildItem(
+                file,
+                index,
+                isPrivate
+                  ? "Private Google Photos"
+                  : "Google Photos"
+              )
+          )
+        );
+
+      // ------------------------------------------------------
+      // COMBINE ALL MEDIA
+      // ------------------------------------------------------
+
+      const allMediaItems = [
+        ...deviceMediaItems,
+        ...googleMediaItems,
+      ];
 
       if (allMediaItems.length === 0) {
-        return res.status(400).json({ message: "No media files were uploaded" });
+        return res.status(400).json({
+          message:
+            "No media files were uploaded",
+        });
       }
 
+      // ------------------------------------------------------
+      // PARSE TAGS
+      // ------------------------------------------------------
+
       let parsedTags = [];
+
       if (tags) {
         try {
           parsedTags = JSON.parse(tags);
-        } catch {
+
+          if (!Array.isArray(parsedTags)) {
+            parsedTags = [];
+          }
+        } catch (error) {
+          console.warn(
+            "Could not parse tags"
+          );
+
           parsedTags = [];
         }
       }
 
+      // ------------------------------------------------------
+      // SOURCES
+      // ------------------------------------------------------
+
       const sources = [];
+
       if (deviceMediaItems.length > 0) {
-        sources.push({ name: "Device Upload", count: deviceMediaItems.length });
-      }
-      if (googleMediaItems.length > 0) {
         sources.push({
-          name: isPrivate ? "Private Google Photos" : "Google Photos",
-          count: googleMediaItems.length,
+          name: "Device Upload",
+          count:
+            deviceMediaItems.length,
         });
       }
 
+      if (googleMediaItems.length > 0) {
+        sources.push({
+          name: isPrivate
+            ? "Private Google Photos"
+            : "Google Photos",
+
+          count:
+            googleMediaItems.length,
+        });
+      }
+
+      // ------------------------------------------------------
+      // CREATE MEMORY
+      // ------------------------------------------------------
+
       let memory;
+
       try {
         memory = await Memory.create({
           userId,
-          requestId: requestId || undefined,
-          memSpaceId: memSpaceId || "personal",
-          title: album.trim(),
-          description: description?.trim() || `Imported album "${album.trim()}"`,
-          coverImage: allMediaItems[0].url,
-          location: googleMediaItems.length > 0 ? "Google Photos" : "",
-          dateFormatted: "Recently Added",
-          mediaCount: allMediaItems.length,
+
+          requestId:
+            requestId || undefined,
+
+          memSpaceId:
+            memSpaceId || "personal",
+
+          title:
+            album.trim(),
+
+          description:
+            description?.trim() ||
+            `Imported album "${album.trim()}"`,
+
+          coverImage:
+            allMediaItems[0].url,
+
+          location:
+            googleMediaItems.length > 0
+              ? "Google Photos"
+              : "",
+
+          dateFormatted:
+            "Recently Added",
+
+          mediaCount:
+            allMediaItems.length,
+
+          // IMPORTANT:
+          // Save the flat media list also.
+          media:
+            allMediaItems,
+
           sources,
-          tags: parsedTags,
+
+          tags:
+            parsedTags,
+
           timeline: [
             {
-              title: "Uploaded Media",
-              time: new Date().toISOString(),
-              media: allMediaItems,
+              title:
+                "Uploaded Media",
+
+              time:
+                new Date().toISOString(),
+
+              media:
+                allMediaItems,
             },
           ],
         });
       } catch (err) {
-        if (err.code === 11000 && requestId) {
-          const winner = await Memory.findOne({ userId, requestId });
+        // --------------------------------------------------
+        // HANDLE DUPLICATE REQUEST ID
+        // --------------------------------------------------
+
+        if (
+          err.code === 11000 &&
+          requestId
+        ) {
+          const winner =
+            await Memory.findOne({
+              userId,
+              requestId,
+            });
+
           if (winner) {
-            return res.status(200).json(winner);
+            return res
+              .status(200)
+              .json(winner);
           }
         }
+
         throw err;
       }
 
-      return res.status(201).json(memory);
+      // ------------------------------------------------------
+      // SEND EACH MEDIA TO AI WORKER
+      // ------------------------------------------------------
+
+      for (const media of allMediaItems) {
+        try {
+          await sendAIRequest({
+            imagePath:
+              media.url,
+
+            // IMPORTANT:
+            // This is media.id, NOT MongoDB ObjectId.
+            mediaId:
+              media.id,
+
+            memoryId:
+              memory._id.toString(),
+
+            userId,
+          });
+
+          console.log(
+            `AI analysis queued for ${media.id}`
+          );
+        } catch (error) {
+          console.error(
+            `Failed to queue AI analysis for ${media.id}:`,
+            error.message
+          );
+        }
+      }
+
+      // ------------------------------------------------------
+      // RETURN CREATED MEMORY
+      // ------------------------------------------------------
+
+      return res.status(201).json(
+        memory
+      );
     } catch (error) {
-      console.error("Memory upload failed:", error);
-      res.status(400).json({ message: error.message });
+      console.error(
+        "Memory upload failed:",
+        error
+      );
+
+      return res.status(400).json({
+        message: error.message,
+      });
     }
   }
 );
 
-// @desc    Update a memory
-// @route   PUT /api/memories/:id
-// @access  Private
-router.put("/:id", protect, async (req, res) => {
-  const userId = req.user._id.toString();
-  const { id } = req.params;
+// ============================================================
+// UPDATE MEMORY
+// PUT /api/memories/:id
+// ============================================================
+router.put(
+  "/:id",
+  protect,
+  async (req, res) => {
+    const userId =
+      req.user._id.toString();
 
-  try {
-    const memory = await Memory.findOneAndUpdate(
-      { _id: id, userId },
-      req.body,
-      { new: true, runValidators: true }
-    );
-    if (!memory) {
-      return res.status(404).json({ message: "Memory not found" });
-    }
-    return res.json(memory);
-  } catch (error) {
-    res.status(400).json({ message: error.message });
-  }
-});
+    const { id } = req.params;
 
-// @desc    Delete a single media item from a memory
-// @route   DELETE /api/memories/:id/media/:mediaId
-// @access  Private
-router.delete("/:id/media/:mediaId", protect, async (req, res) => {
-  const userId = req.user._id.toString();
-  const { id, mediaId } = req.params;
+    try {
+      const memory =
+        await Memory.findOneAndUpdate(
+          {
+            _id: id,
+            userId,
+          },
 
-  try {
-    const memory = await Memory.findOne({ _id: id, userId });
-    if (!memory) {
-      return res.status(404).json({ message: "Memory not found" });
-    }
+          req.body,
 
-    let removedMedia = null;
+          {
+            new: true,
+            runValidators: true,
+          }
+        );
 
-    for (const entry of memory.timeline) {
-      const idx = entry.media.findIndex((m) => m.id === mediaId);
-      if (idx !== -1) {
-        removedMedia = entry.media[idx];
-        entry.media.splice(idx, 1);
-        break;
-      }
-    }
-
-    if (memory.media && memory.media.length) {
-      const flatIdx = memory.media.findIndex((m) => m.id === mediaId);
-      if (flatIdx !== -1) {
-        removedMedia = removedMedia || memory.media[flatIdx];
-        memory.media.splice(flatIdx, 1);
-      }
-    }
-
-    if (!removedMedia) {
-      return res.status(404).json({ message: "Media item not found" });
-    }
-
-    memory.mediaCount = Math.max(0, (memory.mediaCount || 1) - 1);
-
-    if (memory.coverImage === removedMedia.url) {
-      const nextMedia = memory.timeline.flatMap((t) => t.media || [])[0];
-      memory.coverImage = nextMedia ? nextMedia.url : "";
-    }
-
-    await memory.save();
-
-    // Remove the file from Cloudinary instead of local disk.
-    if (removedMedia.publicId) {
-      try {
-        await cloudinary.uploader.destroy(removedMedia.publicId, {
-          resource_type: "auto",
+      if (!memory) {
+        return res.status(404).json({
+          message:
+            "Memory not found",
         });
-      } catch (err) {
-        console.error(`Failed to delete Cloudinary file: ${removedMedia.publicId}`, err.message);
       }
-    }
 
-    return res.json({ message: "Media deleted", memory });
-  } catch (error) {
-    res.status(500).json({ message: error.message });
+      return res.json(memory);
+    } catch (error) {
+      console.error(
+        "Memory update failed:",
+        error
+      );
+
+      return res.status(400).json({
+        message: error.message,
+      });
+    }
   }
-});
+);
 
-// @desc    Delete a memory (and its media files from Cloudinary)
-// @route   DELETE /api/memories/:id
-// @access  Private
-router.delete("/:id", protect, async (req, res) => {
-  const userId = req.user._id.toString();
-  const { id } = req.params;
+// ============================================================
+// DELETE SINGLE MEDIA
+// DELETE /api/memories/:id/media/:mediaId
+// ============================================================
+router.delete(
+  "/:id/media/:mediaId",
+  protect,
+  async (req, res) => {
+    const userId =
+      req.user._id.toString();
 
-  try {
-    const memory = await Memory.findOneAndDelete({ _id: id, userId });
-    if (!memory) {
-      return res.status(404).json({ message: "Memory not found" });
-    }
+    const {
+      id,
+      mediaId,
+    } = req.params;
 
-    const allMedia = memory.timeline?.flatMap((t) => t.media || []) || [];
+    try {
+      const memory =
+        await Memory.findOne({
+          _id: id,
+          userId,
+        });
 
-    for (const media of allMedia) {
-      if (!media.publicId) continue;
-      try {
-        await cloudinary.uploader.destroy(media.publicId, { resource_type: "auto" });
-      } catch (err) {
-        console.error(`Failed to delete Cloudinary file: ${media.publicId}`, err.message);
+      if (!memory) {
+        return res.status(404).json({
+          message:
+            "Memory not found",
+        });
       }
-    }
 
-    return res.json({ message: "Memory and associated media deleted successfully" });
-  } catch (error) {
-    res.status(500).json({ message: error.message });
+      let removedMedia = null;
+
+      // ------------------------------------------------------
+      // REMOVE FROM TIMELINE
+      // ------------------------------------------------------
+
+      for (const entry of memory.timeline) {
+        const index =
+          entry.media.findIndex(
+            (media) =>
+              media.id === mediaId
+          );
+
+        if (index !== -1) {
+          removedMedia =
+            entry.media[index];
+
+          entry.media.splice(
+            index,
+            1
+          );
+
+          break;
+        }
+      }
+
+      // ------------------------------------------------------
+      // REMOVE FROM FLAT MEDIA ARRAY
+      // ------------------------------------------------------
+
+      if (
+        memory.media &&
+        memory.media.length
+      ) {
+        const index =
+          memory.media.findIndex(
+            (media) =>
+              media.id === mediaId
+          );
+
+        if (index !== -1) {
+          removedMedia =
+            removedMedia ||
+            memory.media[index];
+
+          memory.media.splice(
+            index,
+            1
+          );
+        }
+      }
+
+      if (!removedMedia) {
+        return res.status(404).json({
+          message:
+            "Media item not found",
+        });
+      }
+
+      // ------------------------------------------------------
+      // UPDATE MEDIA COUNT
+      // ------------------------------------------------------
+
+      memory.mediaCount =
+        Math.max(
+          0,
+          (memory.mediaCount || 1) - 1
+        );
+
+      // ------------------------------------------------------
+      // UPDATE COVER IMAGE
+      // ------------------------------------------------------
+
+      if (
+        memory.coverImage ===
+        removedMedia.url
+      ) {
+        const nextMedia =
+          memory.timeline
+            .flatMap(
+              (timeline) =>
+                timeline.media || []
+            )[0];
+
+        memory.coverImage =
+          nextMedia
+            ? nextMedia.url
+            : "";
+      }
+
+      await memory.save();
+
+      // ------------------------------------------------------
+      // DELETE FROM CLOUDINARY
+      // ------------------------------------------------------
+
+      if (removedMedia.publicId) {
+        try {
+          await cloudinary.uploader.destroy(
+            removedMedia.publicId,
+            {
+              resource_type: "auto",
+            }
+          );
+        } catch (err) {
+          console.error(
+            `Failed to delete Cloudinary file: ${removedMedia.publicId}`,
+            err.message
+          );
+        }
+      }
+
+      return res.json({
+        message:
+          "Media deleted",
+
+        memory,
+      });
+    } catch (error) {
+      console.error(
+        "Media deletion failed:",
+        error
+      );
+
+      return res.status(500).json({
+        message: error.message,
+      });
+    }
   }
-});
+);
+
+// ============================================================
+// DELETE MEMORY
+// DELETE /api/memories/:id
+// ============================================================
+router.delete(
+  "/:id",
+  protect,
+  async (req, res) => {
+    const userId =
+      req.user._id.toString();
+
+    const { id } = req.params;
+
+    try {
+      const memory =
+        await Memory.findOneAndDelete({
+          _id: id,
+          userId,
+        });
+
+      if (!memory) {
+        return res.status(404).json({
+          message:
+            "Memory not found",
+        });
+      }
+
+      // Get media from flat array first,
+      // then fallback to timeline.
+      const allMedia =
+        memory.media?.length
+          ? memory.media
+          : memory.timeline?.flatMap(
+              (timeline) =>
+                timeline.media || []
+            ) || [];
+
+      // ------------------------------------------------------
+      // DELETE CLOUDINARY FILES
+      // ------------------------------------------------------
+
+      for (const media of allMedia) {
+        if (!media.publicId) {
+          continue;
+        }
+
+        try {
+          await cloudinary.uploader.destroy(
+            media.publicId,
+            {
+              resource_type: "auto",
+            }
+          );
+        } catch (err) {
+          console.error(
+            `Failed to delete Cloudinary file: ${media.publicId}`,
+            err.message
+          );
+        }
+      }
+
+      return res.json({
+        message:
+          "Memory and associated media deleted successfully",
+      });
+    } catch (error) {
+      console.error(
+        "Memory deletion failed:",
+        error
+      );
+
+      return res.status(500).json({
+        message: error.message,
+      });
+    }
+  }
+);
 
 export default router;
