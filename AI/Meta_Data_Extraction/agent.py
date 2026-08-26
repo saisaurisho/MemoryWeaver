@@ -1,6 +1,7 @@
 import json
 
 from embed import generate_embedding
+from caption import generate_caption
 from yolo import detect_objects
 from facedemo import detect_faces
 from deepFace import detect_emotions
@@ -17,6 +18,7 @@ def analyze_image(image_path):
     result = {
         "image": image_path,
         "clip": None,
+        "caption": None,
         "objects": None,
         "faces": None,
         "emotions": None,
@@ -28,7 +30,7 @@ def analyze_image(image_path):
     # 1. CLIP
     # ------------------------------------------------
 
-    print("\n[1/6] Running CLIP...")
+    print("\n[1/7] Running CLIP...")
 
     try:
         result["clip"] = generate_embedding(image_path)
@@ -38,10 +40,23 @@ def analyze_image(image_path):
         }
 
     # ------------------------------------------------
-    # 2. YOLO
+    # 2. CAPTIONING (Florence-2)
     # ------------------------------------------------
 
-    print("\n[2/6] Running YOLO...")
+    print("\n[2/7] Running Captioning...")
+
+    try:
+        result["caption"] = generate_caption(image_path)
+    except Exception as e:
+        result["caption"] = {
+            "error": str(e)
+        }
+
+    # ------------------------------------------------
+    # 3. YOLO
+    # ------------------------------------------------
+
+    print("\n[3/7] Running YOLO...")
 
     try:
         result["objects"] = detect_objects(image_path)
@@ -51,10 +66,10 @@ def analyze_image(image_path):
         }
 
     # ------------------------------------------------
-    # 3. INSIGHTFACE
+    # 4. INSIGHTFACE
     # ------------------------------------------------
 
-    print("\n[3/6] Running InsightFace...")
+    print("\n[4/7] Running InsightFace...")
 
     try:
         result["faces"] = detect_faces(image_path)
@@ -64,10 +79,10 @@ def analyze_image(image_path):
         }
 
     # ------------------------------------------------
-    # 4. DEEPFACE
+    # 5. DEEPFACE
     # ------------------------------------------------
 
-    print("\n[4/6] Running DeepFace...")
+    print("\n[5/7] Running DeepFace...")
 
     try:
         result["emotions"] = detect_emotions(image_path)
@@ -77,10 +92,10 @@ def analyze_image(image_path):
         }
 
     # ------------------------------------------------
-    # 5. OCR
+    # 6. OCR
     # ------------------------------------------------
 
-    print("\n[5/6] Running OCR...")
+    print("\n[6/7] Running OCR...")
 
     try:
         result["ocr"] = extract_text(image_path)
@@ -90,10 +105,10 @@ def analyze_image(image_path):
         }
 
     # ------------------------------------------------
-    # 6. AESTHETIC
+    # 7. AESTHETIC
     # ------------------------------------------------
 
-    print("\n[6/6] Running Aesthetic Scoring...")
+    print("\n[7/7] Running Aesthetic Scoring...")
 
     try:
         result["aesthetic"] = calculate_aesthetic_score(image_path)

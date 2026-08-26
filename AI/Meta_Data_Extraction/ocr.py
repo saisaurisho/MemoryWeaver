@@ -1,5 +1,7 @@
 import os
 from image_loader import load_image_cv2
+import cv2
+
 # Disable the problematic PIR + oneDNN path
 os.environ["FLAGS_enable_pir_api"] = "0"
 
@@ -13,10 +15,24 @@ from paddleocr import PaddleOCR
 ocr = PaddleOCR(
     lang="en",
     enable_mkldnn=False,
+    cpu_threads=8,
     use_doc_orientation_classify=False,
     use_doc_unwarping=False,
     use_textline_orientation=False
 )
+
+
+# -------------------------------
+# Resize helper (shrink before OCR to cut detection cost)
+# -------------------------------
+
+def resize_for_ocr(img, max_side=1600):
+    h, w = img.shape[:2]
+    if max(h, w) <= max_side:
+        return img
+    scale = max_side / max(h, w)
+    new_w, new_h = int(w * scale), int(h * scale)
+    return cv2.resize(img, (new_w, new_h), interpolation=cv2.INTER_AREA)
 
 
 # -------------------------------
@@ -30,6 +46,8 @@ def extract_text(image):
     image_path = image
 
     img = load_image_cv2(image_path)
+    img = resize_for_ocr(img, max_side=1600)
+
     result = ocr.predict(img)
 
     texts = []
