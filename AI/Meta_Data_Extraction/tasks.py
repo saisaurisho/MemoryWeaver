@@ -21,22 +21,25 @@ def process_album(self, memory_id):
             print(f"[process_album] No images selected for {memory_id}")
             return {"memory_id": memory_id, "processed": 0}
 
-        print(f"[process_album] Stage 1 done. {len(selected_images)} images selected.")
+        total = len(selected_images)
+        print(f"[process_album] Stage 1 done. {total} images selected.")
 
         processed = 0
-        for item in selected_images:
+        for idx, item in enumerate(selected_images, start=1):
             image_id = item["id"]
             image_url = item["path"]
+
+            print(f"[process_album] Processing image {idx}/{total}: {image_id}")
 
             try:
                 metadata = analyze_image(image_url)
                 save_image_metadata(user_id, memory_id, image_id, image_url, metadata)
                 processed += 1
-                print(f"[process_album] Metadata saved for {image_id}")
+                print(f"[process_album] Metadata saved for {image_id} ({idx}/{total})")
             except Exception as e:
-                print(f"[process_album] Metadata extraction failed for {image_id}: {e}")
+                print(f"[process_album] Metadata extraction failed for {image_id} ({idx}/{total}): {e}")
 
-        print(f"[process_album] Done. {processed}/{len(selected_images)} processed.")
+        print(f"[process_album] Done. {processed}/{total} processed.")
         return {"memory_id": memory_id, "processed": processed}
 
     except Exception as exc:
