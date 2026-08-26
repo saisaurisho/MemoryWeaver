@@ -9,7 +9,7 @@ const router = express.Router();
 // @access  Private
 router.get("/", protect, async (req, res) => {
   const userId = req.user._id.toString();
-  const { q } = req.query;
+  const { q, memSpaceId } = req.query;
 
   if (!q) {
     return res.json({ memories: [], places: [], tags: [], people: [] });
@@ -21,8 +21,8 @@ router.get("/", protect, async (req, res) => {
   const queryRegex = new RegExp(escapeRegex(q), "i");
 
   try {
-    // Find memories matching search text
-    const memories = await Memory.find({
+    // Build memory query with MemSpace filtering if provided
+    const memoryQuery = {
       userId,
       $or: [
         { title: queryRegex },
@@ -31,7 +31,15 @@ router.get("/", protect, async (req, res) => {
         { location: queryRegex },
         { tags: queryRegex }
       ]
-    }).sort({ createdAt: -1 });
+    };
+
+    // If memSpaceId is provided, filter by it
+    if (memSpaceId) {
+      memoryQuery.memSpaceId = memSpaceId;
+    }
+
+    // Find memories matching search text
+    const memories = await Memory.find(memoryQuery).sort({ createdAt: -1 });
 
 
     // Extract unique places, tags, and people ids from matched memories

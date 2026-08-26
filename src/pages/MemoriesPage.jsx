@@ -1,13 +1,15 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
-import { Plus } from "lucide-react";
+import { Plus, Image as ImageIcon, Folder, HardDrive, Cloud, ChevronDown, ChevronUp } from "lucide-react";
 import AppLayout from "../components/layout/AppLayout";
 import MemoryCard from "../components/memory/MemoryCard";
+import SourceCard from "../components/memory/SourceCard";
 import Lightbox from "../components/common/Lightbox";
-import Toast from "../components/common/Toast";
 import { useMemSpace } from "../context/MemSpaceContext";
+import { useToast } from "../context/ToastContext";
 import { getMockAnswer } from "../data/askData";
 import { memoriesAPI, peopleAPI, placesAPI } from "../services/api";
+import { normalizeMemoryRecord, getMediaKind } from "../utils/media";
 
 const loadingMessages = [
   "Gathering Memories...",
@@ -21,18 +23,16 @@ function MemoriesPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { filterMemory, activeMemSpaceId, activeMemSpace } = useMemSpace();
+  const { success, error, info } = useToast();
   const initialQuery = searchParams.get("q") || "";
 
   // Standard Memories States
   const [searchTerm, setSearchTerm] = useState("");
-  const [selectedYear, setSelectedYear] = useState("All");
-  const [selectedLocation, setSelectedLocation] = useState("All");
   const [layout, setLayout] = useState("grid"); // grid | list
   const [sortOrder, setSortOrder] = useState("newest"); // newest | oldest
-  const [viewFilter, setViewFilter] = useState("all"); // all | favorites | archived
-  const [isMultiSelectActive, setIsMultiSelectActive] = useState(false);
-  const [selectedIds, setSelectedIds] = useState([]);
-  const [toast, setToast] = useState(null);
+  const [mediaTypeFilter, setMediaTypeFilter] = useState("all"); // all | image | video | audio | document | archive
+  const [memoryFilter, setMemoryFilter] = useState("all"); // all | favorites | archived
+  const [importsExpanded, setImportsExpanded] = useState(false);
 
   // AI Assistant States
   const [inputQuery, setInputQuery] = useState(initialQuery);
@@ -74,12 +74,7 @@ function MemoriesPage() {
     try {
       const data = await memoriesAPI.list(activeMemSpaceId);
       // Normalize _id to id
-      const normalized = data.map((m) => ({
-        ...m,
-        id: m._id,
-        favorite: m.isFavorite || false,
-        archived: m.isArchived || false
-      }));
+      const normalized = data.map((m) => normalizeMemoryRecord({ ...m, id: m._id }));
       setMemoriesList(normalized);
     } catch (err) {
       console.error("Failed to load memories", err);
@@ -113,10 +108,8 @@ function MemoriesPage() {
   }, [activeMemSpaceId]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    loadMemories();
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    loadPeopleAndPlaces();
+    setTimeout(() => loadMemories(), 0);
+    setTimeout(() => loadPeopleAndPlaces(), 0);
   }, [activeMemSpaceId, loadMemories, loadPeopleAndPlaces]);
 
   const dynamicChips = useMemo(() => {
@@ -164,91 +157,35 @@ function MemoriesPage() {
     return newChips;
   }, [filterMemory, memoriesList, people, places]);
 
-  // FIXED: AddMemoryModal already saves the memory to MongoDB itself via
-  // POST /api/memories/upload (see AddMemoryModal.jsx handleSubmit). It then
-  // calls onAdd(savedMemory) purely to let this page refresh its list —
-  // NOT as a request to create another memory.
-  //
-  // The previous version of this function called `memoriesAPI.create(newMem)`
-  // here, which hits POST /api/memories (the plain JSON-only create route)
-  // and inserted a SECOND document for the same album, with the same title/
-  // description but no media files attached. That's what caused every
-  // imported album to appear twice in the UI and twice in MongoDB.
-  //
-  // The fix: just reload the list from the server. Do not create anything.
-  const handleAddMemory = async () => {
-    await loadMemories();
+  // AddMemoryModal saves the memory via POST /api/memories/upload and calls onAdd with the saved memory
+  // We use optimistic update to add the new memory to the list immediately
+  const handleAddMemory = (newMemory) => {
+    setMemoriesList(prev => [
+      normalizeMemoryRecord({ ...newMemory, id: newMemory._id || newMemory.id }),
+      ...prev
+    ]);
   };
 
   const handleFavoriteToggle = async (id) => {
     const found = memoriesList.find((m) => m.id === id);
     if (!found) return;
+
+    // Optimistic update
+    const previousValue = found.favorite;
+    setMemoriesList(prev => 
+      prev.map(m => m.id === id ? { ...m, favorite: !previousValue } : m)
+    );
+
     try {
-      await memoriesAPI.update(id, { isFavorite: !found.favorite });
-      await loadMemories();
+      await memoriesAPI.update(id, { isFavorite: !previousValue });
+      success(previousValue ? "Removed from favorites" : "Added to favorites");
     } catch (err) {
       console.error("Failed to toggle favorite", err);
-    }
-  };
-
-  const handleArchiveToggle = async (id) => {
-    const found = memoriesList.find((m) => m.id === id);
-    if (!found) return;
-    try {
-      await memoriesAPI.update(id, { isArchived: !found.archived });
-      await loadMemories();
-    } catch (err) {
-      console.error("Failed to toggle archive", err);
-    }
-  };
-
-  const handleSelectToggle = (id) => {
-    setSelectedIds((prev) => 
-      prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]
-    );
-  };
-
-  const handleBulkDelete = async () => {
-    try {
-      for (const id of selectedIds) {
-        await memoriesAPI.delete(id);
-      }
-      await loadMemories();
-      setSelectedIds([]);
-      setIsMultiSelectActive(false);
-    } catch (err) {
-      console.error("Failed to bulk delete", err);
-    }
-  };
-
-  const handleBulkArchive = async () => {
-    try {
-      for (const id of selectedIds) {
-        await memoriesAPI.update(id, { isArchived: true });
-      }
-      await loadMemories();
-      setSelectedIds([]);
-      setIsMultiSelectActive(false);
-    } catch (err) {
-      console.error("Failed to bulk archive", err);
-    }
-  };
-
-  const handleShare = () => {
-    setToast({ message: "Share links generated for chosen memory assets!", type: "success" });
-  };
-
-  const handleMoveMemories = async (targetSpaceId) => {
-    if (!targetSpaceId) return;
-    try {
-      for (const id of selectedIds) {
-        await memoriesAPI.update(id, { memSpaceId: targetSpaceId });
-      }
-      await loadMemories();
-      setSelectedIds([]);
-      setIsMultiSelectActive(false);
-    } catch (err) {
-      console.error("Failed to move memories", err);
+      // Revert on error
+      setMemoriesList(prev => 
+        prev.map(m => m.id === id ? { ...m, favorite: previousValue } : m)
+      );
+      error("Failed to update favorite status");
     }
   };
 
@@ -288,6 +225,156 @@ function MemoriesPage() {
     handleAsk(inputQuery);
   };
 
+  // Calculate source statistics from memories
+  const calculateSourceStats = (memoriesData) => {
+    const stats = {
+      googlePhotos: { count: 0, size: 0, lastSync: "Never" },
+      googleDrive: { count: 0, size: 0, lastSync: "Never" },
+      localDevice: { count: 0, size: 0, lastSync: "Never" },
+      iCloud: { count: 0, size: 0, lastSync: "Never" }
+    };
+
+    let latestGooglePhotos = null;
+    let latestGoogleDrive = null;
+    let latestLocalDevice = null;
+    let latestICloud = null;
+
+    memoriesData.forEach(memory => {
+      const memorySource = memory.sources?.[0] || memory.source || "Device";
+      const mediaCount = memory.mediaCount || 0;
+      const size = memory.size || 0;
+      const createdAt = new Date(memory.createdAt || memory.date);
+      
+      if (memorySource === "Google Photos") {
+        stats.googlePhotos.count += mediaCount;
+        stats.googlePhotos.size += size;
+        if (!latestGooglePhotos || createdAt > latestGooglePhotos) {
+          latestGooglePhotos = createdAt;
+        }
+      } else if (memorySource === "Google Drive") {
+        stats.googleDrive.count += mediaCount;
+        stats.googleDrive.size += size;
+        if (!latestGoogleDrive || createdAt > latestGoogleDrive) {
+          latestGoogleDrive = createdAt;
+        }
+      } else if (memorySource === "Device") {
+        stats.localDevice.count += mediaCount;
+        stats.localDevice.size += size;
+        if (!latestLocalDevice || createdAt > latestLocalDevice) {
+          latestLocalDevice = createdAt;
+        }
+      } else if (memorySource === "iCloud" || memorySource === "iCloud Photos") {
+        stats.iCloud.count += mediaCount;
+        stats.iCloud.size += size;
+        if (!latestICloud || createdAt > latestICloud) {
+          latestICloud = createdAt;
+        }
+      }
+    });
+
+    const formatSize = (bytes) => {
+      if (bytes === 0) return "0 GB";
+      const gb = bytes / (1024 * 1024 * 1024);
+      return gb < 1 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${gb.toFixed(1)} GB`;
+    };
+
+    const formatLastSync = (date) => {
+      if (!date) return "Never";
+      const now = new Date();
+      const diff = now - date;
+      const minutes = Math.floor(diff / 60000);
+      const hours = Math.floor(diff / 3600000);
+      const days = Math.floor(diff / 86400000);
+
+      if (minutes < 1) return "Just now";
+      if (minutes < 60) return `${minutes} minute${minutes > 1 ? "s" : ""} ago`;
+      if (hours < 24) return `${hours} hour${hours > 1 ? "s" : ""} ago`;
+      if (days < 7) return `${days} day${days > 1 ? "s" : ""} ago`;
+      return date.toLocaleDateString();
+    };
+
+    stats.googlePhotos.size = formatSize(stats.googlePhotos.size);
+    stats.googlePhotos.lastSync = formatLastSync(latestGooglePhotos);
+    stats.googleDrive.size = formatSize(stats.googleDrive.size);
+    stats.googleDrive.lastSync = formatLastSync(latestGoogleDrive);
+    stats.localDevice.size = formatSize(stats.localDevice.size);
+    stats.localDevice.lastSync = formatLastSync(latestLocalDevice);
+    stats.iCloud.size = formatSize(stats.iCloud.size);
+    stats.iCloud.lastSync = formatLastSync(latestICloud);
+
+    return stats;
+  };
+
+  const [imports, setImports] = useState([]);
+
+  // Update imports when memories change
+  useEffect(() => {
+    const stats = calculateSourceStats(memoriesList);
+    const updatedImports = [
+      {
+        id: 1,
+        name: "Google Photos",
+        category: "Cloud Service",
+        description: "Import photos and albums from your Google Photos library with full metadata preservation.",
+        icon: <ImageIcon size={24} strokeWidth={2} />,
+        status: stats.googlePhotos.count > 0 ? "Connected" : "Not Connected",
+        badgeColor: stats.googlePhotos.count > 0 ? "green" : "gray",
+        connectedAccount: stats.googlePhotos.count > 0 ? "Connected" : "N/A",
+        itemsSynced: stats.googlePhotos.count,
+        size: stats.googlePhotos.size,
+        lastSynced: stats.googlePhotos.lastSync
+      },
+      {
+        id: 2,
+        name: "Google Drive",
+        category: "Cloud Storage",
+        description: "Sync folders and documents from Google Drive with automatic OCR for text extraction.",
+        icon: <Folder size={24} strokeWidth={2} />,
+        status: stats.googleDrive.count > 0 ? "Connected" : "Not Connected",
+        badgeColor: stats.googleDrive.count > 0 ? "green" : "gray",
+        connectedAccount: stats.googleDrive.count > 0 ? "Connected" : "N/A",
+        itemsSynced: stats.googleDrive.count,
+        size: stats.googleDrive.size,
+        lastSynced: stats.googleDrive.lastSync
+      },
+      {
+        id: 3,
+        name: "Local Device",
+        category: "Direct Upload",
+        description: "Upload photos directly from your computer or mobile device with drag-and-drop support.",
+        icon: <HardDrive size={24} strokeWidth={2} />,
+        status: stats.localDevice.count > 0 ? "Connected" : "Not Connected",
+        badgeColor: stats.localDevice.count > 0 ? "green" : "gray",
+        connectedAccount: "This Device",
+        itemsSynced: stats.localDevice.count,
+        size: stats.localDevice.size,
+        lastSynced: stats.localDevice.lastSync
+      },
+      {
+        id: 4,
+        name: "iCloud Photos",
+        category: "Cloud Service",
+        description: "Import from your Apple iCloud Photos library with original quality and EXIF data.",
+        icon: <Cloud size={24} strokeWidth={2} />,
+        status: stats.iCloud.count > 0 ? "Connected" : "Not Connected",
+        badgeColor: stats.iCloud.count > 0 ? "green" : "gray",
+        connectedAccount: stats.iCloud.count > 0 ? "Connected" : "N/A",
+        itemsSynced: stats.iCloud.count,
+        size: stats.iCloud.size,
+        lastSynced: stats.iCloud.lastSync
+      }
+    ];
+    setTimeout(() => setImports(updatedImports), 0);
+  }, [memoriesList]);
+
+  const handleSync = (sourceName) => {
+    success(`Successfully synced ${sourceName}!`);
+  };
+
+  const handleConnect = (sourceName) => {
+    info(`Initiating connection to ${sourceName}...`);
+  };
+
   // Standard Filtering pipeline
   const filteredMemories = memoriesList
     .filter((m) => {
@@ -298,18 +385,16 @@ function MemoriesPage() {
         m.location.toLowerCase().includes(searchTerm.toLowerCase()) ||
         m.description.toLowerCase().includes(searchTerm.toLowerCase());
 
-      const matchesYear =
-        selectedYear === "All" || m.dateFormatted.includes(selectedYear);
-
-      const matchesLocation =
-        selectedLocation === "All" || m.location.includes(selectedLocation);
+      const mediaKinds = (m.media && m.media.length > 0 ? m.media : []).map((media) => getMediaKind(media));
+      const matchesMediaType =
+        mediaTypeFilter === "all" || mediaKinds.includes(mediaTypeFilter);
 
       const matchesFilter =
-        viewFilter === "all" ? !m.archived :
-        viewFilter === "favorites" ? m.favorite && !m.archived :
-        viewFilter === "archived" ? m.archived : true;
+        memoryFilter === "all" ? true :
+        memoryFilter === "favorites" ? m.favorite && !m.archived :
+        memoryFilter === "archived" ? m.archived : true;
 
-      return matchesSpace && matchesSearch && matchesYear && matchesLocation && matchesFilter;
+      return matchesSpace && matchesSearch && matchesMediaType && matchesFilter;
     })
     .sort((a, b) => {
       const dateA = a.startDate || a.dateFormatted;
@@ -607,8 +692,9 @@ function MemoriesPage() {
         </div>
       )}
 
-      {/* 3. STANDARD FILTERS & ACTIONS (LAYERED CARD) */}
-      <div 
+      {/* 3. Search, filters, and view controls */}
+      <div
+        className="memories-section"
         style={{
           background: "var(--bg-card)",
           border: "1px solid var(--border-color)",
@@ -618,9 +704,15 @@ function MemoriesPage() {
           marginBottom: "25px"
         }}
       >
-        <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
-          <div style={{ display: "flex", gap: "1rem", width: "100%" }}>
-            <div className="search-input-group" style={{ flexGrow: 1 }}>
+        <div
+          className="memories-controls"
+          style={{
+            padding: "24px",
+            borderBottom: "1px solid var(--border-color-subtle)"
+          }}
+        >
+          <div className="memories-controls-row">
+          <div className="search-input-group memories-controls-search">
               <span className="search-icon" style={{ display: "flex", alignItems: "center" }}>
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                   <circle cx="11" cy="11" r="8"></circle>
@@ -643,50 +735,10 @@ function MemoriesPage() {
               )}
             </div>
 
-            <div style={{ display: "flex", gap: "0.5rem" }}>
-              <button 
-                className={`secondary-button compact ${layout === "grid" ? "active" : ""}`}
-                onClick={() => setLayout("grid")}
-                style={{ background: layout === "grid" ? "var(--accent-transparent)" : "none", border: "1px solid var(--border-color)" }}
-              >
-                Grid
-              </button>
-              <button 
-                className={`secondary-button compact ${layout === "list" ? "active" : ""}`}
-                onClick={() => setLayout("list")}
-                style={{ background: layout === "list" ? "var(--accent-transparent)" : "none", border: "1px solid var(--border-color)" }}
-              >
-                List
-              </button>
-            </div>
-          </div>
-
-          <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "1rem" }}>
-            <div className="filter-dropdowns" style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-              <select
-                value={selectedYear}
-                onChange={(e) => setSelectedYear(e.target.value)}
-                className="filter-select"
-              >
-                <option value="All">All Years</option>
-                <option value="2026">2026</option>
-                <option value="2025">2025</option>
-              </select>
-
-              <select
-                value={selectedLocation}
-                onChange={(e) => setSelectedLocation(e.target.value)}
-                className="filter-select"
-              >
-                <option value="All">All Locations</option>
-                <option value="Goa">Goa</option>
-                <option value="Hyderabad">Hyderabad</option>
-                <option value="Warangal">Warangal</option>
-                <option value="Vizag">Vizag</option>
-              </select>
-
+          <div className="filter-dropdowns memories-controls-filters">
               <select
                 value={sortOrder}
+                aria-label="Sort memories"
                 onChange={(e) => setSortOrder(e.target.value)}
                 className="filter-select"
               >
@@ -695,86 +747,71 @@ function MemoriesPage() {
               </select>
 
               <select
-                value={viewFilter}
-                onChange={(e) => setViewFilter(e.target.value)}
+                value={mediaTypeFilter}
+                onChange={(e) => setMediaTypeFilter(e.target.value)}
+                aria-label="Filter by media type"
                 className="filter-select"
               >
-                <option value="all">Active Memories</option>
+                <option value="all">All Media</option>
+                <option value="image">Photos</option>
+                <option value="video">Videos</option>
+                <option value="audio">Audio</option>
+                <option value="document">Documents</option>
+                <option value="archive">Archives</option>
+              </select>
+
+              <select
+                value={memoryFilter}
+                onChange={(e) => setMemoryFilter(e.target.value)}
+                aria-label="Filter by memory status"
+                className="filter-select"
+              >
+                <option value="all">All Memories</option>
                 <option value="favorites">Favorites</option>
                 <option value="archived">Archived</option>
               </select>
-            </div>
+          </div>
 
-            <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
-              {isMultiSelectActive ? (
-                <>
-                  <select 
-                    onChange={(e) => {
-                      handleMoveMemories(e.target.value);
-                      e.target.value = "";
-                    }}
-                    style={{
-                      padding: "6px",
-                      background: "var(--bg-tertiary)",
-                      color: "var(--text-primary)",
-                      border: "1px solid var(--border-color)",
-                      borderRadius: "4px",
-                      fontSize: "12px",
-                      cursor: "pointer"
-                    }}
-                  >
-                    <option value="">Move selected to...</option>
-                    <option value="personal">Personal Space</option>
-                    <option value="family">Family Space</option>
-                    <option value="friends">Friend Crew</option>
-                    <option value="work">Office Portal</option>
-                  </select>
-                  <button className="secondary-button compact" onClick={() => { setIsMultiSelectActive(false); setSelectedIds([]); }}>
-                    Cancel
-                  </button>
-                  <button className="primary-button compact" onClick={handleBulkArchive} disabled={selectedIds.length === 0}>
-                    Archive ({selectedIds.length})
-                  </button>
-                  <button className="primary-button compact" onClick={handleBulkDelete} disabled={selectedIds.length === 0} style={{ background: "#ef4444" }}>
-                    Delete ({selectedIds.length})
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button className="secondary-button compact" onClick={() => setIsMultiSelectActive(true)}>
-                    Select Multiple
-                  </button>
-                  <button className="primary-button compact" onClick={handleShare}>
-                    Share Catalog
-                  </button>
-                </>
-              )}
-            </div>
+          <div className="memories-view-controls">
+            <button
+              className={`secondary-button compact ${layout === "grid" ? "active" : ""}`}
+              type="button"
+              onClick={() => setLayout("grid")}
+              style={{ background: layout === "grid" ? "var(--accent-transparent)" : "none", border: "1px solid var(--border-color)" }}
+            >
+              Grid
+            </button>
+            <button
+              className={`secondary-button compact ${layout === "list" ? "active" : ""}`}
+              type="button"
+              onClick={() => setLayout("list")}
+              style={{ background: layout === "list" ? "var(--accent-transparent)" : "none", border: "1px solid var(--border-color)" }}
+            >
+              List
+            </button>
+          </div>
           </div>
         </div>
-      </div>
 
-      {/* 4. RESULTS SECTION */}
-      <div 
-        style={{
-          background: "var(--bg-card)",
-          border: "1px solid var(--border-color)",
-          borderRadius: "20px",
-          padding: "24px",
-          boxShadow: "0 12px 35px rgba(0,0,0,0.04)",
-          marginBottom: "25px"
-        }}
-      >
+      {/* 4. YOUR MEMORIES */}
+      <div className="memories-results" style={{ padding: "24px" }}>
         <div className="results-meta-header" style={{ marginBottom: "1.5rem" }}>
-          <span style={{ color: "var(--text-secondary)" }}>
-            {isLoadingMemories ? (
-              "Loading memories..."
-            ) : memoriesError ? (
-              <span style={{ color: "#ef4444" }}>Error: {memoriesError}</span>
-            ) : (
-              `Showing <strong>${filteredMemories.length}</strong> reconstructed memories`
-            )}
-          </span>
+          <div className="memories-library-heading">
+            <div>
+              <div className="memories-library-title-row">
+                <span className="memories-library-title">Total memories in  this MemSpace </span>
+                <span className="memories-library-count" aria-label={`${filteredMemories.length} memories`}>
+                  {filteredMemories.length}
+                </span>
+              </div>
+              
+            </div>
+          </div>
+          {isLoadingMemories ? (
+            <span className="memories-library-status">Loading memories...</span>
+          ) : memoriesError ? (
+            <span className="memories-library-status error">Error: {memoriesError}</span>
+          ) : null}
         </div>
 
         {isLoadingMemories ? (
@@ -808,45 +845,65 @@ function MemoriesPage() {
             </div>
           </div>
         ) : filteredMemories.length > 0 ? (
-          <div 
-            className="memories-container"
-            style={{
-              display: "grid",
-              gridTemplateColumns: layout === "grid" ? "repeat(auto-fill, minmax(280px, 1fr))" : "1fr",
-              gap: "1.5rem"
-            }}
-          >
+          <div className={`memories-container memory-library-grid ${layout === "list" ? "memory-library-list" : ""}`}>
             {filteredMemories.map((mem) => (
-              <MemoryCard 
-                key={mem.id} 
-                memory={mem} 
+              <MemoryCard
+                key={mem.id}
+                memory={mem}
                 layout={layout}
-                isMultiSelectActive={isMultiSelectActive}
-                isSelected={selectedIds.includes(mem.id)}
-                onSelectToggle={handleSelectToggle}
+                presentation="library"
                 onFavoriteToggle={handleFavoriteToggle}
-                onArchiveToggle={handleArchiveToggle}
               />
             ))}
           </div>
         ) : (
-          <div className="empty-state-container">
-            <div className="empty-state-icon-ring">
-              <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+          <div className="empty-state-container" style={{
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "80px 40px",
+            textAlign: "center",
+            minHeight: "300px"
+          }}>
+            <div style={{
+              width: "64px",
+              height: "64px",
+              borderRadius: "50%",
+              background: "var(--accent-transparent)",
+              border: "1px solid var(--accent-border)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              marginBottom: "20px"
+            }}>
+              <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: "var(--accent-primary)" }}>
                 <rect x="3" y="3" width="18" height="18" rx="2" />
                 <path d="m3 9 9-6 9 6" />
                 <path d="M9 22V12h6v10" />
               </svg>
             </div>
-            <h3 className="empty-state-title">
+            <h3 className="empty-state-title" style={{
+              fontFamily: "DM Serif Display, serif",
+              fontSize: "1.5rem",
+              color: "var(--text-primary)",
+              fontWeight: "400",
+              margin: "0 0 12px 0"
+            }}>
               {memoriesList.length === 0 
                 ? `No memories in ${activeMemSpace?.name || "this MemSpace"} yet` 
                 : "No memories match your search"}
             </h3>
-            <p className="empty-state-body">
+            <p className="empty-state-body" style={{
+              fontSize: "0.95rem",
+              color: "var(--text-secondary)",
+              maxWidth: "400px",
+              lineHeight: "1.6",
+              margin: "0 0 24px 0"
+            }}>
               {memoriesList.length === 0
                 ? "Start preserving your first moment in this MemSpace."
-                : "Try adjusting your filters, search terms, or clearing the current selection to see more results."}
+                : "Try adjusting your filters or search terms to see more results."}
             </p>
             <div className="empty-state-actions">
               {memoriesList.length === 0 ? (
@@ -854,10 +911,10 @@ function MemoriesPage() {
                   <Plus size={14} strokeWidth={2} /> Add Memory
                 </button>
               ) : (
-                (searchTerm || selectedYear !== "All" || selectedLocation !== "All" || viewFilter !== "all") && (
+                (searchTerm || mediaTypeFilter !== "all" || memoryFilter !== "all") && (
                   <button
                     className="secondary-button compact"
-                    onClick={() => { setSearchTerm(""); setSelectedYear("All"); setSelectedLocation("All"); setViewFilter("all"); }}
+                    onClick={() => { setSearchTerm(""); setMediaTypeFilter("all"); setMemoryFilter("all"); }}
                   >
                     Clear All Filters
                   </button>
@@ -867,6 +924,7 @@ function MemoriesPage() {
           </div>
         )}
 
+      </div>
       </div>
 
       {/* 5. AI STORY GENERATOR (LAYERED CARD) */}
@@ -950,10 +1008,107 @@ function MemoriesPage() {
         )}
       </div>
 
+      {/* 6. CONNECTED SOURCES (ACCORDION) */}
+      <div 
+        style={{
+          background: "var(--bg-card)",
+          border: "1px solid var(--border-color)",
+          borderRadius: "20px",
+          boxShadow: "0 12px 35px rgba(0,0,0,0.04)",
+          marginBottom: "30px",
+          overflow: "hidden"
+        }}
+      >
+        {/* Accordion Header */}
+        <div
+          onClick={() => setImportsExpanded(!importsExpanded)}
+          style={{
+            padding: "20px 24px",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            cursor: "pointer",
+            transition: "background 0.2s ease"
+          }}
+          onMouseOver={(e) => {
+            e.currentTarget.style.background = "var(--bg-tertiary)";
+          }}
+          onMouseOut={(e) => {
+            e.currentTarget.style.background = "transparent";
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+            <span style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "6px",
+              fontSize: "0.75rem",
+              fontWeight: "700",
+              letterSpacing: "1px",
+              color: "var(--accent-primary)",
+              background: "var(--accent-transparent)",
+              padding: "4px 10px",
+              borderRadius: "20px",
+              fontFamily: "Manrope, sans-serif"
+            }}>
+              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/>
+              </svg>
+              CONNECTED SOURCES
+            </span>
+            <h3 style={{ fontFamily: "DM Serif Display, serif", fontSize: "1.25rem", color: "var(--text-primary)", fontWeight: "400", margin: 0 }}>
+              Import Sources
+            </h3>
+          </div>
+          <div style={{
+            width: "32px",
+            height: "32px",
+            borderRadius: "50%",
+            background: "var(--bg-tertiary)",
+            border: "1px solid var(--border-color)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            transition: "transform 0.3s ease",
+            transform: importsExpanded ? "rotate(180deg)" : "rotate(0deg)"
+          }}>
+            {importsExpanded ? <ChevronUp size={18} strokeWidth={2} style={{ color: "var(--text-secondary)" }} /> : <ChevronDown size={18} strokeWidth={2} style={{ color: "var(--text-secondary)" }} />}
+          </div>
+        </div>
+
+        {/* Accordion Content */}
+        {importsExpanded && (
+          <div style={{
+            padding: "0 24px 24px",
+            borderTop: "1px solid var(--border-color-subtle)",
+            animation: "slideDown 0.3s ease"
+          }}>
+            <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem", marginBottom: "20px", marginTop: "16px" }}>
+              Statistics for connected cloud services and local storage in
+              <strong style={{ color: "var(--text-primary)" }}> {activeMemSpace?.name || "current MemSpace"}</strong>
+            </p>
+
+            <div style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fill, minmax(350px, 1fr))",
+              gap: "20px"
+            }}>
+              {imports.map((source) => (
+                <SourceCard
+                  key={source.id}
+                  source={source}
+                  onSync={handleSync}
+                  onConnect={handleConnect}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
       {selectedMedia && (
         <Lightbox item={selectedMedia} onClose={() => setSelectedMedia(null)} />
       )}
-      <Toast message={toast?.message} type={toast?.type} onClose={() => setToast(null)} />
     </AppLayout>
   );
 }

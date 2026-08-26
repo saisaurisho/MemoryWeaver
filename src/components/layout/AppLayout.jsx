@@ -3,12 +3,12 @@ import Sidebar from "./Sidebar";
 import PageHeader from "./PageHeader";
 import SearchModal from "../common/SearchModal";
 import AddMemoryModal from "../common/AddMemoryModal";
-import Toast from "../common/Toast";
+import { useToast } from "../../context/ToastContext";
 
-function AppLayout({ children, title, subtitle, onAddMemory }) {
+function AppLayout({ children, title, subtitle, onAddMemory, className }) {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [toast, setToast] = useState(null);
+  const { success } = useToast();
 
   // Keyboard shortcut ⌘K or Ctrl+K for search
   useEffect(() => {
@@ -24,11 +24,11 @@ function AppLayout({ children, title, subtitle, onAddMemory }) {
 
   const handleMemoryAdded = (newMemory) => {
     if (onAddMemory) onAddMemory(newMemory);
-    setToast({ message: `Memory "${newMemory.title}" created successfully!`, type: "success" });
+    success(`Memory "${newMemory.title}" created successfully!`);
   };
 
   return (
-    <div className="dashboard-layout">
+    <div className={`dashboard-layout ${className || ""}`}>
       <Sidebar />
 
       <main className="dashboard-main">
@@ -53,12 +53,6 @@ function AppLayout({ children, title, subtitle, onAddMemory }) {
         isOpen={isAddModalOpen}
         onClose={() => setIsAddModalOpen(false)}
         onAdd={handleMemoryAdded}
-      />
-
-      <Toast
-        message={toast?.message}
-        type={toast?.type}
-        onClose={() => setToast(null)}
       />
     </div>
   );

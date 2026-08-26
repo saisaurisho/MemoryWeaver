@@ -16,7 +16,7 @@ export const setToken = (token) => {
 export const isAuthenticated = () => !!getToken();
 
 // Helper to handle fetch responses and parse errors
-async function handleResponse(response) {
+export async function handleResponse(response) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const errorMsg = data.message || "An unexpected error occurred.";
@@ -322,6 +322,30 @@ export const memoriesAPI = {
     return handleResponse(response);
   },
 
+  addMedia: async (id, files) => {
+    const token = getToken();
+    const formData = new FormData();
+    files.forEach((file) => {
+      formData.append("media", file);
+    });
+
+    const response = await fetch(`${API_URL}/memories/${id}/media`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: formData,
+    });
+    return handleResponse(response);
+  },
+
+  deleteMedia: async (id, mediaId) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/memories/${id}/media/${mediaId}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return handleResponse(response);
+  },
+
   getRestrictions: async (id) => {
     const token = getToken();
     const response = await fetch(`${API_URL}/memories/${id}/restrictions`, {
@@ -468,9 +492,12 @@ export const placesAPI = {
 };
 
 export const searchAPI = {
-  query: async (q) => {
+  query: async (q, memSpaceId) => {
     const token = getToken();
-    const response = await fetch(`${API_URL}/search?q=${encodeURIComponent(q)}`, {
+    const url = memSpaceId 
+      ? `${API_URL}/search?q=${encodeURIComponent(q)}&memSpaceId=${memSpaceId}`
+      : `${API_URL}/search?q=${encodeURIComponent(q)}`;
+    const response = await fetch(url, {
       headers: { Authorization: `Bearer ${token}` }
     });
     return handleResponse(response);
@@ -644,5 +671,46 @@ export const eventsAPI = {
       headers: { Authorization: `Bearer ${token}` }
     });
     return handleResponse(response);
+  },
+
+  get: async (key, memSpaceId) => {
+    const token = getToken();
+    if (!memSpaceId) {
+      throw new Error("memSpaceId is required");
+    }
+    const url = `${API_URL}/places/${key}?memSpaceId=${memSpaceId}`;
+    const response = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    return handleResponse(response);
   }
+};
+
+// RAG (Retrieval-Augmented Generation) API - for AI workspace
+export { ragAPI } from "./ragAPI";
+
+// Voice / Speech-to-Text API
+// POST /api/voice/transcribe  → { transcript, language, duration }
+export const voiceAPI = {
+  /**
+   * Send a recorded audio Blob to the backend for transcription.
+   *
+   * @param {Blob}   audioBlob    - The raw recorded audio Blob
+   * @param {string} [language]  - BCP-47 tag, e.g. "en" (default)
+   * @returns {Promise<{ transcript: string, language: string, duration: number|null }>}
+   */
+  transcribe: async (audioBlob, language = "en") => {
+    const token = getToken();
+    const formData = new FormData();
+    formData.append("audio", audioBlob, "recording.webm");
+    formData.append("lang",  language);
+
+    // Do NOT set Content-Type manually — browser sets it with the correct boundary
+    const response = await fetch(`${API_URL}/voice/transcribe`, {
+      method:  "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body:    formData,
+    });
+    return handleResponse(response);
+  },
 };

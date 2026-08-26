@@ -3,16 +3,16 @@ import { useNavigate } from "react-router-dom";
 import AppLayout from "../components/layout/AppLayout";
 import { authAPI } from "../services/api";
 import { useMemSpace } from "../context/MemSpaceContext";
+import { useToast } from "../context/ToastContext";
 import { Loader2, User, Mail, Calendar, BookOpen, LogOut, Trash2, Camera, Check, X, Upload, MapPin, Image as ImageIcon, Edit3, Plus, Eye, EyeOff } from "lucide-react";
-import Toast from "../components/common/Toast";
 
 function ProfilePage() {
   const navigate = useNavigate();
   const { resolvedActiveMemSpaceId, setActiveMemSpaceId } = useMemSpace();
+  const { success, error: toastError, info } = useToast();
   const [userProfile, setUserProfile] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
-  const [toast, setToast] = useState(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [statistics, setStatistics] = useState({
     totalMemories: 0,
@@ -175,7 +175,7 @@ function ProfilePage() {
 
   function handleLogout() {
     authAPI.logout();
-    setToast({ message: "Logged out successfully!", type: "success" });
+    success("Logged out successfully!");
     // Navigate immediately after logout to prevent access to protected routes
     navigate("/login");
   }
@@ -183,12 +183,12 @@ function ProfilePage() {
   async function handleDeleteAccount() {
     try {
       await authAPI.deleteAccount();
-      setToast({ message: "Your account has been deleted.", type: "success" });
+      success("Your account has been deleted.");
       setShowDeleteConfirm(false);
       authAPI.logout();
       setTimeout(() => navigate("/"), 1500);
     } catch (err) {
-      setToast({ message: err.message || "Failed to delete account.", type: "error" });
+      toastError(err.message || "Failed to delete account.");
     }
   }
 
@@ -217,7 +217,7 @@ function ProfilePage() {
   // Helper to handle MemSpace switching
   const handleMemSpaceClick = (memSpaceId) => {
     setActiveMemSpaceId(memSpaceId);
-    setToast({ message: "Switched to selected MemSpace", type: "success" });
+    success("Switched to selected MemSpace");
   };
 
   // Helper to handle memory navigation
@@ -228,7 +228,7 @@ function ProfilePage() {
   // Edit handlers
   const handleNameSave = async () => {
     if (!nameValue.trim()) {
-      setToast({ message: "Name cannot be empty", type: "error" });
+      toastError("Name cannot be empty");
       return;
     }
 
@@ -238,10 +238,10 @@ function ProfilePage() {
       if (result.user) {
         setUserProfile(result.user);
         setShowNameEdit(false);
-        setToast({ message: "Name updated successfully", type: "success" });
+        success("Name updated successfully");
       }
     } catch (err) {
-      setToast({ message: err.message || "Failed to update name", type: "error" });
+      toastError(err.message || "Failed to update name");
     } finally {
       setIsSaving(false);
     }
@@ -251,18 +251,18 @@ function ProfilePage() {
     const nextEmail = emailValue.trim().toLowerCase();
 
     if (!nextEmail) {
-      setToast({ message: "Email cannot be empty", type: "error" });
+      toastError("Email cannot be empty");
       return;
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(nextEmail)) {
-      setToast({ message: "Please enter a valid email address", type: "error" });
+      toastError("Please enter a valid email address");
       return;
     }
 
     if (nextEmail === String(userProfile?.email || "").toLowerCase()) {
-      setToast({ message: "No email changes were made", type: "info" });
+      info("No email changes were made");
       setShowEmailEdit(false);
       setEmailCurrentPassword("");
       return;
@@ -273,7 +273,7 @@ function ProfilePage() {
       : true;
 
     if (hasPasswordAuth && !emailCurrentPassword) {
-      setToast({ message: "Current password is required to change your email", type: "error" });
+      toastError("Current password is required to change your email");
       return;
     }
 
@@ -289,11 +289,11 @@ function ProfilePage() {
         setEmailValue(result.user.email || nextEmail);
         setEmailCurrentPassword("");
         setShowEmailEdit(false);
-        setToast({ message: "Email updated successfully", type: "success" });
+        success("Email updated successfully");
       }
     } catch (err) {
       setEmailCurrentPassword("");
-      setToast({ message: err.message || "Failed to update email", type: "error" });
+      toastError(err.message || "Failed to update email");
     } finally {
       setIsSaving(false);
     }
@@ -309,7 +309,7 @@ function ProfilePage() {
           setUserProfile(result.user);
           setShowAvatarEdit(false);
           setAvatarFile(null);
-          setToast({ message: "Avatar updated successfully", type: "success" });
+          success("Avatar updated successfully");
         }
       } else if (avatarPreview === "") {
         // Remove avatar
@@ -317,15 +317,15 @@ function ProfilePage() {
         if (result.user) {
           setUserProfile(result.user);
           setShowAvatarEdit(false);
-          setToast({ message: "Avatar removed successfully", type: "success" });
+          success("Avatar removed successfully");
         }
       } else {
         // Keep existing avatar
         setShowAvatarEdit(false);
-        setToast({ message: "No changes made", type: "info" });
+        info("No changes made");
       }
     } catch (err) {
-      setToast({ message: err.message || "Failed to update avatar", type: "error" });
+      toastError(err.message || "Failed to update avatar");
     } finally {
       setIsSaving(false);
     }
@@ -338,13 +338,13 @@ function ProfilePage() {
     // Validate file type
     const allowedTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
     if (!allowedTypes.includes(file.type)) {
-      setToast({ message: "Please select a JPG, PNG, WEBP, or GIF image", type: "error" });
+      toastError("Please select a JPG, PNG, WEBP, or GIF image");
       return;
     }
 
     // Validate file size (max 5MB)
     if (file.size > 5 * 1024 * 1024) {
-      setToast({ message: "File size must be less than 5MB", type: "error" });
+      toastError("File size must be less than 5MB");
       return;
     }
 
@@ -1007,7 +1007,7 @@ function ProfilePage() {
                   if (confirmation === 'DELETE') {
                     handleDeleteAccount();
                   } else {
-                    setToast({ message: "Please type DELETE to confirm", type: "error" });
+                    toastError("Please type DELETE to confirm");
                   }
                 }}
                 style={{ background: "linear-gradient(135deg, #ef4444, #b91c1c)", borderColor: "rgba(239,68,68,0.2)" }}
@@ -1323,9 +1323,9 @@ function ProfilePage() {
                       await handleEmailSave();
                     }
                     setShowEditProfile(false);
-                    setToast({ message: "Profile updated successfully", type: "success" });
+                    success("Profile updated successfully");
                   } catch (err) {
-                    setToast({ message: err.message || "Failed to update profile", type: "error" });
+                    toastError(err.message || "Failed to update profile");
                   } finally {
                     setIsSaving(false);
                   }
@@ -1453,8 +1453,6 @@ function ProfilePage() {
           to { transform: rotate(360deg); }
         }
       `}</style>
-
-      <Toast message={toast?.message} type={toast?.type} onClose={() => setToast(null)} />
     </AppLayout>
   );
 }

@@ -8,7 +8,7 @@ const PlaceSchema = new mongoose.Schema(
     },
     memSpaceId: {
       type: String,
-      required: true,
+      required: false,
     },
     key: {
       type: String,

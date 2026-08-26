@@ -6,21 +6,14 @@ import { useMemSpace } from "../context/MemSpaceContext";
 import { placesAPI, memoriesAPI } from "../services/api";
 import { MapContainer, TileLayer, Marker, Popup, useMap } from "react-leaflet";
 import L from "leaflet";
-import "leaflet/dist/leaflet.css";
 
-// Fix leaflet icon issue in React
-import icon from "leaflet/dist/images/marker-icon.png";
-import iconShadow from "leaflet/dist/images/marker-shadow.png";
-
-let DefaultIcon = L.icon({
-  iconUrl: icon,
-  shadowUrl: iconShadow,
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
-  popupAnchor: [1, -34],
-  shadowSize: [41, 41]
+// Fix leaflet icon issue in React by setting icon URLs directly
+delete L.Icon.Default.prototype._getIconUrl;
+L.Icon.Default.mergeOptions({
+  iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
+  iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
+  shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
 });
-L.Marker.prototype.options.icon = DefaultIcon;
 
 // Component to handle map centering logic
 function MapController({ places, memories, filterMemory }) {
@@ -85,6 +78,7 @@ function MapController({ places, memories, filterMemory }) {
         map.invalidateSize();
       }, 200);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map]); // Only depend on map instance, not data changes
 
   return null;
@@ -112,8 +106,7 @@ function PlacesPage() {
         ]);
         setPlaces(placesData.map((p) => ({ ...p, id: p.key || p._id })));
         setMemories(memoriesData.map((m) => ({ ...m, id: m._id })));
-      } catch (err) {
-        console.error("Failed to fetch data for places page", err);
+      } catch {
         setPlaces([]);
         setMemories([]);
       } finally {
@@ -316,7 +309,7 @@ function PlacesPage() {
               </button>
               <button 
                 className="primary-button compact" 
-                onClick={() => navigate("/sources")}
+                onClick={() => navigate("/ask-memory-weaver")}
                 style={{ padding: "8px 16px" }}
               >
                 Import Photos

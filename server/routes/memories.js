@@ -8,6 +8,7 @@ import {
   getAlbumUrlPath,
   uploadBufferToCloudinary,
 } from "../middleware/upload.js";
+import { getMediaItems, selectBestCoverMedia, countUniqueMediaItems } from "../utils/media.js";
 
 const router = express.Router();
 
@@ -200,8 +201,11 @@ router.post(
           url: result.secure_url,
           publicId: result.public_id,
           caption: file.originalname,
+          originalname: file.originalname, // Preserve original filename for type detection
           source,
           timestamp: new Date().toISOString(),
+          mimeType: file.mimetype,
+          resourceType: result.resource_type || "auto",
         };
       };
 
@@ -240,6 +244,9 @@ router.post(
         });
       }
 
+      const coverMedia = selectBestCoverMedia({ media: allMediaItems, timeline: [{ media: allMediaItems }] });
+      const mediaCount = allMediaItems.length;
+
       let memory;
       try {
         memory = await Memory.create({
@@ -248,10 +255,12 @@ router.post(
           memSpaceId,
           title: album.trim(),
           description: description?.trim() || `Imported album "${album.trim()}"`,
-          coverImage: allMediaItems[0].url,
+          coverImage: coverMedia?.url || allMediaItems[0].url,
+          coverMimeType: coverMedia?.mimeType || coverMedia?.resourceType || allMediaItems[0]?.mimeType || "",
           location: googleMediaItems.length > 0 ? "Google Photos" : "",
           dateFormatted: "Recently Added",
-          mediaCount: allMediaItems.length,
+          mediaCount,
+          media: allMediaItems,
           sources,
           tags: parsedTags,
           timeline: [
@@ -276,6 +285,76 @@ router.post(
     } catch (error) {
       console.error("Memory upload failed:", error);
       res.status(400).json({ message: error.message });
+    }
+  }
+);
+
+// @desc    Add media to an existing memory
+// @route   POST /api/memories/:id/media
+// @access  Private
+router.post(
+  "/:id/media",
+  protect,
+  upload.array("media", 50),
+  async (req, res) => {
+    const userId = req.user._id.toString();
+    const { id } = req.params;
+
+    try {
+      const memory = await Memory.findOne({ _id: id, userId });
+      if (!memory) {
+        return res.status(404).json({ message: "Memory not found" });
+      }
+
+      const files = req.files || [];
+      if (files.length === 0) {
+        return res.status(400).json({ message: "No media files were uploaded" });
+      }
+
+      const folder = `memoryweaver/${getAlbumUrlPath(userId, memory.title || "memory")}`;
+      const uploadAndBuildItem = async (file, idx) => {
+        const result = await uploadBufferToCloudinary(file, folder);
+        return {
+          id: `media-${Date.now()}-${idx}-${Math.round(Math.random() * 1e6)}`,
+          url: result.secure_url,
+          publicId: result.public_id,
+          caption: file.originalname,
+          originalname: file.originalname, // Preserve original filename for type detection
+          source: "Memory Detail Upload",
+          timestamp: new Date().toISOString(),
+          mimeType: file.mimetype,
+          resourceType: result.resource_type || "auto",
+        };
+      };
+
+      const uploadedMedia = await Promise.all(files.map((file, idx) => uploadAndBuildItem(file, idx)));
+      const existingMedia = getMediaItems(memory);
+      const nextMedia = [...existingMedia, ...uploadedMedia];
+
+      memory.media = nextMedia;
+      memory.timeline = memory.timeline || [];
+      if (!memory.timeline.length) {
+        memory.timeline.push({
+          title: "Uploaded Media",
+          time: new Date().toISOString(),
+          media: [],
+        });
+      }
+      memory.timeline[0].media = [
+        ...(memory.timeline[0].media || []),
+        ...uploadedMedia,
+      ];
+      memory.mediaCount = countUniqueMediaItems({ media: nextMedia, timeline: memory.timeline });
+
+      const coverMedia = selectBestCoverMedia({ media: nextMedia, timeline: memory.timeline });
+      memory.coverImage = coverMedia?.url || memory.coverImage || "";
+      memory.coverMimeType = coverMedia?.mimeType || coverMedia?.resourceType || memory.coverMimeType || "";
+
+      await memory.save();
+      return res.json(memory);
+    } catch (error) {
+      console.error("Memory media upload failed:", error);
+      return res.status(400).json({ message: error.message });
     }
   }
 );
@@ -317,33 +396,34 @@ router.delete("/:id/media/:mediaId", protect, async (req, res) => {
 
     let removedMedia = null;
 
-    for (const entry of memory.timeline) {
-      const idx = entry.media.findIndex((m) => m.id === mediaId);
-      if (idx !== -1) {
-        removedMedia = entry.media[idx];
-        entry.media.splice(idx, 1);
-        break;
-      }
-    }
+    memory.timeline = (memory.timeline || []).map((entry) => {
+      const nextMedia = (entry.media || []).filter((media) => {
+        const isMatch = media.id === mediaId;
+        if (isMatch) {
+          removedMedia = removedMedia || media;
+        }
+        return !isMatch;
+      });
+      return { ...entry, media: nextMedia };
+    });
 
-    if (memory.media && memory.media.length) {
-      const flatIdx = memory.media.findIndex((m) => m.id === mediaId);
-      if (flatIdx !== -1) {
-        removedMedia = removedMedia || memory.media[flatIdx];
-        memory.media.splice(flatIdx, 1);
+    memory.media = (memory.media || []).filter((media) => {
+      const isMatch = media.id === mediaId;
+      if (isMatch) {
+        removedMedia = removedMedia || media;
       }
-    }
+      return !isMatch;
+    });
 
     if (!removedMedia) {
       return res.status(404).json({ message: "Media item not found" });
     }
 
-    memory.mediaCount = Math.max(0, (memory.mediaCount || 1) - 1);
+    memory.mediaCount = countUniqueMediaItems(memory);
 
-    if (memory.coverImage === removedMedia.url) {
-      const nextMedia = memory.timeline.flatMap((t) => t.media || [])[0];
-      memory.coverImage = nextMedia ? nextMedia.url : "";
-    }
+    const coverMedia = selectBestCoverMedia(memory);
+    memory.coverImage = coverMedia?.url || "";
+    memory.coverMimeType = coverMedia?.mimeType || coverMedia?.resourceType || "";
 
     await memory.save();
 

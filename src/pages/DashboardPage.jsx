@@ -1,17 +1,58 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Clock3, UsersRound, MapPin, Compass, Plus, FolderOpen } from "lucide-react";
+import { Plus, FolderOpen, Image, UsersRound, MapPin, Clock, Trash2, ArrowRight, Image as ImageIcon, Sparkles, Lock } from "lucide-react";
 import AppLayout from "../components/layout/AppLayout";
 import MemoryCard from "../components/memory/MemoryCard";
+import AddMemoryModal from "../components/common/AddMemoryModal";
+import { normalizeMemoryRecord } from "../utils/media";
 import { useMemSpace } from "../context/MemSpaceContext";
-import { memoriesAPI } from "../services/api";
+import { useToast } from "../context/ToastContext";
+import { memoriesAPI, authAPI } from "../services/api";
+
+// IndexedDB helpers for draft file deletion
+const DB_NAME = "MemoryWeaverDrafts";
+const DB_VERSION = 1;
+const STORE_NAME = "draftFiles";
+
+const initDB = () => {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => resolve(request.result);
+    request.onupgradeneeded = (event) => {
+      const db = event.target.result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        db.createObjectStore(STORE_NAME, { keyPath: "id" });
+      }
+    };
+  });
+};
+
+const deleteDraftFiles = async (fileIds) => {
+  const db = await initDB();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction([STORE_NAME], "readwrite");
+    const store = transaction.objectStore(STORE_NAME);
+    fileIds.forEach(id => store.delete(id));
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error);
+  });
+};
 
 function DashboardPage() {
   const navigate = useNavigate();
-  const { filterMemory, activeMemSpace, resolvedActiveMemSpaceId } = useMemSpace();
+  const { filterMemory, activeMemSpace, resolvedActiveMemSpaceId, isLoading: memSpacesLoading } = useMemSpace();
+  const { success } = useToast();
   const [memories, setMemories] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [apiError, setApiError] = useState(null);
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [stats, setStats] = useState(null);
+  const [statsLoading, setStatsLoading] = useState(false);
+  const [drafts, setDrafts] = useState([]);
+  const [selectedDraft, setSelectedDraft] = useState(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [draftToDelete, setDraftToDelete] = useState(null);
 
 
   const renderIcon = (icon) => {
@@ -42,6 +83,12 @@ function DashboardPage() {
 
   useEffect(() => {
     const fetchMemories = async () => {
+      // Don't fetch if MemSpaces are still loading
+      if (memSpacesLoading) {
+        setLoading(false);
+        return;
+      }
+
       if (!resolvedActiveMemSpaceId) {
         setLoading(false);
         return;
@@ -49,30 +96,91 @@ function DashboardPage() {
 
       try {
         setLoading(true);
-        setError(null);
+        setApiError(null);
         const data = await memoriesAPI.list(resolvedActiveMemSpaceId);
         // Normalize _id to id
         const normalized = data.map((m) => ({ ...m, id: m._id }));
         setMemories(normalized.filter(filterMemory));
       } catch (err) {
         console.error("Failed to fetch memories for dashboard", err);
-        setError(err.message || "Failed to load memories");
+        setApiError(err.message || "Failed to load memories");
         setMemories([]);
       } finally {
         setLoading(false);
       }
     };
     fetchMemories();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resolvedActiveMemSpaceId]);
+  }, [resolvedActiveMemSpaceId, filterMemory, memSpacesLoading]);
 
-  const handleAddMemory = () => {
-    // Handled in Layout/App
+  useEffect(() => {
+    const fetchStats = async () => {
+      if (!resolvedActiveMemSpaceId) {
+        setStats(null);
+        return;
+      }
+
+      try {
+        setStatsLoading(true);
+        const data = await authAPI.getStatistics(resolvedActiveMemSpaceId);
+        console.log("Stats data received:", data);
+        // Map API response to match expected field names
+        setStats({
+          memories: data?.totalMemories || 0,
+          media: data?.totalMediaFiles || 0,
+          people: data?.totalPeople || 0,
+          places: data?.totalPlaces || 0
+        });
+      } catch (err) {
+        console.error("Failed to fetch statistics", err);
+        // Set default stats if API fails - calculate from actual memories
+        const mediaCount = memories.reduce((acc, m) => acc + (m.mediaCount || 0), 0);
+        const peopleCount = memories.reduce((acc, m) => acc + (m.peopleIds?.length || 0), 0);
+        setStats({
+          memories: memories.length,
+          media: mediaCount,
+          people: peopleCount,
+          places: 0 // Would need additional data
+        });
+      } finally {
+        setStatsLoading(false);
+      }
+    };
+    fetchStats();
+  }, [resolvedActiveMemSpaceId, memories]);
+
+  // Load drafts from localStorage
+  useEffect(() => {
+    const loadDrafts = () => {
+      try {
+        const savedDrafts = localStorage.getItem('memoryweaver-drafts');
+        if (savedDrafts) {
+          const drafts = JSON.parse(savedDrafts);
+          setDrafts(drafts);
+        }
+      } catch (err) {
+        console.error("Failed to load drafts", err);
+        setDrafts([]);
+      }
+    };
+    loadDrafts();
+
+    // Listen for draft changes
+    const handleDraftChange = () => loadDrafts();
+    window.addEventListener('mw-draft-changed', handleDraftChange);
+    return () => window.removeEventListener('mw-draft-changed', handleDraftChange);
+  }, []);
+
+  const handleAddMemory = (newMemory) => {
+    setMemories(prev => [
+      normalizeMemoryRecord({ ...newMemory, id: newMemory._id || newMemory.id }),
+      ...prev
+    ]);
   };
 
   // Force render even if loading
   return (
-    <AppLayout title="Welcome back" subtitle={activeMemSpace ? `PERSONAL WORKSPACE: ${activeMemSpace?.name?.toUpperCase()}` : "Loading..."} onAddMemory={handleAddMemory}>
+    <>
+      <AppLayout title="Welcome back" subtitle={activeMemSpace ? `PERSONAL WORKSPACE: ${activeMemSpace?.name?.toUpperCase()}` : memSpacesLoading ? "Loading..." : "Loading..."} onAddMemory={handleAddMemory}>
       {/* ACTIVE MEMSPACE CONTROL HEADER */}
       <div style={{
         display: "flex",
@@ -172,7 +280,7 @@ function DashboardPage() {
 
       {/* ERROR STATE */}
       {
-        error && !loading && (
+        apiError && !loading && (
           <div style={{
             padding: "20px",
             background: "rgba(239, 68, 68, 0.1)",
@@ -181,14 +289,14 @@ function DashboardPage() {
             marginBottom: "30px",
             color: "#ef4444"
           }}>
-            {error}
+            {apiError}
           </div>
         )
       }
 
       {/* NO SPACE SELECTED STATE */}
       {
-        !loading && !error && !resolvedActiveMemSpaceId && (
+        !loading && !apiError && !memSpacesLoading && !resolvedActiveMemSpaceId && (
           <div style={{
             display: "flex",
             flexDirection: "column",
@@ -226,53 +334,293 @@ function DashboardPage() {
 
       {/* ADD MEMORY HERO SECTION - Show when we have an active space */}
       {
-        !loading && !error && resolvedActiveMemSpaceId && (
-          <section className="dashboard-add-memory-hero" style={{
-            background: "linear-gradient(135deg, rgba(88, 28, 135, 0.35), rgba(15, 23, 42, 0.8)), radial-gradient(circle at top right, rgba(168, 85, 247, 0.15), transparent)",
-            border: "1px solid rgba(168, 85, 247, 0.25)",
-            borderRadius: "20px",
-            padding: "40px",
-            marginBottom: "30px",
+        !loading && !apiError && resolvedActiveMemSpaceId && (
+          <section className="dashboard-hero" style={{
             position: "relative",
-            overflow: "hidden"
+            minHeight: "380px",
+            maxHeight: "430px",
+            borderRadius: "24px",
+            overflow: "hidden",
+            marginBottom: "30px",
+            background: "linear-gradient(135deg, #292044 0%, #33275A 50%, #292044 100%)",
+            border: "1px solid rgba(168, 85, 247, 0.3)",
+            boxShadow: "0 20px 60px rgba(32, 20, 55, 0.4), 0 0 40px rgba(124, 58, 237, 0.15)"
           }}>
-            <div style={{ position: "relative", zIndex: 2, display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", gap: "24px" }}>
-              <div style={{ maxWidth: "600px" }}>
-                <span className="sparkle-pill" style={{
-                  display: "inline-flex", alignItems: "center", gap: "8px", padding: "5px 12px",
-                  background: "rgba(168, 85, 247, 0.15)", border: "1px solid rgba(168, 85, 247, 0.3)",
-                  borderRadius: "20px", color: "#c084fc", fontSize: "0.85rem", fontWeight: "600", marginBottom: "16px"
+            {/* Background Image */}
+            <div style={{
+              position: "absolute",
+              inset: 0,
+              backgroundImage: "url('/CTA_Background.png')",
+              backgroundSize: "cover",
+              backgroundPosition: "center right",
+              backgroundRepeat: "no-repeat",
+              opacity: "0.35",
+              zIndex: 1
+            }} />
+            
+            {/* Gradient Overlays */}
+            <div style={{
+              position: "absolute",
+              inset: 0,
+              background: "radial-gradient(circle at 30% 50%, rgba(168, 85, 247, 0.15) 0%, transparent 50%), radial-gradient(circle at 70% 30%, rgba(244, 199, 161, 0.08) 0%, transparent 40%)",
+              zIndex: 2
+            }} />
+            
+            <div style={{
+              position: "absolute",
+              inset: 0,
+              background: "linear-gradient(to right, rgba(41, 32, 68, 0.85) 0%, rgba(41, 32, 68, 0.4) 50%, transparent 100%)",
+              zIndex: 3
+            }} />
+
+            {/* Content */}
+            <div style={{
+              position: "relative",
+              zIndex: 4,
+              display: "grid",
+              gridTemplateColumns: "1fr 380px",
+              gap: "40px",
+              padding: "48px 56px",
+              height: "100%",
+              alignItems: "center"
+            }}>
+              {/* Left Side */}
+              <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+                {/* Eyebrow */}
+                <span style={{
+                  fontSize: "0.75rem",
+                  fontWeight: "600",
+                  letterSpacing: "2px",
+                  textTransform: "uppercase",
+                  color: "#C084FC",
+                  marginBottom: "8px"
                 }}>
-                  <Plus size={14} strokeWidth={2.5} /> Create New
+                  Preserve Your Moments
                 </span>
-                <h2 style={{ fontFamily: "DM Serif Display, serif", fontSize: "2.5rem", color: "#ffffff", marginBottom: "12px", fontWeight: "400" }}>
-                  Preserve a moment
-                </h2>
-                <p style={{ color: "#a1a1aa", fontSize: "1.05rem", lineHeight: "1.5" }}>
+                
+                {/* Heading */}
+                <div style={{ marginBottom: "12px" }}>
+                  <h2 style={{
+                    fontFamily: "DM Serif Display, serif",
+                    fontSize: "clamp(2rem, 4vw, 2.8rem)",
+                    fontWeight: "400",
+                    color: "#ffffff",
+                    lineHeight: "1.1",
+                    marginBottom: "8px",
+                    letterSpacing: "-0.5px"
+                  }}>
+                    Preserve a moment.
+                  </h2>
+                  <p style={{
+                    fontFamily: "DM Serif Display, serif",
+                    fontSize: "clamp(1.5rem, 3vw, 2rem)",
+                    fontWeight: "400",
+                    fontStyle: "italic",
+                    color: "#C084FC",
+                    lineHeight: "1.2",
+                    textShadow: "0 0 30px rgba(192, 132, 252, 0.3)"
+                  }}>
+                    Cherish forever.
+                  </p>
+                </div>
+                
+                {/* Supporting Copy */}
+                <p style={{
+                  fontSize: "1rem",
+                  color: "rgba(255, 255, 255, 0.75)",
+                  lineHeight: "1.6",
+                  maxWidth: "520px",
+                  marginBottom: "20px"
+                }}>
                   Bring photos, videos, and stories together into a single memory before it gets lost in the noise.
                 </p>
+                
+                {/* Feature Indicators */}
+                <div style={{
+                  display: "flex",
+                  gap: "24px",
+                  flexWrap: "wrap"
+                }}>
+                  <div style={{ display: "flex", gap: "10px", alignItems: "flex-start" }}>
+                    <div style={{
+                      width: "32px",
+                      height: "32px",
+                      borderRadius: "8px",
+                      background: "rgba(168, 85, 247, 0.15)",
+                      border: "1px solid rgba(168, 85, 247, 0.3)",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      flexShrink: 0
+                    }}>
+                      <ImageIcon size={16} strokeWidth={2} style={{ color: "#C084FC" }} />
+                    </div>
+                    <div>
+                      <div style={{ fontSize: "0.85rem", fontWeight: "600", color: "#ffffff", marginBottom: "2px" }}>Any Media</div>
+                      <div style={{ fontSize: "0.75rem", color: "rgba(255, 255, 255, 0.6)" }}>Photos, videos & more</div>
+                    </div>
+                  </div>
+                  
+                  <div style={{ display: "flex", gap: "10px", alignItems: "flex-start" }}>
+                    <div style={{
+                      width: "32px",
+                      height: "32px",
+                      borderRadius: "8px",
+                      background: "rgba(168, 85, 247, 0.15)",
+                      border: "1px solid rgba(168, 85, 247, 0.3)",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      flexShrink: 0
+                    }}>
+                      <Sparkles size={16} strokeWidth={2} style={{ color: "#C084FC" }} />
+                    </div>
+                    <div>
+                      <div style={{ fontSize: "0.85rem", fontWeight: "600", color: "#ffffff", marginBottom: "2px" }}>Auto Organize</div>
+                      <div style={{ fontSize: "0.75rem", color: "rgba(255, 255, 255, 0.6)" }}>We weave your memories together</div>
+                    </div>
+                  </div>
+                  
+                  <div style={{ display: "flex", gap: "10px", alignItems: "flex-start" }}>
+                    <div style={{
+                      width: "32px",
+                      height: "32px",
+                      borderRadius: "8px",
+                      background: "rgba(168, 85, 247, 0.15)",
+                      border: "1px solid rgba(168, 85, 247, 0.3)",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      flexShrink: 0
+                    }}>
+                      <Lock size={16} strokeWidth={2} style={{ color: "#C084FC" }} />
+                    </div>
+                    <div>
+                      <div style={{ fontSize: "0.85rem", fontWeight: "600", color: "#ffffff", marginBottom: "2px" }}>Private & Yours</div>
+                      <div style={{ fontSize: "0.75rem", color: "rgba(255, 255, 255, 0.6)" }}>Only you decide who sees</div>
+                    </div>
+                  </div>
+                </div>
               </div>
 
-              <div style={{ display: "flex", gap: "16px", flexWrap: "wrap", justifyContent: "center", width: "100%", marginTop: "8px" }}>
+              {/* Right Side - Add Memory Card */}
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "12px" }}>
                 <button
-                  onClick={handleAddMemory}
-                  className="primary-button"
+                  onClick={() => setIsAddModalOpen(true)}
+                  className="hero-add-memory-card"
                   style={{
-                    display: "flex", flexDirection: "column", alignItems: "center", gap: "12px",
-                    padding: "24px 32px", fontSize: "1.1rem", fontWeight: "700",
-                    borderRadius: "16px", background: "var(--accent-primary)", color: "#ffffff",
-                    border: "1px solid rgba(255,255,255,0.1)",
-                    boxShadow: "0 8px 25px rgba(124, 58, 237, 0.35)",
-                    transition: "all 0.2s ease",
-                    minWidth: "220px"
+                    position: "relative",
+                    width: "100%",
+                    maxWidth: "340px",
+                    padding: "32px 28px",
+                    background: "linear-gradient(145deg, rgba(139, 61, 255, 0.15), rgba(168, 85, 247, 0.1))",
+                    backdropFilter: "blur(20px)",
+                    border: "1px solid rgba(168, 85, 247, 0.4)",
+                    borderRadius: "20px",
+                    boxShadow: "0 16px 40px rgba(124, 58, 237, 0.3), 0 0 30px rgba(168, 85, 247, 0.2)",
+                    cursor: "pointer",
+                    transition: "all 0.25s ease-out",
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "center",
+                    gap: "16px",
+                    textAlign: "center"
                   }}
-                  onMouseOver={(e) => { e.currentTarget.style.transform = "translateY(-4px)"; e.currentTarget.style.boxShadow = "0 12px 30px rgba(124, 58, 237, 0.5)"; }}
-                  onMouseOut={(e) => { e.currentTarget.style.transform = "translateY(0)"; e.currentTarget.style.boxShadow = "0 8px 25px rgba(124, 58, 237, 0.35)"; }}
+                  onMouseOver={(e) => {
+                    e.currentTarget.style.transform = "translateY(-4px) scale(1.01)";
+                    e.currentTarget.style.boxShadow = "0 20px 50px rgba(124, 58, 237, 0.4), 0 0 40px rgba(168, 85, 247, 0.3)";
+                    e.currentTarget.style.borderColor = "rgba(192, 132, 252, 0.6)";
+                  }}
+                  onMouseOut={(e) => {
+                    e.currentTarget.style.transform = "translateY(0) scale(1)";
+                    e.currentTarget.style.boxShadow = "0 16px 40px rgba(124, 58, 237, 0.3), 0 0 30px rgba(168, 85, 247, 0.2)";
+                    e.currentTarget.style.borderColor = "rgba(168, 85, 247, 0.4)";
+                  }}
+                  onFocus={(e) => {
+                    e.currentTarget.style.outline = "2px solid #C084FC";
+                    e.currentTarget.style.outlineOffset = "2px";
+                  }}
+                  onBlur={(e) => {
+                    e.currentTarget.style.outline = "none";
+                  }}
+                  aria-label="Add a new memory"
                 >
-                  <Plus size={28} strokeWidth={2.5} />
-                  Add Memory
-                  <span style={{ fontSize: "0.8rem", fontWeight: "500", color: "rgba(255,255,255,0.8)" }}>Upload or import photos</span>
+                  {/* Photo Stack */}
+                  <div style={{ position: "relative", width: "80px", height: "80px", marginBottom: "8px" }}>
+                    {/* Decorative card stack */}
+                    <div style={{
+                      position: "absolute",
+                      width: "60px",
+                      height: "70px",
+                      background: "rgba(255, 255, 255, 0.1)",
+                      border: "1px solid rgba(255, 255, 255, 0.2)",
+                      borderRadius: "12px",
+                      transform: "rotate(-8deg) translate(-12px, 8px)",
+                      zIndex: 1
+                    }} />
+                    <div style={{
+                      position: "absolute",
+                      width: "60px",
+                      height: "70px",
+                      background: "rgba(255, 255, 255, 0.08)",
+                      border: "1px solid rgba(255, 255, 255, 0.15)",
+                      borderRadius: "12px",
+                      transform: "rotate(6deg) translate(12px, -4px)",
+                      zIndex: 2
+                    }} />
+                    {/* Main card with glow */}
+                    <div style={{
+                      position: "absolute",
+                      width: "64px",
+                      height: "74px",
+                      background: "linear-gradient(145deg, rgba(139, 61, 255, 0.3), rgba(168, 85, 247, 0.2))",
+                      border: "1px solid rgba(192, 132, 252, 0.4)",
+                      borderRadius: "12px",
+                      zIndex: 3,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      boxShadow: "0 0 20px rgba(192, 132, 252, 0.3)"
+                    }}>
+                      <Plus size={32} strokeWidth={2.5} style={{ color: "#ffffff" }} />
+                    </div>
+                  </div>
+                  
+                  {/* Text */}
+                  <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                    <span style={{
+                      fontSize: "1.25rem",
+                      fontWeight: "700",
+                      color: "#ffffff",
+                      letterSpacing: "-0.3px"
+                    }}>
+                      Add Memory
+                    </span>
+                    <span style={{
+                      fontSize: "0.85rem",
+                      color: "rgba(255, 255, 255, 0.7)",
+                      fontWeight: "500"
+                    }}>
+                      Upload or import photos
+                    </span>
+                  </div>
+                  
+                  {/* Arrow */}
+                  <ArrowRight size={20} strokeWidth={2} style={{ color: "#C084FC", transition: "transform 0.25s ease" }} />
                 </button>
+                
+                {/* Drag & Drop Hint */}
+                <div style={{
+                  fontSize: "0.8rem",
+                  color: "rgba(255, 255, 255, 0.5)",
+                  fontWeight: "500",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "6px"
+                }}>
+                  <span style={{ color: "#C084FC" }}>✦</span>
+                  Drag & drop photos anywhere
+                </div>
               </div>
             </div>
           </section>
@@ -282,10 +630,185 @@ function DashboardPage() {
       {/* 2-COLUMN RESPONSIVE WORKSPACE */}
       <section className="dashboard-workspace-grid">
 
-        {/* LEFT COLUMN: STORIES IN PROGRESS */}
+        {/* LEFT COLUMN: IN PROGRESS */}
         <div style={{ display: "flex", flexDirection: "column", gap: "25px" }}>
 
-          {/* Stories In Progress */}
+          {/* In Progress - Drafts */}
+          <div style={{
+            background: "var(--bg-card)",
+            border: "1px solid var(--border-color)",
+            borderRadius: "20px",
+            padding: "24px",
+            boxShadow: "0 12px 35px rgba(0,0,0,0.04)",
+            minHeight: "300px"
+          }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
+              <h3 style={{ fontFamily: "DM Serif Display, serif", fontSize: "1.35rem", color: "var(--text-primary)", fontWeight: "400" }}>In Progress</h3>
+            </div>
+
+            {/* Drafts List */}
+            {drafts.length > 0 ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                {drafts.map((draft) => (
+                  <div
+                    key={draft.id}
+                    onClick={() => {
+                      setSelectedDraft(draft);
+                      setIsAddModalOpen(true);
+                    }}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "16px",
+                      padding: "16px",
+                      background: "var(--bg-tertiary)",
+                      border: "1px solid var(--border-color)",
+                      borderRadius: "12px",
+                      cursor: "pointer",
+                      transition: "all 0.2s ease"
+                    }}
+                    onMouseOver={(e) => {
+                      e.currentTarget.style.transform = "translateY(-2px)";
+                      e.currentTarget.style.borderColor = "var(--accent-border)";
+                      e.currentTarget.style.boxShadow = "0 4px 12px rgba(124, 58, 237, 0.1)";
+                    }}
+                    onMouseOut={(e) => {
+                      e.currentTarget.style.transform = "translateY(0)";
+                      e.currentTarget.style.borderColor = "var(--border-color)";
+                      e.currentTarget.style.boxShadow = "none";
+                    }}
+                  >
+                    <div style={{
+                      width: "48px",
+                      height: "48px",
+                      borderRadius: "10px",
+                      background: "var(--accent-transparent)",
+                      border: "1px solid var(--accent-border)",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      flexShrink: 0
+                    }}>
+                      {draft.mediaFiles?.length > 0 ? (
+                        <Image size={20} strokeWidth={1.5} style={{ color: "var(--accent-primary)" }} />
+                      ) : (
+                        <Clock size={20} strokeWidth={1.5} style={{ color: "var(--accent-primary)" }} />
+                      )}
+                    </div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{
+                        fontSize: "0.95rem",
+                        fontWeight: "600",
+                        color: "var(--text-primary)",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                        marginBottom: "4px"
+                      }}>
+                        {draft.title || "Untitled Memory"}
+                      </div>
+                      <div style={{
+                        fontSize: "0.8rem",
+                        color: "var(--text-secondary)",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "8px"
+                      }}>
+                        <span>{draft.mediaFiles?.length || 0} file{draft.mediaFiles?.length !== 1 ? "s" : ""}</span>
+                        <span>•</span>
+                        <span>{draft.lastEdited ? new Date(draft.lastEdited).toLocaleDateString() : "Recently"}</span>
+                      </div>
+                    </div>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setDraftToDelete(draft);
+                        setDeleteDialogOpen(true);
+                      }}
+                      style={{
+                        background: "none",
+                        border: "none",
+                        color: "var(--text-muted)",
+                        cursor: "pointer",
+                        padding: "8px",
+                        borderRadius: "8px",
+                        transition: "all 0.2s ease"
+                      }}
+                      onMouseOver={(e) => {
+                        e.currentTarget.style.background = "rgba(239, 68, 68, 0.1)";
+                        e.currentTarget.style.color = "#ef4444";
+                      }}
+                      onMouseOut={(e) => {
+                        e.currentTarget.style.background = "none";
+                        e.currentTarget.style.color = "var(--text-muted)";
+                      }}
+                    >
+                      <Trash2 size={16} strokeWidth={2} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              /* Empty State */
+              <div style={{
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                justifyContent: "center",
+                padding: "60px 24px",
+                textAlign: "center",
+                minHeight: "200px"
+              }}>
+                <div style={{
+                  width: "56px",
+                  height: "56px",
+                  borderRadius: "50%",
+                  background: "var(--accent-transparent)",
+                  border: "1px solid var(--accent-border)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  marginBottom: "16px"
+                }}>
+                  <Clock size={24} strokeWidth={1.5} style={{ color: "var(--accent-primary)" }} />
+                </div>
+                <h4 style={{
+                  margin: "0 0 8px 0",
+                  fontSize: "1rem",
+                  fontWeight: "600",
+                  color: "var(--text-primary)"
+                }}>
+                  Nothing in progress
+                </h4>
+                <p style={{
+                  margin: "0 0 20px 0",
+                  fontSize: "0.85rem",
+                  color: "var(--text-secondary)",
+                  maxWidth: "280px",
+                  lineHeight: "1.5"
+                }}>
+                  Start creating a memory or story. Your progress will be saved here automatically.
+                </p>
+                <button
+                  onClick={() => setIsAddModalOpen(true)}
+                  className="primary-button"
+                  style={{
+                    padding: "10px 20px",
+                    fontSize: "0.85rem",
+                    fontWeight: "600"
+                  }}
+                >
+                  Start Creating
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* RIGHT COLUMN: MEMSPACE STATISTICS */}
+        <div style={{ display: "flex", flexDirection: "column", gap: "25px" }}>
+
+          {/* Statistics Cards */}
           <div style={{
             background: "var(--bg-card)",
             border: "1px solid var(--border-color)",
@@ -294,15 +817,236 @@ function DashboardPage() {
             boxShadow: "0 12px 35px rgba(0,0,0,0.04)"
           }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
-              <h3 style={{ fontFamily: "DM Serif Display, serif", fontSize: "1.35rem", color: "var(--text-primary)", fontWeight: "400" }}>Stories in Progress</h3>
+              <h3 style={{ fontFamily: "DM Serif Display, serif", fontSize: "1.35rem", color: "var(--text-primary)", fontWeight: "400" }}>Overview</h3>
             </div>
+
+            {statsLoading ? (
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+                {[1, 2, 3, 4].map((i) => (
+                  <div key={i} style={{
+                    background: "var(--bg-tertiary)",
+                    border: "1px solid var(--border-color)",
+                    borderRadius: "14px",
+                    padding: "20px"
+                  }}>
+                    <div style={{
+                      width: "40px",
+                      height: "40px",
+                      borderRadius: "10px",
+                      marginBottom: "12px",
+                      background: "linear-gradient(90deg, var(--bg-tertiary) 25%, var(--bg-secondary) 50%, var(--bg-tertiary) 75%)",
+                      backgroundSize: "200% 100%",
+                      animation: "shimmer 1.5s infinite"
+                    }} />
+                    <div style={{
+                      width: "60px",
+                      height: "28px",
+                      marginBottom: "4px",
+                      background: "linear-gradient(90deg, var(--bg-tertiary) 25%, var(--bg-secondary) 50%, var(--bg-tertiary) 75%)",
+                      backgroundSize: "200% 100%",
+                      animation: "shimmer 1.5s infinite"
+                    }} />
+                    <div style={{
+                      width: "40px",
+                      height: "12px",
+                      background: "linear-gradient(90deg, var(--bg-tertiary) 25%, var(--bg-secondary) 50%, var(--bg-tertiary) 75%)",
+                      backgroundSize: "200% 100%",
+                      animation: "shimmer 1.5s infinite"
+                    }} />
+                  </div>
+                ))}
+              </div>
+            ) : stats && (stats.memories !== undefined || stats.media !== undefined || stats.people !== undefined || stats.places !== undefined) ? (
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+                {/* Memories Stat */}
+                <div
+                  style={{
+                    background: "var(--bg-tertiary)",
+                    border: "1px solid var(--border-color)",
+                    borderRadius: "14px",
+                    padding: "20px",
+                    transition: "all 0.2s ease",
+                    cursor: "default"
+                  }}
+                  onMouseOver={(e) => {
+                    e.currentTarget.style.transform = "translateY(-2px)";
+                    e.currentTarget.style.borderColor = "var(--accent-border)";
+                    e.currentTarget.style.boxShadow = "0 4px 12px rgba(124, 58, 237, 0.1)";
+                  }}
+                  onMouseOut={(e) => {
+                    e.currentTarget.style.transform = "translateY(0)";
+                    e.currentTarget.style.borderColor = "var(--border-color)";
+                    e.currentTarget.style.boxShadow = "none";
+                  }}
+                >
+                  <div style={{
+                    width: "40px",
+                    height: "40px",
+                    borderRadius: "10px",
+                    background: "var(--accent-transparent)",
+                    border: "1px solid var(--accent-border)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    marginBottom: "12px"
+                  }}>
+                    <Image size={20} strokeWidth={2} style={{ color: "var(--accent-primary)" }} />
+                  </div>
+                  <div style={{ fontSize: "1.75rem", fontWeight: "700", color: "var(--text-primary)", marginBottom: "4px" }}>
+                    {stats.memories || 0}
+                  </div>
+                  <div style={{ fontSize: "0.75rem", fontWeight: "600", color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.5px" }}>
+                    Memories
+                  </div>
+                </div>
+
+                {/* Media Stat */}
+                <div
+                  style={{
+                    background: "var(--bg-tertiary)",
+                    border: "1px solid var(--border-color)",
+                    borderRadius: "14px",
+                    padding: "20px",
+                    transition: "all 0.2s ease",
+                    cursor: "default"
+                  }}
+                  onMouseOver={(e) => {
+                    e.currentTarget.style.transform = "translateY(-2px)";
+                    e.currentTarget.style.borderColor = "var(--accent-border)";
+                    e.currentTarget.style.boxShadow = "0 4px 12px rgba(124, 58, 237, 0.1)";
+                  }}
+                  onMouseOut={(e) => {
+                    e.currentTarget.style.transform = "translateY(0)";
+                    e.currentTarget.style.borderColor = "var(--border-color)";
+                    e.currentTarget.style.boxShadow = "none";
+                  }}
+                >
+                  <div style={{
+                    width: "40px",
+                    height: "40px",
+                    borderRadius: "10px",
+                    background: "var(--accent-transparent)",
+                    border: "1px solid var(--accent-border)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    marginBottom: "12px"
+                  }}>
+                    <Image size={20} strokeWidth={2} style={{ color: "var(--accent-primary)" }} />
+                  </div>
+                  <div style={{ fontSize: "1.75rem", fontWeight: "700", color: "var(--text-primary)", marginBottom: "4px" }}>
+                    {stats.media || 0}
+                  </div>
+                  <div style={{ fontSize: "0.75rem", fontWeight: "600", color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.5px" }}>
+                    Media
+                  </div>
+                </div>
+
+                {/* People Stat */}
+                <div
+                  style={{
+                    background: "var(--bg-tertiary)",
+                    border: "1px solid var(--border-color)",
+                    borderRadius: "14px",
+                    padding: "20px",
+                    transition: "all 0.2s ease",
+                    cursor: "default"
+                  }}
+                  onMouseOver={(e) => {
+                    e.currentTarget.style.transform = "translateY(-2px)";
+                    e.currentTarget.style.borderColor = "var(--accent-border)";
+                    e.currentTarget.style.boxShadow = "0 4px 12px rgba(124, 58, 237, 0.1)";
+                  }}
+                  onMouseOut={(e) => {
+                    e.currentTarget.style.transform = "translateY(0)";
+                    e.currentTarget.style.borderColor = "var(--border-color)";
+                    e.currentTarget.style.boxShadow = "none";
+                  }}
+                >
+                  <div style={{
+                    width: "40px",
+                    height: "40px",
+                    borderRadius: "10px",
+                    background: "var(--accent-transparent)",
+                    border: "1px solid var(--accent-border)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    marginBottom: "12px"
+                  }}>
+                    <UsersRound size={20} strokeWidth={2} style={{ color: "var(--accent-primary)" }} />
+                  </div>
+                  <div style={{ fontSize: "1.75rem", fontWeight: "700", color: "var(--text-primary)", marginBottom: "4px" }}>
+                    {stats.people || 0}
+                  </div>
+                  <div style={{ fontSize: "0.75rem", fontWeight: "600", color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.5px" }}>
+                    People
+                  </div>
+                </div>
+
+                {/* Places Stat */}
+                <div
+                  style={{
+                    background: "var(--bg-tertiary)",
+                    border: "1px solid var(--border-color)",
+                    borderRadius: "14px",
+                    padding: "20px",
+                    transition: "all 0.2s ease",
+                    cursor: "default"
+                  }}
+                  onMouseOver={(e) => {
+                    e.currentTarget.style.transform = "translateY(-2px)";
+                    e.currentTarget.style.borderColor = "var(--accent-border)";
+                    e.currentTarget.style.boxShadow = "0 4px 12px rgba(124, 58, 237, 0.1)";
+                  }}
+                  onMouseOut={(e) => {
+                    e.currentTarget.style.transform = "translateY(0)";
+                    e.currentTarget.style.borderColor = "var(--border-color)";
+                    e.currentTarget.style.boxShadow = "none";
+                  }}
+                >
+                  <div style={{
+                    width: "40px",
+                    height: "40px",
+                    borderRadius: "10px",
+                    background: "var(--accent-transparent)",
+                    border: "1px solid var(--accent-border)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    marginBottom: "12px"
+                  }}>
+                    <MapPin size={20} strokeWidth={2} style={{ color: "var(--accent-primary)" }} />
+                  </div>
+                  <div style={{ fontSize: "1.75rem", fontWeight: "700", color: "var(--text-primary)", marginBottom: "4px" }}>
+                    {stats.places || 0}
+                  </div>
+                  <div style={{ fontSize: "0.75rem", fontWeight: "600", color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.5px" }}>
+                    Places
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div style={{
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                justifyContent: "center",
+                padding: "40px 24px",
+                textAlign: "center"
+              }}>
+                <p style={{ color: "var(--text-secondary)", fontSize: "0.85rem" }}>
+                  Statistics unavailable
+                </p>
+              </div>
+            )}
           </div>
         </div>
       </section>
 
-      {/* FULL-WIDTH RECENT MEMORIES - Only show when we have memories */}
+      {/* FULL-WIDTH RECENT MEMORIES - Show when we have an active space */}
       {
-        !loading && !error && memories.length > 0 && resolvedActiveMemSpaceId && (
+        !loading && !apiError && resolvedActiveMemSpaceId && (
           <section style={{ marginBottom: "30px" }}>
             <div style={{
               background: "var(--bg-card)",
@@ -314,23 +1058,197 @@ function DashboardPage() {
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
                 <div>
                   <h3 style={{ fontFamily: "DM Serif Display, serif", fontSize: "1.35rem", color: "var(--text-primary)", fontWeight: "400" }}>Recent Memories</h3>
-                  <p style={{ color: "var(--text-secondary)", fontSize: "0.88rem", marginTop: "4px" }}>Your latest reconstructed moments across platforms.</p>
+                  <p style={{ color: "var(--text-secondary)", fontSize: "0.88rem", marginTop: "4px" }}>Your most recent memories in this space.</p>
                 </div>
-                <button className="secondary-button compact" onClick={() => navigate("/memories")}>
-                  View all ({memories.length})
-                </button>
+                {memories.length > 0 && (
+                  <button className="secondary-button compact" onClick={() => navigate("/memories")}>
+                    View all ({memories.length})
+                  </button>
+                )}
               </div>
 
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "20px" }}>
-                {memories.slice(0, 3).map((mem) => (
-                  <MemoryCard key={mem.id} memory={mem} />
-                ))}
+                {memories.length > 0 ? (
+                  memories.slice(0, 3).map((mem) => (
+                    <MemoryCard key={mem.id} memory={mem} />
+                  ))
+                ) : (
+                  <div style={{
+                    gridColumn: "1 / -1",
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    padding: "60px 24px",
+                    textAlign: "center",
+                    minHeight: "200px"
+                  }}>
+                    <div style={{
+                      width: "64px",
+                      height: "64px",
+                      borderRadius: "50%",
+                      background: "var(--accent-transparent)",
+                      border: "1px solid var(--accent-border)",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      marginBottom: "16px"
+                    }}>
+                      <Image size={28} strokeWidth={1.5} style={{ color: "var(--accent-primary)" }} />
+                    </div>
+                    <h4 style={{
+                      margin: "0 0 8px 0",
+                      fontSize: "1.25rem",
+                      fontWeight: "600",
+                      color: "var(--text-primary)",
+                      fontFamily: "DM Serif Display, serif"
+                    }}>
+                      Your story starts here
+                    </h4>
+                    <p style={{
+                      margin: "0 0 20px 0",
+                      fontSize: "0.9rem",
+                      color: "var(--text-secondary)",
+                      maxWidth: "320px",
+                      lineHeight: "1.5"
+                    }}>
+                      Create your first memory and bring your photos, people, and places together.
+                    </p>
+                    <button
+                      onClick={() => setIsAddModalOpen(true)}
+                      className="primary-button"
+                      style={{
+                        padding: "10px 20px",
+                        fontSize: "0.85rem",
+                        fontWeight: "600"
+                      }}
+                    >
+                      <Plus size={16} strokeWidth={2} style={{ marginRight: "8px" }} />
+                      Create Memory
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </section>
         )
       }
-    </AppLayout >
+      </AppLayout>
+
+      <AddMemoryModal
+        isOpen={isAddModalOpen}
+        onClose={() => {
+          setIsAddModalOpen(false);
+          setSelectedDraft(null);
+        }}
+        onAdd={handleAddMemory}
+        selectedDraft={selectedDraft}
+      />
+
+      {/* Custom Delete Confirmation Dialog */}
+      {deleteDialogOpen && draftToDelete && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(0,0,0,0.55)",
+            backdropFilter: "blur(4px)",
+            zIndex: 1000,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center"
+          }}
+          onClick={() => setDeleteDialogOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: "var(--bg-card)",
+              border: "1px solid var(--border-color)",
+              borderRadius: "20px",
+              boxShadow: "var(--shadow-soft)",
+              padding: "32px 28px",
+              maxWidth: "400px",
+              width: "90%",
+              animation: "modalFadeIn 0.2s ease"
+            }}
+          >
+            <div style={{
+              width: "48px",
+              height: "48px",
+              borderRadius: "50%",
+              background: "rgba(239, 68, 68, 0.1)",
+              border: "1px solid rgba(239, 68, 68, 0.3)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              marginBottom: "16px"
+            }}>
+              <Trash2 size={24} strokeWidth={2} style={{ color: "#ef4444" }} />
+            </div>
+            <h2 style={{ margin: "0 0 8px 0", fontSize: "1.25rem", fontWeight: "700", color: "var(--text-primary)" }}>
+              Delete Draft?
+            </h2>
+            <p style={{ margin: "0 0 8px 0", fontSize: "0.95rem", color: "var(--text-primary)", fontWeight: "600" }}>
+              {draftToDelete.title || "Untitled Memory"}
+            </p>
+            <p style={{ margin: "0 0 24px 0", fontSize: "0.85rem", color: "var(--text-secondary)" }}>
+              This will permanently delete this draft and all its files. This action cannot be undone.
+            </p>
+            <div style={{ display: "flex", gap: "12px", justifyContent: "flex-end" }}>
+              <button
+                onClick={() => setDeleteDialogOpen(false)}
+                style={{
+                  padding: "10px 20px",
+                  borderRadius: "10px",
+                  fontWeight: "600",
+                  fontSize: "14px",
+                  background: "transparent",
+                  border: "1px solid var(--border-color)",
+                  color: "var(--text-secondary)",
+                  cursor: "pointer"
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={async () => {
+                  // Delete files from IndexedDB
+                  if (draftToDelete.mediaFiles?.length > 0) {
+                    const fileIds = draftToDelete.mediaFiles.map(f => f.id);
+                    try {
+                      await deleteDraftFiles(fileIds);
+                    } catch (err) {
+                      console.error("Failed to delete draft files:", err);
+                    }
+                  }
+
+                  const updatedDrafts = drafts.filter(d => d.id !== draftToDelete.id);
+                  setDrafts(updatedDrafts);
+                  localStorage.setItem('memoryweaver-drafts', JSON.stringify(updatedDrafts));
+                  window.dispatchEvent(new Event('mw-draft-changed'));
+                  setDeleteDialogOpen(false);
+                  setDraftToDelete(null);
+                  success("Draft deleted successfully");
+                }}
+                style={{
+                  padding: "10px 20px",
+                  borderRadius: "10px",
+                  fontWeight: "700",
+                  fontSize: "14px",
+                  background: "#ef4444",
+                  border: "none",
+                  color: "#ffffff",
+                  cursor: "pointer"
+                }}
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 

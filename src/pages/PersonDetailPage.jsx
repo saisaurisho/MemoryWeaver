@@ -7,11 +7,13 @@ import Lightbox from "../components/common/Lightbox";
 import AddMemoryModal from "../components/common/AddMemoryModal";
 import { usersAPI, peopleAPI, memoriesAPI, friendsAPI } from "../services/api";
 import { useMemSpace } from "../context/MemSpaceContext";
+import { useToast } from "../context/ToastContext";
 
 function PersonDetailPage() {
   const { id, userId } = useParams();
   const location = useLocation();
   const { filterMemory, activeMemSpaceId } = useMemSpace();
+  const { success, error: toastError } = useToast();
   
   const personId = id || userId; // Support both routing patterns
   
@@ -145,6 +147,7 @@ function PersonDetailPage() {
       if (friendshipStatus === "none") {
         await friendsAPI.sendRequest(personId);
         setFriendshipStatus("pending");
+        success("Friend request sent!");
       } else if (friendshipStatus === "accepted") {
         // Find friendship ID and remove
         const friends = await friendsAPI.list();
@@ -155,10 +158,11 @@ function PersonDetailPage() {
         if (friendship) {
           await friendsAPI.remove(friendship._id || friendship.id);
           setFriendshipStatus("none");
+          success("Friend removed");
         }
       }
-    } catch (err) {
-      console.error("Failed to handle friend action", err);
+    } catch {
+      toastError("Failed to update friendship. Please try again.");
     }
   };
 
@@ -172,15 +176,14 @@ function PersonDetailPage() {
       });
     } else {
       navigator.clipboard.writeText(window.location.href);
-      // Show feedback that link was copied
-      alert("Profile link copied to clipboard!");
+      success("Profile link copied to clipboard!");
     }
   };
 
   const handleCopyProfileLink = () => {
     navigator.clipboard.writeText(window.location.href);
     setShowActionsMenu(false);
-    alert("Profile link copied to clipboard!");
+    success("Profile link copied to clipboard!");
   };
 
   const handleMemoryAdded = () => {
@@ -211,27 +214,9 @@ function PersonDetailPage() {
         );
         setSharedMemories(filtered);
       }
-    } catch (err) {
-      console.error("Failed to toggle favorite", err);
-    }
-  };
-
-  const handleArchiveToggle = async (id) => {
-    const found = sharedMemories.find((m) => m.id === id);
-    if (!found) return;
-    try {
-      await memoriesAPI.update(id, { isArchived: !found.archived });
-      // Refresh memories
-      if (activeMemSpaceId) {
-        const allMemories = await memoriesAPI.list(activeMemSpaceId);
-        const normalizedMemories = allMemories.map((m) => ({ ...m, id: m._id }));
-        const filtered = normalizedMemories.filter((m) =>
-          filterMemory(m) && (person?.sharedMemories?.includes(m.id) || person?.sharedMemories?.includes(m._id))
-        );
-        setSharedMemories(filtered);
-      }
-    } catch (err) {
-      console.error("Failed to toggle archive", err);
+      success(found.favorite ? "Removed from favorites" : "Added to favorites");
+    } catch {
+      toastError("Failed to update favorite. Please try again.");
     }
   };
 
@@ -732,7 +717,6 @@ function PersonDetailPage() {
                     key={mem.id} 
                     memory={mem} 
                     onFavoriteToggle={handleFavoriteToggle}
-                    onArchiveToggle={handleArchiveToggle}
                   />
                 ))}
               </div>
@@ -852,7 +836,6 @@ function PersonDetailPage() {
                   key={mem.id} 
                   memory={mem} 
                   onFavoriteToggle={handleFavoriteToggle}
-                  onArchiveToggle={handleArchiveToggle}
                 />
               ))}
             </div>

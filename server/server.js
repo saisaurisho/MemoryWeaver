@@ -15,6 +15,7 @@ import peopleRoutes from "./routes/people.js";
 import placesRoutes from "./routes/places.js";
 import usersRoutes from "./routes/users.js";
 import friendsRoutes from "./routes/friends.js";
+import voiceRoutes from "./routes/voice.js";
 
 
 
@@ -48,6 +49,7 @@ app.use("/api/people", peopleRoutes);
 app.use("/api/places", placesRoutes);
 app.use("/api/users", usersRoutes);
 app.use("/api/friends", friendsRoutes);
+app.use("/api/voice", voiceRoutes);
 
 // Health check endpoint
 app.get("/api/health", (req, res) => {

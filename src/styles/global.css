@@ -57,11 +57,14 @@
 /* 18. Notifications — activity feed */
 @import './notifications.css';
 
-/* 19. Sources — source cards, upload zones, connection modals */
-@import './sources.css';
+/* 19. AI Workspace — chat interface, memory context, RAG retrieval */
+@import './ai-workspace.css';
 
 /* 20. People — person cards, profile pages, people-related components */
 @import './people.css';
 
 /* 21. Lightbox — image lightbox modal styles */
 @import './lightbox.css';
+
+/* 22. AI Workspace — chat interface, memory context, RAG retrieval */
+@import './ai-workspace.css';

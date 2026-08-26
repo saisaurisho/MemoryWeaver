@@ -17,8 +17,9 @@ router.get("/", protect, async (req, res) => {
       query.memSpaceId = memSpaceId;
     }
     const places = await Place.find(query);
-    return res.json(places);
+    return res.json(places || []);
   } catch (error) {
+    console.error("Error fetching places:", error);
     res.status(500).json({ message: error.message });
   }
 });
@@ -42,6 +43,7 @@ router.get("/:key", protect, async (req, res) => {
     }
     return res.json(place);
   } catch (error) {
+    console.error("Error fetching place details:", error);
     res.status(500).json({ message: error.message });
   }
 });

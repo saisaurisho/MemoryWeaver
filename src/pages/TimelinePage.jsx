@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { ArrowRight, Camera, MapPin } from "lucide-react";
+import { Camera, MapPin } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import AppLayout from "../components/layout/AppLayout";
 import { useMemSpace } from "../context/MemSpaceContext";
@@ -173,15 +173,29 @@ function TimelinePage() {
 
             {/* Event Info Card */}
             <div className="timeline-card-wrapper" style={{ flex: 1, display: "flex", flexDirection: "column", gap: "10px" }}>
-              <div className="timeline-event-card" style={{
-                background: "var(--bg-card)",
-                border: "1px solid var(--border-color)",
-                borderRadius: "20px",
-                padding: "24px",
-                boxShadow: "0 12px 30px rgba(0,0,0,0.03)",
-                display: "flex",
-                gap: "24px"
-              }}>
+              <div 
+                className="timeline-event-card"
+                onClick={() => navigate(`/memory/${memory.id}`)}
+                style={{
+                  background: "var(--bg-card)",
+                  border: "1px solid var(--border-color)",
+                  borderRadius: "20px",
+                  padding: "24px",
+                  boxShadow: "0 12px 30px rgba(0,0,0,0.03)",
+                  display: "flex",
+                  gap: "24px",
+                  cursor: "pointer",
+                  transition: "all 0.2s ease"
+                }}
+                onMouseOver={(e) => {
+                  e.currentTarget.style.borderColor = "var(--accent-primary)";
+                  e.currentTarget.style.transform = "translateY(-2px)";
+                }}
+                onMouseOut={(e) => {
+                  e.currentTarget.style.borderColor = "var(--border-color)";
+                  e.currentTarget.style.transform = "translateY(0)";
+                }}
+              >
                 {memory.coverImage && (
                   <img
                     src={memory.coverImage}
@@ -202,24 +216,6 @@ function TimelinePage() {
                       <h4 style={{ fontFamily: "DM Serif Display, serif", fontSize: "1.4rem", color: "var(--text-primary)", fontWeight: "400" }}>{memory.title}</h4>
                       <span style={{ fontSize: "0.8rem", color: "var(--accent-primary)", fontWeight: "700", fontFamily: "Manrope, sans-serif" }}>{memory.dateFormatted}</span>
                     </div>
-                    <button
-                      onClick={() => navigate(`/memory/${memory.id}`)}
-                      className="circle-arrow-button"
-                      style={{
-                        width: "36px",
-                        height: "36px",
-                        borderRadius: "50%",
-                        border: "1px solid var(--border-color)",
-                        background: "var(--bg-tertiary)",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        cursor: "pointer",
-                        transition: "all 0.2s"
-                      }}
-                    >
-                      <ArrowRight size={16} strokeWidth={2} />
-                    </button>
                   </div>
                   
                   <p style={{ color: "var(--text-secondary)", fontSize: "0.92rem", lineHeight: "1.5", marginBottom: "15px" }}>{memory.description}</p>

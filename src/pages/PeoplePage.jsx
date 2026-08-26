@@ -24,12 +24,15 @@ function PeoplePage() {
           bio: "",
           sharedMemoriesCount: 0, // real once shared-album access is built
           photosCount: 0,
+          albumsCount: 0,
           recentMemory: "—",
         }));
         setFriends(mapped);
       })
       .catch((err) => {
-        if (active) setError(err.message || "Failed to load friends");
+        if (active) {
+          setError(err.message || "Failed to load friends");
+        }
       })
       .finally(() => {
         if (active) setLoading(false);

@@ -1,5 +1,6 @@
 import multer from "multer";
 import { v2 as cloudinary } from "cloudinary";
+import { getCloudinaryResourceType } from "../utils/media.js";
 
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -26,14 +27,31 @@ export function getAlbumUrlPath(userId, album) {
   return `${userId}/${slugifyAlbum(album)}`;
 }
 
-// Basic guardrails: images + videos only, 100MB per file cap
-const ALLOWED_MIME = /^(image|video)\//;
+// Expanded media support: images, videos, audio, PDFs, documents, archives
+// 100MB per file cap
+const ALLOWED_MIME = /^(image|video|audio|application|text)\//;
+const ALLOWED_EXTENSIONS = [
+  // Images
+  '.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif', '.avif', '.svg',
+  // Videos
+  '.mp4', '.webm', '.mov', '.avi', '.mkv', '.m4v',
+  // Audio
+  '.mp3', '.wav', '.m4a', '.aac', '.ogg', '.flac',
+  // Documents
+  '.pdf', '.doc', '.docx', '.ppt', '.pptx', '.xls', '.xlsx', '.txt', '.csv',
+  // Archives
+  '.zip', '.rar'
+];
 
 function fileFilter(req, file, cb) {
-  if (ALLOWED_MIME.test(file.mimetype)) {
+  const mimeAllowed = ALLOWED_MIME.test(file.mimetype);
+  const ext = file.originalname.toLowerCase().match(/\.[^.]+$/)?.[0];
+  const extAllowed = ext && ALLOWED_EXTENSIONS.includes(ext);
+
+  if (mimeAllowed || extAllowed) {
     cb(null, true);
   } else {
-    cb(new Error(`Unsupported file type: ${file.mimetype}`));
+    cb(new Error(`Unsupported file type: ${file.mimetype || file.originalname}`));
   }
 }
 
@@ -52,10 +70,15 @@ export const upload = multer({
 // Cloudinary's response (which includes secure_url and public_id).
 export function uploadBufferToCloudinary(file, folder) {
   return new Promise((resolve, reject) => {
+    const resourceType = getCloudinaryResourceType({
+      mimetype: file.mimetype,
+      originalname: file.originalname,
+    });
+
     const stream = cloudinary.uploader.upload_stream(
       {
         folder,
-        resource_type: file.mimetype.startsWith("video") ? "video" : "image",
+        resource_type: resourceType,
       },
       (error, result) => {
         if (error) return reject(error);

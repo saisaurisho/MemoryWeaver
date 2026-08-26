@@ -108,6 +108,39 @@
   background: var(--bg-secondary);
 }
 
+/* ─── Combined memories controls ─── */
+.memories-controls-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.memories-controls-search {
+  flex: 1 1 280px;
+  min-width: 220px;
+}
+
+.memories-controls-filters {
+  flex: 0 1 auto;
+}
+
+.memories-view-controls {
+  display: flex;
+  gap: 0.5rem;
+  flex: 0 0 auto;
+}
+
+@media (max-width: 768px) {
+  .memories-controls-search {
+    flex-basis: 100%;
+  }
+
+  .memories-controls-filters {
+    flex: 1 1 auto;
+  }
+}
+
 /* ─── Filter Dropdowns ─── */
 .filter-dropdowns {
   display: flex;
@@ -214,10 +247,87 @@
   gap: var(--space-6);
 }
 
+/* ─── Your memories library ─── */
+.memories-library-heading {
+  display: flex;
+  align-items: center;
+}
+
+.memories-library-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.memories-library-title {
+  color: var(--text-primary);
+  font-family: "DM Serif Display", serif;
+  font-size: 1.45rem;
+  font-weight: 400;
+  line-height: 1.1;
+}
+
+.memories-library-count {
+  min-width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--accent-transparent);
+  color: var(--accent-primary);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.memories-library-subtitle {
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+
+.memories-library-status {
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.memories-library-status.error {
+  color: #ef4444;
+}
+
+.memory-library-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.memory-library-grid.memory-library-list {
+  grid-template-columns: 1fr;
+}
+
+.memory-library-card {
+  min-height: 330px;
+  box-shadow: 0 8px 24px rgba(76, 45, 130, 0.07);
+}
+
+.memory-library-card:hover {
+  box-shadow: 0 14px 30px rgba(124, 58, 237, 0.14), 0 0 18px rgba(168, 85, 247, 0.08) !important;
+}
+
+.memory-library-card:focus-visible {
+  outline: 3px solid var(--accent-border);
+  outline-offset: 3px;
+}
+
 @media (max-width: 768px) {
   .memories-container {
     grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
     gap: var(--space-4);
+  }
+
+  .memory-library-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
   }
 }
 
@@ -225,6 +335,10 @@
   .memories-container {
     grid-template-columns: 1fr;
     gap: var(--space-4);
+  }
+
+  .memory-library-grid {
+    grid-template-columns: 1fr;
   }
 }
 

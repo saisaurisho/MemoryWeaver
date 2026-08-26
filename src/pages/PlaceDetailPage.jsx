@@ -6,22 +6,35 @@ import { useMemSpace } from "../context/MemSpaceContext";
 import { placesAPI, memoriesAPI } from "../services/api";
 import { ArrowLeft, MapPin } from "lucide-react";
 import { MapContainer, TileLayer, Marker } from "react-leaflet";
-import "leaflet/dist/leaflet.css";
+import L from "leaflet";
+
+// Fix leaflet icon issue in React by setting icon URLs directly
+delete L.Icon.Default.prototype._getIconUrl;
+L.Icon.Default.mergeOptions({
+  iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
+  iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
+  shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
+});
 
 function PlaceDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { filterMemory } = useMemSpace();
+  const { filterMemory, activeMemSpaceId } = useMemSpace();
   const [place, setPlace] = useState(null);
   const [memories, setMemories] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     const fetchData = async () => {
+      if (!activeMemSpaceId) {
+        setIsLoading(false);
+        return;
+      }
+
       setIsLoading(true);
       try {
-        const placeData = await placesAPI.get(id);
-        const allMemories = await memoriesAPI.list();
+        const placeData = await placesAPI.get(id, activeMemSpaceId);
+        const allMemories = await memoriesAPI.list(activeMemSpaceId);
 
         // Ensure id consistency
         const normalizedPlace = { ...placeData, id: placeData.key || placeData._id };
@@ -41,13 +54,29 @@ function PlaceDetailPage() {
       }
     };
     fetchData();
-  }, [id, filterMemory]);
+  }, [id, filterMemory, activeMemSpaceId]);
 
   if (isLoading) {
     return (
       <AppLayout title="Loading Place..." hideSidebar>
         <div style={{ textAlign: "center", padding: "60px", color: "var(--text-muted)" }}>
           Loading details...
+        </div>
+      </AppLayout>
+    );
+  }
+
+  if (!activeMemSpaceId) {
+    return (
+      <AppLayout title="No Memory Space Selected" hideSidebar>
+        <div style={{ textAlign: "center", padding: "60px" }}>
+          <h2>No Memory Space Selected</h2>
+          <p style={{ color: "var(--text-muted)", marginBottom: "20px" }}>
+            Please select a Memory Space to view place details.
+          </p>
+          <button onClick={() => navigate("/dashboard")} className="primary-button" style={{ marginTop: "20px" }}>
+            Go to Dashboard
+          </button>
         </div>
       </AppLayout>
     );

@@ -6,6 +6,7 @@ const MemSpaceContext = createContext();
 
 export function MemSpaceProvider({ children }) {
   const [memSpaces, setMemSpaces] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [activeMemSpaceId, setActiveMemSpaceId] = useState(() => {
     const stored = localStorage.getItem("active_mem_space_id");
     return stored || null;
@@ -17,6 +18,7 @@ export function MemSpaceProvider({ children }) {
 
       if (!token) {
         setMemSpaces([]);
+        setIsLoading(false);
         return;
       }
 
@@ -24,6 +26,7 @@ export function MemSpaceProvider({ children }) {
 
       if (!data || data.length === 0) {
         setMemSpaces([]);
+        setIsLoading(false);
         return;
       }
 
@@ -34,20 +37,22 @@ export function MemSpaceProvider({ children }) {
       }));
 
       setMemSpaces(normalized);
+      setIsLoading(false);
     } catch (err) {
       console.error("Failed to load spaces from DB", err);
       setMemSpaces([]);
+      setIsLoading(false);
     }
   };
 
-  // Load MemorySpaces once when the provider mounts.
-  // loadSpaces() only fetches data and does not change the active space.
+  // Load MemorySpaces immediately when the provider mounts
   useEffect(() => {
-    loadSpaces();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setTimeout(() => loadSpaces(), 0);
   }, []);
+
+  // Set fallback active MemSpace when spaces load
   useEffect(() => {
-    if (memSpaces.length === 0) {
+    if (isLoading || memSpaces.length === 0) {
       return;
     }
 
@@ -67,9 +72,10 @@ export function MemSpaceProvider({ children }) {
     const fallbackId = memSpaces[0].id || memSpaces[0]._id;
 
     if (fallbackId && fallbackId !== activeMemSpaceId) {
-      setActiveMemSpaceId(fallbackId);
+      // Use setTimeout to avoid synchronous setState in effect
+      setTimeout(() => setActiveMemSpaceId(fallbackId), 0);
     }
-  }, [memSpaces, activeMemSpaceId]);
+  }, [memSpaces, activeMemSpaceId, isLoading]);
 
   useEffect(() => {
     localStorage.setItem("active_mem_space_id", activeMemSpaceId);
@@ -204,6 +210,7 @@ export function MemSpaceProvider({ children }) {
         mergeSpaces,
         filterMemory,
         loadSpaces,
+        isLoading
       }}
     >
       {children}

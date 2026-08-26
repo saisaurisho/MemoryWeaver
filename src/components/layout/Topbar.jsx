@@ -30,7 +30,7 @@ function Topbar({ title, subtitle, onOpenSearch, onOpenAddModal }) {
     const path = location.pathname;
     if (path.startsWith("/people")) return "Search people...";
     if (path.startsWith("/places")) return "Search places...";
-    if (path.startsWith("/sources")) return "Search sources...";
+    if (path.startsWith("/ask-memory-weaver")) return "Search Ask MemoryWeaver...";
     if (path.startsWith("/timeline")) return "Search timeline...";
     if (path.startsWith("/settings")) return "Search settings...";
     if (path.startsWith("/profile")) return "Search profile...";

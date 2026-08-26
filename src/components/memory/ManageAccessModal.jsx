@@ -1,8 +1,10 @@
 import { useState, useEffect } from "react";
 import { X, ShieldOff, Loader2 } from "lucide-react";
 import { memoriesAPI } from "../../services/api";
+import { useToast } from "../../context/ToastContext";
 
 function ManageAccessModal({ memoryId, onClose }) {
+  const { success, error: toastError } = useToast();
   const [friends, setFriends] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -38,10 +40,12 @@ function ManageAccessModal({ memoryId, onClose }) {
     try {
       const restrictedUsers = friends.filter((f) => f.restricted).map((f) => f._id);
       await memoriesAPI.updateRestrictions(memoryId, restrictedUsers);
+      success("Access restrictions updated");
       onClose();
     } catch (err) {
       console.error("Failed to save restrictions", err);
       setError(err.message || "Failed to save changes");
+      toastError(err.message || "Failed to save changes");
       setSaving(false);
     }
   }

@@ -72,17 +72,26 @@
   font-size: var(--text-sm);
   color: var(--text-primary);
   background: transparent;
-  transition: color var(--duration-fast) ease, background var(--duration-fast) ease, transform var(--duration-fast) ease, border-color var(--duration-fast) ease, box-shadow var(--duration-fast) ease;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   cursor: pointer;
   position: relative;
 }
-.dashboard-nav-item:hover { color: var(--text-primary); background: rgba(255, 255, 255, 0.6); transform: translateX(1px); }
-.dashboard-nav-item:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: -2px; }
+.dashboard-nav-item:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.5);
+  transform: translateX(2px);
+  border-color: rgba(168, 85, 247, 0.15);
+}
+.dashboard-nav-item:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -2px;
+}
 .dashboard-nav-item.active {
   color: var(--text-primary);
   background: linear-gradient(135deg, rgba(124, 58, 237, 0.18), rgba(124, 58, 237, 0.10));
   border: var(--border-thin) solid rgba(124, 58, 237, 0.25);
   box-shadow: 0 4px 12px rgba(124, 58, 237, 0.15);
+  transform: translateX(2px);
 }
 .dashboard-nav-item.active::before {
   content: "";
@@ -96,6 +105,31 @@
 }
 .dashboard-nav-item.active .dashboard-nav-icon { color: var(--accent-primary); }
 .dashboard-nav-item.active .nav-item-text { font-weight: 700; }
+
+/* Ask MemoryWeaver - Featured Item */
+.dashboard-nav-item.ask-memoryweaver-item:hover .ask-shimmer-effect {
+  transform: translateX(100%);
+}
+
+.dashboard-nav-item.ask-memoryweaver-item.active {
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.25), rgba(139, 92, 246, 0.18)) !important;
+  border-color: rgba(124, 58, 237, 0.4) !important;
+  box-shadow: 0 4px 20px rgba(124, 58, 237, 0.25) !important;
+}
+
+.dashboard-nav-item.ask-memoryweaver-item.active .nav-item-text {
+  color: var(--accent-primary) !important;
+}
+
+/* Respect reduced motion preference */
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-nav-item.ask-memoryweaver-item:hover .ask-shimmer-effect {
+    transform: none;
+  }
+  .dashboard-nav-item.ask-memoryweaver-item {
+    transition: none;
+  }
+}
 
 .dashboard-nav-icon { width: 19px; font-size: var(--text-md); color: var(--text-secondary); }
 
@@ -162,8 +196,23 @@
 .sidebar-profile-chevron.open { transform: rotate(180deg); }
 
 /* Memspace selector */
-.memspace-pill-card:hover   { background: var(--bg-secondary) !important; border-color: var(--accent-border) !important; }
-.memspace-dropdown-menu button:hover { color: var(--text-primary) !important; }
+.memspace-pill-card {
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.memspace-pill-card:hover {
+  background: var(--bg-secondary) !important;
+  border-color: var(--accent-border) !important;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.1);
+}
+.memspace-dropdown-menu button {
+  transition: all 0.15s ease;
+}
+.memspace-dropdown-menu button:hover {
+  color: var(--text-primary) !important;
+  background: var(--bg-secondary) !important;
+  transform: translateX(2px);
+}
 
 /* ─── Responsive sidebar ─── */
 @media (max-width: 1024px) {
@@ -179,6 +228,12 @@
   .dashboard-nav-icon { width: auto; font-size: 1.1rem; }
   .memspace-pill-card { margin: 0 8px; }
   .memspace-dropdown-menu { left: 8px; right: 8px; }
+
+  /* Ask MemoryWeaver tablet/mobile icon-only treatment */
+  .dashboard-nav-item.ask-memoryweaver-item .dashboard-nav-icon span {
+    width: 32px;
+    height: 32px;
+  }
 }
 
 @media (max-width: 768px) {
@@ -202,6 +257,13 @@
   .dashboard-nav { width: 100%; margin: 0; flex-direction: row; justify-content: space-around; gap: var(--space-1); }
   .dashboard-nav-item { width: 50px; height: 48px; }
   .dashboard-main { padding-bottom: 80px; }
+
+  /* Ask MemoryWeaver mobile - distinctive icon container */
+  .dashboard-nav-item.ask-memoryweaver-item .dashboard-nav-icon span {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
 }
 
 @media (max-width: 480px) {

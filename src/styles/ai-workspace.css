@@ -1,0 +1,837 @@
+/* =========================================================
+   MEMORYWEAVER — AI WORKSPACE
+   Chat interface, memory context, RAG retrieval, video generation
+   ========================================================= */
+
+/* ─── AI Workspace Layout ─── */
+.ai-workspace-container {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 180px);
+  background: var(--bg-primary);
+}
+
+/* Contained workspace layout for Ask MemoryWeaver Page */
+.dashboard-layout.is-ask-page .dashboard-main {
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: clamp(20px, 2vw, 32px) clamp(22px, 3vw, 44px) clamp(20px, 2vw, 32px);
+}
+
+.dashboard-layout.is-ask-page .layout-content-wrapper {
+  flex: 1;
+  min-height: 0; /* Flexbox overflow fix */
+  display: flex;
+  flex-direction: column;
+  margin: 16px auto 0;
+  padding-bottom: 0;
+  gap: 0;
+  width: 100%;
+  max-width: var(--container-lg);
+}
+
+.dashboard-layout.is-ask-page .ai-workspace-container {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  background: transparent;
+}
+
+/* ─── MemSpace Indicator ─── */
+.ai-memspace-indicator {
+  padding: 16px 24px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-bottom: 1px solid var(--border-color-subtle);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ─── MemSpace Loading Skeleton ─── */
+.ai-memspace-skeleton {
+  display: inline-block;
+  width: 120px;
+  height: 14px;
+  border-radius: 7px;
+  background: linear-gradient(
+    90deg,
+    rgba(124, 58, 237, 0.08) 0%,
+    rgba(124, 58, 237, 0.16) 50%,
+    rgba(124, 58, 237, 0.08) 100%
+  );
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.6s ease infinite;
+  vertical-align: middle;
+}
+
+@keyframes skeleton-shimmer {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* ─── Chat Messages Area ─── */
+.ai-chat-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+/* ─── Empty State ─── */
+.ai-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  text-align: center;
+  gap: 12px;
+  padding: 16px 0;
+}
+
+.ai-empty-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--accent-transparent);
+  border: 1px solid var(--accent-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+
+.ai-empty-title {
+  font-family: "DM Serif Display", serif;
+  font-size: 1.6rem;
+  color: var(--text-primary);
+  font-weight: 400;
+  margin: 0;
+}
+
+.ai-empty-description {
+  font-size: 0.92rem;
+  color: var(--text-secondary);
+  max-width: 400px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+/* ─── Chat Messages ─── */
+.ai-message {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 80%;
+}
+
+.ai-message.user {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+.ai-message.assistant {
+  align-self: flex-start;
+  align-items: flex-start;
+}
+
+.ai-message-bubble {
+  padding: 12px 16px;
+  border-radius: 16px;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  max-width: 100%;
+  word-break: break-word;
+}
+
+.ai-message.user .ai-message-bubble {
+  background: var(--accent-gradient);
+  color: #ffffff;
+  border-radius: 16px 16px 4px 16px;
+}
+
+.ai-message.assistant .ai-message-bubble {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  border-radius: 16px 16px 16px 4px;
+}
+
+/* ─── AI Message Header ─── */
+.ai-message-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.ai-message-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--accent-transparent);
+  border: 1px solid var(--accent-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ai-message-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--accent-primary);
+}
+
+/* ─── Retrieved Memories Section ─── */
+.ai-retrieved-memories {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ai-retrieved-memories-title {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.ai-retrieved-memories-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+/* ─── Memory Card in Chat ─── */
+.ai-memory-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  overflow: hidden;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.ai-memory-card:hover {
+  border-color: var(--accent-border);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+}
+
+.ai-memory-card-image {
+  width: 100%;
+  height: 120px;
+  object-fit: cover;
+}
+
+.ai-memory-card-content {
+  padding: 12px;
+}
+
+.ai-memory-card-title {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0 0 4px 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-memory-card-meta {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+/* ─── Generated Video Section ─── */
+.ai-generated-video {
+  margin-top: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ai-video-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ai-video-thumbnail {
+  width: 120px;
+  height: 68px;
+  background: var(--bg-tertiary);
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-color);
+}
+
+.ai-video-info {
+  flex: 1;
+}
+
+.ai-video-title {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0 0 4px 0;
+}
+
+.ai-video-description {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+.ai-video-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* ─── Loading State ─── */
+.ai-loading-state {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.ai-loading-bubble {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  padding: 16px;
+  border-radius: 16px;
+  max-width: 300px;
+}
+
+.ai-loading-text {
+  font-size: 0.9rem;
+  color: var(--text-primary);
+  margin: 0;
+}
+
+/* ─── Suggested Prompts ─── */
+.ai-suggested-prompts {
+  padding: 0 24px 16px;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.ai-suggested-prompt {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 20px;
+  padding: 8px 16px;
+  font-size: 0.83rem;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.18s ease;
+  white-space: nowrap;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  font-family: inherit;
+  line-height: 1;
+}
+
+.ai-suggested-prompt:hover {
+  border-color: var(--accent-border);
+  color: var(--accent-primary);
+  background: var(--accent-transparent);
+}
+
+.ai-suggested-prompt:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+/* ─── Chat Composer — Outer Container ─── */
+.ai-chat-composer {
+  padding: 12px 24px 20px;
+  background: transparent;
+  border-top: 1px solid var(--border-color);
+  /* No background here — the card inside provides the surface */
+}
+
+/* ─── Composer Inner Card ─── */
+/* Always renders as a light surface — the glass card is intentionally
+   light regardless of the active app theme so text is always readable. */
+.ai-composer-inner {
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(124, 58, 237, 0.14);
+  border-radius: 18px;
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.08),
+    0 0 0 1px rgba(124, 58, 237, 0.04);
+  padding: 14px 16px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  /* Explicit colors so the card reads correctly in all themes */
+  color: #1E1B4B;
+}
+
+.ai-composer-inner:focus-within {
+  border-color: rgba(124, 58, 237, 0.30);
+  box-shadow:
+    0 2px 12px rgba(0, 0, 0, 0.10),
+    0 0 0 3px rgba(124, 58, 237, 0.08);
+}
+
+/* ─── Composer Textarea ─── */
+.ai-composer-textarea {
+  width: 100%;
+  min-height: 72px;
+  max-height: 160px;
+  padding: 4px 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  font-size: 0.95rem;
+  /* Explicit dark text to match the light-surface inner card */
+  color: #1E1B4B;
+  line-height: 1.6;
+  resize: none;
+  font-family: inherit;
+  overflow-y: auto;
+  /* Scrollbar styling */
+  scrollbar-width: thin;
+  scrollbar-color: rgba(124, 58, 237, 0.2) transparent;
+}
+
+.ai-composer-textarea::placeholder {
+  color: #8E93B0;
+}
+
+.ai-composer-textarea:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ─── Composer Actions Row ─── */
+.ai-composer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* ─── Microphone Button ─── */
+.ai-composer-mic-btn {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  border-radius: 50%;
+  border: 1px solid rgba(124, 58, 237, 0.12);
+  background: rgba(124, 58, 237, 0.04);
+  color: #8E93B0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  flex-shrink: 0;
+}
+
+.ai-composer-mic-btn:hover:not(:disabled) {
+  border-color: var(--accent-border);
+  background: var(--accent-transparent);
+  color: var(--accent-primary);
+}
+
+.ai-composer-mic-btn:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.ai-composer-mic-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.ai-composer-mic-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Recording state */
+.ai-composer-mic-btn.recording {
+  border-color: #ef4444;
+  background: rgba(239, 68, 68, 0.08);
+  color: #ef4444;
+  animation: mic-pulse 1.4s ease-in-out infinite;
+}
+
+/* Processing state */
+.ai-composer-mic-btn.processing {
+  border-color: var(--accent-border);
+  background: var(--accent-transparent);
+  color: var(--accent-primary);
+  cursor: wait;
+  opacity: 0.7;
+}
+
+/* Error state */
+.ai-composer-mic-btn.error {
+  border-color: rgba(217, 119, 6, 0.3);
+  background: rgba(217, 119, 6, 0.06);
+  color: var(--color-warning);
+}
+
+@keyframes mic-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.30); }
+  50%       { box-shadow: 0 0 0 5px rgba(239, 68, 68, 0.08); }
+}
+
+/* ─── Send Button ─── */
+.ai-composer-send-btn {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  border-radius: 12px;
+  border: none;
+  background: var(--accent-gradient);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  flex-shrink: 0;
+}
+
+.ai-composer-send-btn:hover:not(:disabled) {
+  background: var(--accent-gradient-hover);
+  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.35);
+  transform: translateY(-1px);
+}
+
+.ai-composer-send-btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.97);
+  box-shadow: none;
+}
+
+.ai-composer-send-btn:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.ai-composer-send-btn:disabled {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  color: var(--text-muted);
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
+}
+
+/* ─── Composer Hint ─── */
+.ai-composer-hint {
+  font-size: 0.72rem;
+  color: #8E93B0;
+  text-align: center;
+  margin-top: 8px;
+  letter-spacing: 0.01em;
+  line-height: 1.4;
+}
+
+/* ─── Recording Area ─── */
+/* Replaces the textarea when recording is active */
+.ai-recording-area {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 72px;
+  justify-content: center;
+}
+
+.ai-recording-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Pulsing red dot — indicates live recording */
+.ai-recording-dot {
+  width: 8px;
+  height: 8px;
+  min-width: 8px;
+  border-radius: 50%;
+  background: #ef4444;
+  animation: recording-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes recording-pulse {
+  0%, 100% { opacity: 1;   transform: scale(1);    }
+  50%       { opacity: 0.5; transform: scale(0.85); }
+}
+
+.ai-recording-label {
+  font-size: 0.83rem;
+  font-weight: 600;
+  color: #ef4444;
+  letter-spacing: 0.01em;
+}
+
+.ai-recording-timer {
+  font-size: 0.83rem;
+  font-weight: 600;
+  color: #1E1B4B;
+  font-variant-numeric: tabular-nums;
+  margin-left: auto;
+}
+
+.ai-recording-error {
+  font-size: 0.83rem;
+  color: #d97706;
+  margin: 0;
+  padding: 4px 0;
+  line-height: 1.4;
+}
+
+/* ─── Audio Preview (after recording stops) ─── */
+.ai-audio-preview {
+  min-height: 52px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.ai-audio-preview-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ai-audio-badge {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  border-radius: 50%;
+  background: rgba(124, 58, 237, 0.10);
+  border: 1px solid rgba(124, 58, 237, 0.18);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #7C3AED;
+}
+
+.ai-audio-play-btn {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(124, 58, 237, 0.25);
+  background: rgba(124, 58, 237, 0.08);
+  color: #7C3AED;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+
+.ai-audio-play-btn:hover {
+  background: rgba(124, 58, 237, 0.16);
+  border-color: rgba(124, 58, 237, 0.40);
+}
+
+.ai-audio-play-btn:focus-visible {
+  outline: 2px solid #7C3AED;
+  outline-offset: 2px;
+}
+
+.ai-audio-progress-track {
+  flex: 1;
+  height: 4px;
+  background: rgba(124, 58, 237, 0.12);
+  border-radius: 2px;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.ai-audio-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #7C3AED, #A78BFA);
+  border-radius: 2px;
+  transition: width 0.1s linear;
+}
+
+.ai-audio-time {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #1E1B4B;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  min-width: 28px;
+  text-align: right;
+}
+
+.ai-audio-action-btn {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  border-radius: 50%;
+  border: 1px solid rgba(124, 58, 237, 0.12);
+  background: rgba(124, 58, 237, 0.04);
+  color: #8E93B0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+
+.ai-audio-action-btn:hover {
+  background: rgba(124, 58, 237, 0.10);
+  color: #7C3AED;
+  border-color: rgba(124, 58, 237, 0.25);
+}
+
+.ai-audio-delete-btn:hover {
+  background: rgba(239, 68, 68, 0.08) !important;
+  color: #ef4444 !important;
+  border-color: rgba(239, 68, 68, 0.20) !important;
+}
+
+.ai-audio-action-btn:focus-visible {
+  outline: 2px solid #7C3AED;
+  outline-offset: 2px;
+}
+
+/* ─── Spin Animation ─── */
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+/* ─── Responsive Design ─── */
+@media (max-width: 768px) {
+  .ai-workspace-container {
+    height: calc(100vh - 140px);
+  }
+
+  .ai-chat-messages {
+    padding: 16px;
+  }
+
+  .ai-memspace-indicator {
+    padding: 12px 16px;
+    font-size: 0.8rem;
+  }
+
+  .ai-message {
+    flex-direction: column;
+  }
+
+  .ai-message-bubble {
+    max-width: 100%;
+  }
+
+  .ai-retrieved-memories-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ai-generated-video {
+    flex-direction: column;
+  }
+
+  .ai-video-preview {
+    width: 100%;
+  }
+
+  .ai-video-actions {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .ai-video-actions button {
+    width: 100%;
+  }
+
+  .ai-suggested-prompts {
+    gap: 6px;
+  }
+
+  .ai-suggested-prompt {
+    font-size: 0.78rem;
+    padding: 6px 12px;
+    height: 30px;
+  }
+
+  .ai-chat-composer {
+    padding: 10px 16px 16px;
+  }
+
+  .ai-composer-textarea {
+    font-size: 0.9rem;
+  }
+
+  .ai-composer-send-btn,
+  .ai-composer-mic-btn {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+  }
+}
+
+@media (max-width: 480px) {
+  .ai-workspace-container {
+    height: calc(100vh - 120px);
+  }
+
+  .ai-chat-messages {
+    padding: 12px;
+    gap: 16px;
+  }
+
+  .ai-message {
+    max-width: 90%;
+  }
+
+  .ai-retrieved-memories-grid {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+
+  .ai-chat-composer {
+    padding: 8px 12px 14px;
+  }
+
+  .ai-suggested-prompts {
+    padding: 0 12px 12px;
+  }
+
+  .ai-video-preview {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .ai-video-thumbnail {
+    width: 100%;
+    height: 120px;
+  }
+
+  .ai-composer-inner {
+    border-radius: 14px;
+    padding: 12px 12px 10px;
+  }
+}

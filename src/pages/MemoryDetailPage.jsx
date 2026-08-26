@@ -1,19 +1,32 @@
 import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
-import { ArrowLeft, Sparkles, Clock3, UsersRound, Image, Trash2, ShieldOff, Lock, Loader2, X, Upload, AlertCircle, Check, Info, Plus, MapPin } from "lucide-react";
+import { ArrowLeft, Sparkles, Clock3, UsersRound, Image, Trash2, Lock, Loader2, X, Upload, AlertCircle, Check, Info, Plus, MapPin, ShieldOff, FileImage, Video, Music, FileText, Archive, Play } from "lucide-react";
 import AppLayout from "../components/layout/AppLayout";
 import TimelineEvent from "../components/memory/TimelineEvent";
 import Lightbox from "../components/common/Lightbox";
 import ManageAccessModal from "../components/memory/ManageAccessModal";
 import { memoriesAPI, peopleAPI, authAPI } from "../services/api";
 import { useMemSpace } from "../context/MemSpaceContext";
+import { useToast } from "../context/ToastContext";
+import {
+  getMediaKind,
+  getMediaTypeLabel,
+  getMemoryMediaItems,
+  normalizeMemoryRecord,
+  selectMemoryCoverMedia,
+} from "../utils/media";
+
+const getMediaTypeIcon = (media) => {
+  const kind = getMediaKind(media);
+  if (kind === "image") return <FileImage size={20} />;
+  if (kind === "video") return <Video size={20} />;
+  if (kind === "audio") return <Music size={20} />;
+  if (kind === "document") return <FileText size={20} />;
+  if (kind === "archive") return <Archive size={20} />;
+  return <FileImage size={20} />;
+};
 
 // ── small helpers ─────────────────────────────────────────────────────────
-function fmt(value) {
-  if (value === null || value === undefined || value === "") return "—";
-  return value;
-}
-
 function MetaRow({ label, value }) {
   return (
     <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderBottom: "1px solid var(--border-color)", fontSize: "13px" }}>
@@ -28,6 +41,7 @@ function MemoryDetailPage() {
   const navigate = useNavigate();
   const addMediaInputRef = useRef(null);
   const { activeMemSpaceId } = useMemSpace();
+  const { success, error: toastError } = useToast();
 
   const [memory, setMemory] = useState(null);
   const [taggedPeople, setTaggedPeople] = useState([]);
@@ -43,11 +57,7 @@ function MemoryDetailPage() {
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [uploadSuccess, setUploadSuccess] = useState("");
-
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
-
-  // Helper function for formatting
-  const fmt = (value) => value || <span style={{ color: "var(--text-muted)" }}>—</span>;
 
   useEffect(() => {
     const fetchMemoryData = async () => {
@@ -57,12 +67,21 @@ function MemoryDetailPage() {
         setCurrentUserId(profile.user.id);
 
         const data = await memoriesAPI.get(id);
-        const normalized = { ...data, id: data._id };
+        const normalized = normalizeMemoryRecord({ ...data, id: data._id });
         setMemory(normalized);
 
-        const ppl = await peopleAPI.list(activeMemSpaceId);
-        const filteredPeople = ppl.filter((p) => normalized.peopleIds?.includes(p.key));
-        setTaggedPeople(filteredPeople);
+        try {
+          if (activeMemSpaceId) {
+            const ppl = await peopleAPI.list(activeMemSpaceId);
+            const filteredPeople = ppl.filter((p) => normalized.peopleIds?.includes(p.key));
+            setTaggedPeople(filteredPeople);
+          } else {
+            setTaggedPeople([]);
+          }
+        } catch (peopleErr) {
+          console.error("Failed to fetch tagged people", peopleErr);
+          setTaggedPeople([]);
+        }
       } catch (err) {
         console.error("Failed to fetch memory detail", err);
         setAccessError(err.status === 403 ? "restricted" : "not-found");
@@ -74,9 +93,15 @@ function MemoryDetailPage() {
   }, [id, activeMemSpaceId]);
 
   // ── derived ─────────────────────────────────────────────────────────────
-  const allMedia = memory?.timeline
-    ? memory.timeline.flatMap(t => t.media || [])
-    : [];
+  // Combine flat media array and timeline media, removing duplicates by ID
+  const allMedia = getMemoryMediaItems(memory || {});
+  const coverMedia = selectMemoryCoverMedia(memory || {});
+  const heroKind = coverMedia ? getMediaKind(coverMedia) : "other";
+  const mediaCount = allMedia.length;
+
+  // Check if current user is the owner (support multiple field names)
+  const memoryOwnerId = memory?.userId || memory?.user?.id || memory?.createdBy || memory?.ownerId;
+  const isOwner = memoryOwnerId === currentUserId;
 
 
   const handleAddMediaFiles = (files) => {
@@ -87,21 +112,32 @@ function MemoryDetailPage() {
         file: f,
         url: URL.createObjectURL(f),
         name: f.name,
+        mimeType: f.type,
       })),
     ]);
+  };
+
+  const handleRemoveMediaFile = (id) => {
+    setAddMediaFiles(prev => {
+      const file = prev.find(f => f.id === id);
+      if (file?.url) {
+        URL.revokeObjectURL(file.url);
+      }
+      return prev.filter(f => f.id !== id);
+    });
   };
 
   const handleUploadMedia = async () => {
     if (addMediaFiles.length === 0) return;
     setIsUploading(true); setUploadError(""); setUploadSuccess("");
     try {
-      const updated = await memoriesAPI.addMedia(id, addMediaFiles.map(f => f.file));
-      setMemory(prev => ({ ...prev, ...updated, id: updated._id || prev.id }));
-      setUploadSuccess(`${addMediaFiles.length} file${addMediaFiles.length !== 1 ? "s" : ""} added successfully.`);
+      const updated = await memoriesAPI.addMedia(id, addMediaFiles.map((entry) => entry.file));
+      setMemory(normalizeMemoryRecord({ ...updated, id: updated._id || updated.id }));
+      success(`${addMediaFiles.length} file${addMediaFiles.length !== 1 ? "s" : ""} added successfully.`);
       setAddMediaFiles([]);
       setTimeout(() => { setShowAddMedia(false); setUploadSuccess(""); }, 1500);
     } catch (err) {
-      setUploadError(err.message || "Upload failed. Please try again.");
+      toastError(err.message || "Upload failed. Please try again.");
     } finally {
       setIsUploading(false);
     }
@@ -109,19 +145,20 @@ function MemoryDetailPage() {
 
   const handleDeleteConfirmed = async () => {
     setIsDeleting(true);
+    setShowDeleteDialog(false);
     try {
       await memoriesAPI.delete(id);
+      success("Memory deleted successfully");
       navigate("/memories", { replace: true });
     } catch (err) {
       console.error("Failed to delete memory", err);
       setIsDeleting(false);
+      toastError("Failed to delete memory. Please try again.");
     }
   };
 
-  const handleDeleteMemory = () => {
-    if (window.confirm("Delete this memory? This cannot be undone.")) {
-      handleDeleteConfirmed();
-    }
+  const handleDeleteCancel = () => {
+    setShowDeleteDialog(false);
   };
 
   // ── loading / not found ───────────────────────────────────────────────────
@@ -161,7 +198,35 @@ function MemoryDetailPage() {
     <AppLayout title={memory.title} subtitle="RECONSTRUCTED MEMORY DETAIL">
       {/* HERO BANNER */}
       <div className="memory-detail-hero" style={{ position: "relative", minHeight: "260px", color: "#ffffff", padding: "40px", borderRadius: "20px", overflow: "hidden", marginBottom: "30px" }}>
-        <img src={memory.coverImage} alt={memory.title} className="hero-bg-img" style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", objectFit: "cover", zIndex: 1 }} />
+        {coverMedia && heroKind === "video" && coverMedia.url ? (
+          <video
+            src={coverMedia.url}
+            muted
+            playsInline
+            preload="metadata"
+            style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", objectFit: "cover", zIndex: 1 }}
+          />
+        ) : coverMedia && heroKind === "image" && coverMedia.url ? (
+          <img src={coverMedia.url} alt={memory.title} className="hero-bg-img" style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", objectFit: "cover", zIndex: 1 }} />
+        ) : (
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              zIndex: 1,
+              background: "linear-gradient(135deg, rgba(124,58,237,0.26), rgba(15,23,42,0.92))",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              color: "rgba(255,255,255,0.8)",
+            }}
+          >
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "12px" }}>
+              {getMediaTypeIcon(coverMedia)}
+              <span style={{ fontSize: "0.95rem", fontWeight: "600" }}>{coverMedia ? getMediaTypeLabel(coverMedia) : "No visual media"}</span>
+            </div>
+          </div>
+        )}
         <div className="hero-overlay" style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", background: "rgba(0,0,0,0.5)", zIndex: 2 }}></div>
 
         <div className="hero-content-inner" style={{ position: "relative", zIndex: 3, textAlign: "left" }}>
@@ -171,16 +236,29 @@ function MemoryDetailPage() {
               Back to Memories
             </Link>
 
-            <div style={{ display: "flex", alignItems: "center" }}>
-              {memory.userId === currentUserId && (
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+              {isOwner && (
                 <>
+                  <button
+                    onClick={() => setShowAddMedia(true)}
+                    style={{
+                      display: "inline-flex", alignItems: "center", gap: "6px",
+                      background: "rgba(255,255,255,0.25)", color: "#fff", border: "none",
+                      padding: "8px 16px", borderRadius: "10px", cursor: "pointer",
+                      fontSize: "0.85rem", fontWeight: 600
+                    }}
+                  >
+                    <Plus size={14} strokeWidth={2} />
+                    Add More Media
+                  </button>
+
                   <button
                     onClick={() => setShowAccessModal(true)}
                     style={{
                       display: "inline-flex", alignItems: "center", gap: "6px",
-                      background: "rgba(255,255,255,0.2)", color: "#fff", border: "none",
-                      padding: "8px 14px", borderRadius: "10px", cursor: "pointer",
-                      fontSize: "0.85rem", fontWeight: 600, marginRight: "10px",
+                      background: "rgba(255,255,255,0.15)", color: "#fff", border: "1px solid rgba(255,255,255,0.3)",
+                      padding: "8px 16px", borderRadius: "10px", cursor: "pointer",
+                      fontSize: "0.85rem", fontWeight: 600
                     }}
                   >
                     <ShieldOff size={14} strokeWidth={2} />
@@ -188,14 +266,14 @@ function MemoryDetailPage() {
                   </button>
 
                   <button
-                    onClick={handleDeleteMemory}
+                    onClick={() => setShowDeleteDialog(true)}
                     disabled={isDeleting}
                     style={{
                       display: "inline-flex", alignItems: "center", gap: "6px",
                       background: "rgba(220, 38, 38, 0.85)", color: "#fff", border: "none",
-                      padding: "8px 14px", borderRadius: "10px",
+                      padding: "8px 16px", borderRadius: "10px",
                       cursor: isDeleting ? "not-allowed" : "pointer",
-                      fontSize: "0.85rem", fontWeight: 600, opacity: isDeleting ? 0.6 : 1,
+                      fontSize: "0.85rem", fontWeight: 600, opacity: isDeleting ? 0.6 : 1
                     }}
                   >
                     <Trash2 size={14} strokeWidth={2} />
@@ -210,6 +288,11 @@ function MemoryDetailPage() {
           <h2 style={{ fontSize: "2rem", fontWeight: "400", fontFamily: "DM Serif Display, serif", margin: "0 0 16px", color: "#ffffff" }}>
             {memory.title}
           </h2>
+
+          {/* Memory description */}
+          <p style={{ fontSize: "1rem", fontWeight: "300", lineHeight: "1.6", color: "rgba(255,255,255,0.9)", margin: "0 0 20px", whiteSpace: "pre-wrap" }}>
+            {memory.description || "No description available for this memory yet."}
+          </p>
 
           {/* Provenance Pills Row */}
           <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
@@ -238,25 +321,35 @@ function MemoryDetailPage() {
                 <UsersRound size={13} strokeWidth={2} />{taggedPeople.length} {taggedPeople.length === 1 ? "person" : "people"}
               </button>
             )}
-            {memory.mediaCount > 0 && (
+            {mediaCount > 0 && (
               <button
                 onClick={() => setActiveTab("gallery")}
                 style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: "rgba(255,255,255,0.15)", backdropFilter: "blur(8px)", border: "1px solid rgba(255,255,255,0.25)", padding: "5px 12px", borderRadius: "20px", fontSize: "0.82rem", fontWeight: "600", color: "#fff", cursor: "pointer", transition: "background 0.15s" }}
                 onMouseOver={e => e.currentTarget.style.background = "rgba(255,255,255,0.25)"}
                 onMouseOut={e => e.currentTarget.style.background = "rgba(255,255,255,0.15)"}
               >
-                <Image size={13} strokeWidth={2} />{memory.mediaCount} {memory.mediaCount === 1 ? "photo" : "photos"}
+                <Image size={13} strokeWidth={2} />{mediaCount} {mediaCount === 1 ? "item" : "items"}
               </button>
             )}
           </div>
         </div>
       </div>
 
+      {/* ── MEMORY DESCRIPTION ───────────────────────────────────────────────── */}
+      <div style={{ background: "var(--bg-card)", border: "1px solid var(--border-color)", borderRadius: "16px", padding: "24px", marginBottom: "24px" }}>
+        <h3 style={{ margin: "0 0 12px", fontSize: "15px", fontWeight: "700", color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.06em" }}>
+          About This Memory
+        </h3>
+        <p style={{ margin: 0, fontSize: "0.95rem", lineHeight: "1.7", color: memory.description ? "var(--text-primary)" : "var(--text-muted)", whiteSpace: "pre-wrap" }}>
+          {memory.description || "No description has been added yet."}
+        </p>
+      </div>
+
       {/* ── ADD MEDIA PANEL ───────────────────────────────────────────────── */}
       {showAddMedia && (
         <div style={{ background: "var(--bg-card)", border: "1px solid var(--border-color)", borderRadius: "16px", padding: "20px", marginBottom: "20px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
-            <h3 style={{ margin: 0, fontSize: "15px", fontWeight: "700", color: "var(--text-primary)" }}>Add Photos / Videos</h3>
+            <h3 style={{ margin: 0, fontSize: "15px", fontWeight: "700", color: "var(--text-primary)" }}>Add Media</h3>
             <button onClick={() => { setShowAddMedia(false); setAddMediaFiles([]); }} style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer" }}>
               <X size={16} />
             </button>
@@ -267,7 +360,7 @@ function MemoryDetailPage() {
             onDrop={e => { e.preventDefault(); handleAddMediaFiles(e.dataTransfer.files); }}
             style={{ padding: "24px 16px", background: "var(--bg-tertiary)", border: "2px dashed var(--border-color)", borderRadius: "10px", textAlign: "center", cursor: "pointer", marginBottom: "12px" }}
           >
-            <input ref={addMediaInputRef} type="file" multiple accept="image/*,video/*" style={{ display: "none" }} onChange={e => handleAddMediaFiles(e.target.files)} />
+            <input ref={addMediaInputRef} type="file" multiple accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.csv,.zip,.rar" style={{ display: "none" }} onChange={e => handleAddMediaFiles(e.target.files)} />
             <Upload size={24} style={{ color: "var(--accent-primary)", marginBottom: "6px" }} />
             <p style={{ margin: 0, fontSize: "13px", color: "var(--text-secondary)" }}>
               Drag &amp; drop or <span style={{ color: "var(--accent-primary)", textDecoration: "underline" }}>browse</span> to add files
@@ -281,9 +374,15 @@ function MemoryDetailPage() {
               </div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
                 {addMediaFiles.map(f => (
-                  <div key={f.id} style={{ position: "relative", width: "64px", height: "64px", borderRadius: "8px", overflow: "hidden", border: "1px solid var(--border-color)", flexShrink: 0 }}>
-                    <img src={f.url} alt={f.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                    <button type="button" onClick={() => setAddMediaFiles(prev => prev.filter(x => x.id !== f.id))}
+                  <div key={f.id} style={{ position: "relative", width: "64px", height: "64px", borderRadius: "8px", overflow: "hidden", border: "1px solid var(--border-color)", flexShrink: 0, background: "var(--bg-secondary)" }}>
+                    {getMediaKind(f) === "image" ? (
+                      <img src={f.url} alt={f.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                    ) : (
+                      <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--accent-primary)" }}>
+                        {getMediaTypeIcon(f)}
+                      </div>
+                    )}
+                    <button type="button" onClick={() => handleRemoveMediaFile(f.id)}
                       style={{ position: "absolute", top: "2px", right: "2px", background: "rgba(0,0,0,0.6)", border: "none", borderRadius: "50%", width: "16px", height: "16px", color: "#fff", cursor: "pointer", padding: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
                       <X size={10} />
                     </button>
@@ -325,7 +424,7 @@ function MemoryDetailPage() {
           <p style={{ color: "var(--text-secondary)", fontSize: "0.95rem", lineHeight: "1.65", margin: "0 0 16px" }}>{memory.aiSummary}</p>
           {memory.sources?.length > 0 && (
             <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center", fontSize: "0.85rem", color: "var(--text-muted)" }}>
-              <span>Sources:</span>
+              <span>Imported from:</span>
               {memory.sources.map((s, idx) => (
                 <span key={idx} style={{ background: "var(--bg-tertiary)", border: "1px solid var(--border-color)", padding: "3px 10px", borderRadius: "20px", fontSize: "12px" }}>
                   {s.name}{s.count ? ` (${s.count})` : ""}
@@ -382,23 +481,78 @@ function MemoryDetailPage() {
         <div>
           {allMedia.length > 0 ? (
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))", gap: "12px" }}>
-              {allMedia.map((media, idx) => (
-                <div key={media.id || media._id} onClick={() => setSelectedIndex(idx)}
-                  style={{ position: "relative", aspectRatio: "1", borderRadius: "10px", overflow: "hidden", cursor: "pointer", border: "1px solid var(--border-color)" }}>
-                  <img src={media.url} alt={media.caption} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                  {media.caption && (
-                    <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, background: "linear-gradient(transparent, rgba(0,0,0,0.75))", padding: "8px", color: "#fff", fontSize: "0.75rem" }}>
-                      {media.caption}
+              {allMedia.map((media, idx) => {
+                const kind = getMediaKind(media);
+                const hasUrl = Boolean(media.url);
+
+                return (
+                  <div key={media.id || media._id}
+                    style={{ position: "relative", aspectRatio: "1", borderRadius: "10px", overflow: "hidden", cursor: "pointer", border: "1px solid var(--border-color)", background: "var(--bg-tertiary)" }}
+                    onClick={() => setSelectedIndex(idx)}
+                  >
+                    {kind === "image" && hasUrl ? (
+                      <img
+                        src={media.url}
+                        alt={media.caption || media.title || "Memory media"}
+                        style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                        onError={(e) => {
+                          e.currentTarget.style.display = "none";
+                        }}
+                      />
+                    ) : kind === "video" && hasUrl ? (
+                      <div style={{ position: "relative", width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--bg-secondary)" }}>
+                        <video
+                          src={media.url}
+                          style={{ width: "100%", height: "100%", objectFit: "cover", opacity: 0.6 }}
+                          muted
+                          playsInline
+                          preload="metadata"
+                          onError={(e) => {
+                            e.currentTarget.style.display = "none";
+                          }}
+                        />
+                        <div style={{ position: "absolute", display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", background: "rgba(0,0,0,0.5)", borderRadius: "50%", width: "48px", height: "48px" }}>
+                          <Play size={20} style={{ color: "#fff" }} />
+                        </div>
+                      </div>
+                    ) : kind === "audio" ? (
+                      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "8px", padding: "12px" }}>
+                        <Music size={32} style={{ color: "var(--accent-primary)" }} />
+                        <span style={{ fontSize: "0.75rem", color: "var(--text-secondary)", textAlign: "center" }}>{media.caption || "Audio"}</span>
+                      </div>
+                    ) : kind === "document" ? (
+                      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "8px", padding: "12px" }}>
+                        <FileText size={32} style={{ color: "var(--accent-primary)" }} />
+                        <span style={{ fontSize: "0.75rem", color: "var(--text-secondary)", textAlign: "center", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", width: "100%" }}>{media.caption || "Document"}</span>
+                      </div>
+                    ) : kind === "archive" ? (
+                      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "8px", padding: "12px" }}>
+                        <Archive size={32} style={{ color: "var(--accent-primary)" }} />
+                        <span style={{ fontSize: "0.75rem", color: "var(--text-secondary)", textAlign: "center", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", width: "100%" }}>{media.caption || "Archive"}</span>
+                      </div>
+                    ) : (
+                      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "8px", padding: "12px" }}>
+                        {getMediaTypeIcon(media)}
+                        <span style={{ fontSize: "0.75rem", color: "var(--text-secondary)", textAlign: "center" }}>{media.caption || "File"}</span>
+                      </div>
+                    )}
+                    {media.caption && kind === "image" && (
+                      <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, background: "linear-gradient(transparent, rgba(0,0,0,0.75))", padding: "8px", color: "#fff", fontSize: "0.75rem" }}>
+                        {media.caption}
+                      </div>
+                    )}
+                    <div style={{ position: "absolute", top: "8px", right: "8px", background: "rgba(8,8,12,0.75)", color: "#fff", borderRadius: "999px", padding: "3px 8px", fontSize: "0.7rem", fontWeight: 600 }}>
+                      {getMediaTypeLabel(media)}
                     </div>
-                  )}
-                </div>
-              ))}
+                  </div>
+                );
+              })}
             </div>
           ) : (
             <div className="empty-state-container" style={{ padding: "60px 24px" }}>
               <div className="empty-state-icon-ring"><Image size={28} strokeWidth={1.5} /></div>
               <h3 className="empty-state-title">No media files yet</h3>
-              <p className="empty-state-body">Use "Add Media" above to attach photos and videos to this memory.</p>
+              <p className="empty-state-body">Use "Add Media" above to attach photos, videos, audio, and documents to this memory.</p>
               <button onClick={() => setShowAddMedia(true)} className="primary-button" style={{ display: "inline-flex", alignItems: "center", gap: "6px", marginTop: "12px" }}>
                 <Plus size={14} /> Add Media
               </button>
@@ -417,7 +571,7 @@ function MemoryDetailPage() {
               <p className="empty-state-body">People tagged in this memory will appear here.</p>
             </div>
           ) : taggedPeople.map(person => (
-            <Link key={person.key || person.id} to={`/person/${person.key || person.id}`}
+            <Link key={person.key || person.id} to={`/people/${person.key || person.id}`}
               style={{ display: "flex", alignItems: "center", gap: "10px", padding: "10px 16px", background: "var(--bg-card)", border: "1px solid var(--border-color)", borderRadius: "14px", textDecoration: "none", color: "var(--text-primary)" }}>
               <img src={person.avatar} alt={person.name} style={{ width: "34px", height: "34px", borderRadius: "50%", objectFit: "cover" }} />
               <div>
@@ -431,20 +585,20 @@ function MemoryDetailPage() {
 
       {/* ── TAB: DETAILS ─────────────────────────────────────────────────── */}
       {activeTab === "details" && (
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "20px" }}>
           <div style={{ background: "var(--bg-card)", border: "1px solid var(--border-color)", borderRadius: "14px", padding: "18px" }}>
             <h4 style={{ margin: "0 0 14px", fontSize: "13px", fontWeight: "700", color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Memory Details</h4>
-            <MetaRow label="Title" value={fmt(memory.title)} />
-            <MetaRow label="Date" value={fmt(memory.dateFormatted || memory.date)} />
-            <MetaRow label="Time" value={fmt(memory.time)} />
+            <MetaRow label="Title" value={memory.title} />
+            <MetaRow label="Date" value={memory.dateFormatted || memory.date} />
+            <MetaRow label="Time" value={memory.time} />
             <MetaRow label="Location" value={
               memory.location
                 ? <Link to={`/places?search=${encodeURIComponent(memory.location)}`} style={{ color: "var(--accent-primary)", textDecoration: "none", fontWeight: "600" }}>{memory.location} ↗</Link>
                 : <span style={{ color: "var(--text-muted)" }}>—</span>
             } />
-            <MetaRow label="Event" value={fmt(memory.eventName)} />
-            <MetaRow label="Memory Space" value={fmt(memory.memSpaceId)} />
-            <MetaRow label="Media Count" value={memory.mediaCount != null ? String(memory.mediaCount) : "—"} />
+            <MetaRow label="Event" value={memory.eventName} />
+            <MetaRow label="Memory Space" value={memory.memSpaceId} />
+            <MetaRow label="Media Count" value={String(mediaCount)} />
             <MetaRow label="Import Date" value={memory.importedAt ? new Date(memory.importedAt).toLocaleDateString() : "—"} />
             <MetaRow label="Created" value={memory.createdAt ? new Date(memory.createdAt).toLocaleDateString() : "—"} />
             <MetaRow label="Status" value={[memory.isFavorite && "Favorited", memory.isArchived && "Archived"].filter(Boolean).join(", ") || "Normal"} />
@@ -454,13 +608,13 @@ function MemoryDetailPage() {
             <h4 style={{ margin: "0 0 14px", fontSize: "13px", fontWeight: "700", color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Camera & EXIF</h4>
             {(memory.exif || memory.metadata) ? (
               <>
-                <MetaRow label="Camera" value={fmt((memory.exif || memory.metadata)?.camera)} />
-                <MetaRow label="Lens" value={fmt((memory.exif || memory.metadata)?.lens)} />
-                <MetaRow label="Aperture" value={fmt((memory.exif || memory.metadata)?.aperture)} />
-                <MetaRow label="ISO" value={fmt((memory.exif || memory.metadata)?.iso)} />
-                <MetaRow label="Focal Length" value={fmt((memory.exif || memory.metadata)?.focalLength)} />
-                <MetaRow label="File Type" value={fmt((memory.exif || memory.metadata)?.fileType)} />
-                <MetaRow label="GPS" value={fmt((memory.exif || memory.metadata)?.gps)} />
+                <MetaRow label="Camera" value={(memory.exif || memory.metadata)?.camera} />
+                <MetaRow label="Lens" value={(memory.exif || memory.metadata)?.lens} />
+                <MetaRow label="Aperture" value={(memory.exif || memory.metadata)?.aperture} />
+                <MetaRow label="ISO" value={(memory.exif || memory.metadata)?.iso} />
+                <MetaRow label="Focal Length" value={(memory.exif || memory.metadata)?.focalLength} />
+                <MetaRow label="File Type" value={(memory.exif || memory.metadata)?.fileType} />
+                <MetaRow label="GPS" value={(memory.exif || memory.metadata)?.gps} />
               </>
             ) : (
               <p style={{ fontSize: "13px", color: "var(--text-muted)", margin: 0 }}>
@@ -471,7 +625,7 @@ function MemoryDetailPage() {
 
           {memory.sources?.length > 0 && (
             <div style={{ background: "var(--bg-card)", border: "1px solid var(--border-color)", borderRadius: "14px", padding: "18px", gridColumn: "1 / -1" }}>
-              <h4 style={{ margin: "0 0 14px", fontSize: "13px", fontWeight: "700", color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Data Sources</h4>
+              <h4 style={{ margin: "0 0 14px", fontSize: "13px", fontWeight: "700", color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Imported From</h4>
               <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
                 {memory.sources.map((s, idx) => (
                   <span key={idx} style={{ background: "var(--bg-tertiary)", border: "1px solid var(--border-color)", padding: "6px 12px", borderRadius: "20px", fontSize: "13px" }}>
@@ -484,111 +638,125 @@ function MemoryDetailPage() {
         </div>
       )}
 
-      {/* ── RELATED SECTIONS ──────────────────────────────────────────────── */}
-      <div style={{ marginTop: "36px", display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: "16px" }}>
-        <div style={{ background: "var(--bg-card)", border: "1px solid var(--border-color)", borderRadius: "14px", padding: "18px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
-            <h4 style={{ margin: 0, fontSize: "14px", fontWeight: "700", color: "var(--text-primary)" }}>Related Memories</h4>
-            <Link to="/memories" style={{ fontSize: "12px", color: "var(--accent-primary)", textDecoration: "none" }}>View all →</Link>
-          </div>
-          {relatedMemories.length > 0 ? (
-            <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-              {relatedMemories.map(m => (
-                <Link key={m._id} to={`/memory/${m._id}`} style={{ display: "flex", gap: "10px", alignItems: "center", textDecoration: "none", color: "var(--text-primary)" }}>
-                  {m.coverImage && <img src={m.coverImage} alt={m.title} style={{ width: "44px", height: "44px", borderRadius: "8px", objectFit: "cover", flexShrink: 0 }} />}
-                  <div>
-                    <div style={{ fontWeight: "600", fontSize: "13px", lineHeight: 1.3 }}>{m.title}</div>
-                    {m.location && <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>{m.location}</div>}
-                  </div>
-                </Link>
-              ))}
-            </div>
-          ) : (
-            <p style={{ fontSize: "13px", color: "var(--text-muted)", margin: 0 }}>
-              Memories sharing location, tags, or events with this one will appear here.
-            </p>
-          )}
-        </div>
 
-        <div style={{ background: "var(--bg-card)", border: "1px solid var(--border-color)", borderRadius: "14px", padding: "18px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
-            <h4 style={{ margin: 0, fontSize: "14px", fontWeight: "700", color: "var(--text-primary)" }}>People</h4>
-            <Link to="/people" style={{ fontSize: "12px", color: "var(--accent-primary)", textDecoration: "none" }}>View all →</Link>
-          </div>
-          {taggedPeople.length > 0 ? (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-              {taggedPeople.slice(0, 6).map(p => (
-                <Link key={p.key || p.id} to={`/person/${p.key || p.id}`}
-                  style={{ display: "flex", alignItems: "center", gap: "6px", textDecoration: "none", color: "var(--text-primary)", padding: "5px 10px", background: "var(--bg-tertiary)", borderRadius: "20px", border: "1px solid var(--border-color)", fontSize: "12px" }}>
-                  <img src={p.avatar} alt={p.name} style={{ width: "20px", height: "20px", borderRadius: "50%", objectFit: "cover" }} />
-                  {p.name.split(" ")[0]}
-                </Link>
-              ))}
-              {taggedPeople.length > 6 && (
-                <div style={{ padding: "5px 10px", background: "var(--bg-tertiary)", borderRadius: "20px", border: "1px solid var(--border-color)", fontSize: "12px", color: "var(--text-muted)" }}>+{taggedPeople.length - 6}</div>
-              )}
-            </div>
-          ) : (
-            <p style={{ fontSize: "13px", color: "var(--text-muted)", margin: 0 }}>No people tagged in this memory.</p>
-          )}
-        </div>
-
-        <div style={{ background: "var(--bg-card)", border: "1px solid var(--border-color)", borderRadius: "14px", padding: "18px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
-            <h4 style={{ margin: 0, fontSize: "14px", fontWeight: "700", color: "var(--text-primary)" }}>Places</h4>
-            <Link to="/places" style={{ fontSize: "12px", color: "var(--accent-primary)", textDecoration: "none" }}>View all →</Link>
-          </div>
-          {memory.location ? (
-            <Link to={`/places?q=${encodeURIComponent(memory.location)}`}
-              style={{ display: "inline-flex", alignItems: "center", gap: "6px", padding: "8px 14px", background: "var(--bg-tertiary)", borderRadius: "12px", border: "1px solid var(--border-color)", textDecoration: "none", color: "var(--text-primary)", fontSize: "13px", fontWeight: "600" }}>
-              <MapPin size={13} style={{ color: "var(--accent-primary)" }} /> {memory.location}
-            </Link>
-          ) : (
-            <p style={{ fontSize: "13px", color: "var(--text-muted)", margin: 0 }}>No location attached to this memory.</p>
-          )}
-        </div>
-
-        <div style={{ background: "var(--bg-card)", border: "1px solid var(--border-color)", borderRadius: "14px", padding: "18px" }}>
-          <h4 style={{ margin: "0 0 14px", fontSize: "14px", fontWeight: "700", color: "var(--text-primary)" }}>Event</h4>
-          {memory.eventName ? (
-            <div style={{ display: "inline-flex", alignItems: "center", gap: "8px", padding: "8px 14px", background: "var(--bg-tertiary)", borderRadius: "12px", border: "1px solid var(--border-color)", fontSize: "13px", fontWeight: "600", color: "var(--text-primary)" }}>
-              <span style={{ fontSize: "16px" }}>📅</span> {memory.eventName}
-            </div>
-          ) : (
-            <p style={{ fontSize: "13px", color: "var(--text-muted)", margin: 0 }}>No event linked. Events tagged during memory creation appear here.</p>
-          )}
-        </div>
-      </div>
 
       {/* ── LIGHTBOX ──────────────────────────────────────────────────────── */}
       <Lightbox
         item={selectedIndex !== null ? allMedia[selectedIndex] : null}
-        memoryId={memory.id}
-        isOwner={memory.userId === currentUserId}
-        hasPrev={selectedIndex !== null && selectedIndex > 0}
-        hasNext={selectedIndex !== null && selectedIndex < allMedia.length - 1}
-        onPrev={() => setSelectedIndex(i => i - 1)}
-        onNext={() => setSelectedIndex(i => i + 1)}
-        onClose={() => setSelectedIndex(null)}
-        onDeleted={mediaId => {
-          setMemory(prev => ({
-            ...prev,
-            timeline: prev.timeline?.map(event => ({
+      memoryId={memory.id}
+      isOwner={isOwner}
+      hasPrev={selectedIndex !== null && selectedIndex > 0}
+      hasNext={selectedIndex !== null && selectedIndex < allMedia.length - 1}
+      onPrev={() => setSelectedIndex(i => i - 1)}
+      onNext={() => setSelectedIndex(i => i + 1)}
+      onClose={() => setSelectedIndex(null)}
+      onDeleted={mediaId => {
+          setMemory((prev) => {
+            const nextTimeline = (prev.timeline || []).map((event) => ({
               ...event,
-              media: (event.media || []).filter(m => m.id !== mediaId),
-            })),
-            mediaCount: Math.max(0, (prev.mediaCount || 1) - 1),
-          }));
+              media: (event.media || []).filter((m) => m.id !== mediaId),
+            }));
+            const nextMedia = (prev.media || []).filter((m) => m.id !== mediaId);
+            return normalizeMemoryRecord({
+              ...prev,
+              media: nextMedia,
+              timeline: nextTimeline,
+              mediaCount: nextMedia.length,
+            });
+          });
           setSelectedIndex((i) => {
             const newLength = allMedia.length - 1;
             if (newLength <= 0) return null;
             return i >= newLength ? newLength - 1 : i;
           });
         }}
+        currentIndex={selectedIndex ?? undefined}
+        totalItems={allMedia.length}
+        allItems={allMedia}
+        onThumbnailClick={setSelectedIndex}
       />
 
       {showAccessModal && (
         <ManageAccessModal memoryId={memory.id} onClose={() => setShowAccessModal(false)} />
+      )}
+
+      {showDeleteDialog && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(0,0,0,0.6)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 1000,
+          }}
+          onClick={handleDeleteCancel}
+        >
+          <div
+            style={{
+              background: "var(--bg-card)",
+              borderRadius: "16px",
+              padding: "24px",
+              width: "400px",
+              maxWidth: "90vw",
+              border: "1px solid var(--border-color)",
+              boxShadow: "var(--shadow-lg)",
+              backdropFilter: "blur(10px)",
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "16px" }}>
+              <div style={{
+                width: "48px",
+                height: "48px",
+                borderRadius: "50%",
+                background: "rgba(220, 38, 38, 0.15)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+              }}>
+                <Trash2 size={24} strokeWidth={2} style={{ color: "#dc2626" }} />
+              </div>
+              <div>
+                <h3 style={{ margin: 0, fontSize: "1.25rem", fontWeight: "700", color: "var(--text-primary)" }}>
+                  Delete Memory
+                </h3>
+                <p style={{ margin: "4px 0 0", fontSize: "0.9rem", color: "var(--text-secondary)" }}>
+                  Are you sure you want to delete this memory? This action cannot be undone.
+                </p>
+              </div>
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: "12px" }}>
+              <button
+                onClick={handleDeleteCancel}
+                disabled={isDeleting}
+                className="secondary-button compact"
+                style={{ padding: "10px 20px", opacity: isDeleting ? 0.6 : 1 }}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleDeleteConfirmed}
+                disabled={isDeleting}
+                style={{
+                  background: "#dc2626",
+                  color: "#fff",
+                  border: "none",
+                  padding: "10px 20px",
+                  borderRadius: "8px",
+                  cursor: isDeleting ? "not-allowed" : "pointer",
+                  fontSize: "0.9rem",
+                  fontWeight: "600",
+                  opacity: isDeleting ? 0.6 : 1,
+                }}
+              >
+                {isDeleting ? "Deleting..." : "Delete Memory"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </AppLayout>
   );

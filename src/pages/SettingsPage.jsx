@@ -1,16 +1,16 @@
 import { useState, useEffect } from "react";
 import { Shield, Lock, LogOut, Eye, EyeOff, User, Calendar } from "lucide-react";
 import AppLayout from "../components/layout/AppLayout";
-import Toast from "../components/common/Toast";
+import { useToast } from "../context/ToastContext";
 import { applyTheme } from "../utils/theme";
 import { useMemSpace } from "../context/MemSpaceContext";
 import { memspacesAPI, authAPI } from "../services/api";
 
 function SettingsPage() {
   const { memSpaces } = useMemSpace();
+  const { success, error: toastError, warning } = useToast();
   const [theme, setTheme] = useState(() => localStorage.getItem("mw-theme") || "memory");
   const [accent, setAccent] = useState(() => localStorage.getItem("mw-accent") || "default");
-  const [toast, setToast] = useState(null);
 
   // Merge spaces state
   const [mergeSource, setMergeSource] = useState("");
@@ -45,22 +45,22 @@ function SettingsPage() {
 
   const handlePasswordSave = async () => {
     if (!currentPassword) {
-      setToast({ message: "Current password is required", type: "error" });
+      toastError("Current password is required");
       return;
     }
 
     if (!newPassword) {
-      setToast({ message: "New password is required", type: "error" });
+      toastError("New password is required");
       return;
     }
 
     if (newPassword.length < 8) {
-      setToast({ message: "Password must be at least 8 characters", type: "error" });
+      toastError("Password must be at least 8 characters");
       return;
     }
 
     if (newPassword !== confirmPassword) {
-      setToast({ message: "Passwords do not match", type: "error" });
+      toastError("Passwords do not match");
       return;
     }
 
@@ -71,12 +71,12 @@ function SettingsPage() {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      setToast({ message: "Password changed successfully", type: "success" });
+      success("Password changed successfully");
     } catch (err) {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      setToast({ message: err.message || "Failed to change password", type: "error" });
+      toastError(err.message || "Failed to change password");
     } finally {
       setIsSaving(false);
     }
@@ -94,7 +94,7 @@ function SettingsPage() {
 
   const handleLogout = () => {
     authAPI.logout();
-    setToast({ message: "Logged out successfully!", type: "success" });
+    success("Logged out successfully!");
     setTimeout(() => window.location.href = "/login", 500);
   };
 
@@ -111,28 +111,28 @@ function SettingsPage() {
     localStorage.setItem("mw-theme", theme);
     localStorage.setItem("mw-accent", accent);
     applyTheme(theme, accent);
-    setToast({ message: "Settings and Theme applied successfully!", type: "success" });
+    success("Settings and Theme applied successfully!");
   };
 
   // Merge spaces trigger
   const handleMergeSpaces = async () => {
     if (!mergeSource || !mergeTarget) {
-      setToast({ message: "Please select both source and target MemSpaces.", type: "warning" });
+      warning("Please select both source and target MemSpaces.");
       return;
     }
     if (mergeSource === mergeTarget) {
-      setToast({ message: "Source and Target spaces must be different.", type: "warning" });
+      warning("Source and Target spaces must be different.");
       return;
     }
 
     try {
       // Call the merge functionality from MemSpaceContext
       const result = await memspacesAPI.merge(mergeSource, mergeTarget);
-      setToast({ message: result.message || "MemSpaces merged successfully!", type: "success" });
+      success(result.message || "MemSpaces merged successfully!");
       setMergeSource("");
       setMergeTarget("");
     } catch (error) {
-      setToast({ message: error.message || "Failed to merge MemSpaces.", type: "error" });
+      toastError(error.message || "Failed to merge MemSpaces.");
     }
   };
 
@@ -548,8 +548,6 @@ function SettingsPage() {
           </div>
         </div>
       )}
-
-      <Toast message={toast?.message} type={toast?.type} onClose={() => setToast(null)} />
     </AppLayout>
   );
 }

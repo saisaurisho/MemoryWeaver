@@ -128,9 +128,7 @@ function NotificationsPage() {
         updateNotification(item.id, { archived: true });
       }, 3000);
       
-    } catch (err) {
-      console.error("Failed to resolve friend request:", err.message);
-      // Re-enable the buttons on error
+    } catch {
       updateNotification(item.id, { processing: false });
     }
   };

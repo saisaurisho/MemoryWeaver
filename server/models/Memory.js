@@ -3,10 +3,12 @@ import mongoose from "mongoose";
 const MediaItemSchema = new mongoose.Schema({
   id: String,
   url: String,
-  publicId: String, 
+  publicId: String,
   caption: String,
   source: String,
   timestamp: String,
+  mimeType: String, // Store MIME type for media-aware rendering
+  resourceType: String, // Store Cloudinary resource type (image, video, raw)
 });
 
 const TimelineEventSchema = new mongoose.Schema({
@@ -39,6 +41,7 @@ const MemorySchema = new mongoose.Schema(
     subtitle: String,
     description: String,
     coverImage: String,
+    coverMimeType: String,
     location: String,
     dateFormatted: String,
     mediaCount: {
