@@ -1,32 +1,128 @@
 /* =========================================================
-   MEMORYWEAVER — LIGHTBOX
-   Image lightbox modal styles for viewing media.
+   MEMORYWEAVER — LIGHTBOX  (v2 — full viewport viewer)
    ========================================================= */
 
-.lightbox-container-full {
-  position: relative;
-  max-width: 95vw;
-  max-height: 95vh;
+/* ── Backdrop ────────────────────────────────────────────── */
+.lightbox-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10000; /* must be above body::before noise layer at --z-noise: 9999 */
+  background: rgba(5, 5, 8, 0.97);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
 }
 
+/* ── Outer container (fills the backdrop) ────────────────── */
+.lightbox-container-full {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  /* prevent scrollbar */
+  overflow: hidden;
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.lightbox-container-full::-webkit-scrollbar {
+  display: none;
+}
+
+/* ── Media viewport wrapper ──────────────────────────────── */
+/*
+  This area sizes the media.
+  It uses maximum screen real estate while reserving a safe buffer on the sides 
+  for navigation arrow visibility.
+*/
 .lightbox-media-wrapper-full {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
+  max-width:  calc(100vw - 80px); /* minimal side margins on desktop */
+  max-height: calc(100vh - 120px); /* minimal top/bottom margins */
+  width:      calc(100vw - 80px);
+  height:     calc(100vh - 120px);
+  flex-shrink: 0;
 }
 
-.lightbox-image-full {
-  max-width: 95vw;
-  max-height: 95vh;
+@media (max-width: 768px) {
+  .lightbox-media-wrapper-full {
+    max-width:  calc(100vw - 32px); /* extreme tiny margins on mobile */
+    max-height: calc(100vh - 140px);
+    width:      calc(100vw - 32px);
+    height:     calc(100vh - 140px);
+  }
+}
+
+/* ── Actual media elements ───────────────────────────────── */
+/*
+  width/height auto means the browser respects the intrinsic size.
+  max-width/max-height constrain it to the wrapper.
+  object-fit contain ensures no crop/stretch.
+  opacity: 1 is explicitly enforced to prevent any inherited dimming.
+*/
+.lightbox-media-wrapper-full img,
+.lightbox-media-wrapper-full video {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
   object-fit: contain;
-  border-radius: 8px;
   display: block;
+  border-radius: 6px;
+  opacity: 1 !important;
+  filter: none !important;
+  -webkit-filter: none !important;
 }
 
+/* ── Navigation buttons ──────────────────────────────────── */
+.lightbox-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #fff;
+  border-radius: 50%;
+  cursor: pointer;
+  z-index: 30;
+  transition: background 0.2s ease, transform 0.15s ease;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.lightbox-nav:hover {
+  background: rgba(255, 255, 255, 0.24);
+  transform: translateY(-50%) scale(1.05);
+}
+
+.lightbox-nav:focus-visible {
+  outline: 2px solid var(--accent-primary, #7c3aed);
+  outline-offset: 3px;
+}
+
+.lightbox-nav-prev {
+  left: 16px;
+}
+
+.lightbox-nav-next {
+  right: 16px;
+}
+
+/* ── Delete icon (legacy compat) ─────────────────────────── */
 .lightbox-delete-icon {
   position: absolute;
   bottom: 16px;
@@ -42,57 +138,13 @@
   border-radius: 50%;
   cursor: pointer;
   z-index: 10;
+  transition: background 0.2s;
 }
 
-.lightbox-delete-icon:hover {
-  background: rgba(220, 38, 38, 1);
-}
+.lightbox-delete-icon:hover  { background: rgba(220, 38, 38, 1); }
+.lightbox-delete-icon:disabled { opacity: 0.6; cursor: not-allowed; }
 
-.lightbox-delete-icon:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.lightbox-nav {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  background: rgba(0, 0, 0, 0.5);
-  color: #fff;
-  border: none;
-  border-radius: 50%;
-  cursor: pointer;
-  z-index: 10;
-}
-
-.lightbox-nav:hover {
-  background: rgba(0, 0, 0, 0.75);
-}
-
-.lightbox-nav-prev {
-  left: -60px;
-}
-
-.lightbox-nav-next {
-  right: -60px;
-}
-
-/* Hide scrollbar for thumbnail strip */
-.lightbox-container-full::-webkit-scrollbar {
-  display: none;
-}
-
-.lightbox-container-full {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
-
-/* Custom range input styling for video controls */
+/* ── Video-control range sliders ─────────────────────────── */
 input[type="range"].video-control-slider {
   -webkit-appearance: none;
   appearance: none;
@@ -109,17 +161,17 @@ input[type="range"].video-control-slider::-webkit-slider-runnable-track {
 input[type="range"].video-control-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
   background: #fff;
-  margin-top: -4px;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+  margin-top: -5px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
   transition: transform 0.1s ease;
 }
 
 input[type="range"].video-control-slider::-webkit-slider-thumb:hover {
-  transform: scale(1.2);
+  transform: scale(1.25);
 }
 
 input[type="range"].video-control-slider::-moz-range-track {
@@ -129,57 +181,80 @@ input[type="range"].video-control-slider::-moz-range-track {
 }
 
 input[type="range"].video-control-slider::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
   background: #fff;
   border: none;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
   transition: transform 0.1s ease;
 }
 
 input[type="range"].video-control-slider::-moz-range-thumb:hover {
-  transform: scale(1.2);
+  transform: scale(1.25);
 }
 
-/* Responsive styles */
-@media (max-width: 768px) {
-  .lightbox-container-full {
-    max-width: 100vw;
-    max-height: 100vh;
-    padding: 0 12px;
-  }
-
-  .lightbox-nav-prev {
-    left: 12px;
-  }
-
-  .lightbox-nav-next {
-    right: 12px;
-  }
-
-  /* Hide text labels on mobile buttons */
-  .lightbox-container-full button span {
-    display: none !important;
-  }
-
-  /* Adjust video controls for mobile */
-  .lightbox-container-full video {
-    max-height: 70vh !important;
-  }
+/* ── Thumbnail strip ─────────────────────────────────────── */
+.lightbox-thumb-strip {
+  display: flex;
+  gap: 8px;
+  padding: 8px 12px;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  max-width: min(90vw, 800px);
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
-@media (max-width: 480px) {
+.lightbox-thumb-strip::-webkit-scrollbar { display: none; }
+
+.lightbox-thumb-btn {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 2px solid transparent;
+  cursor: pointer;
+  background: var(--bg-tertiary, #1a1a2e);
+  transition: border-color 0.2s, transform 0.15s;
+  padding: 0;
+}
+
+.lightbox-thumb-btn:hover   { transform: scale(1.06); }
+.lightbox-thumb-btn.active  { border-color: var(--accent-primary, #7c3aed); }
+
+/* ── Responsive ──────────────────────────────────────────── */
+@media (max-width: 900px) {
+  .lightbox-media-wrapper-full {
+    max-width:  calc(100vw - 100px);
+    width:      calc(100vw - 100px);
+  }
+  .lightbox-nav-prev { left: 8px; }
+  .lightbox-nav-next { right: 8px; }
   .lightbox-nav {
-    width: 36px;
-    height: 36px;
+    width: 40px;
+    height: 40px;
   }
+}
 
-  .lightbox-nav-prev {
-    left: 8px;
+@media (max-width: 600px) {
+  .lightbox-media-wrapper-full {
+    max-width:  100vw;
+    width:      100vw;
+    max-height: calc(100vh - 200px);
+    height:     calc(100vh - 200px);
   }
+  .lightbox-nav { width: 36px; height: 36px; }
+  .lightbox-nav-prev { left: 4px; }
+  .lightbox-nav-next { right: 4px; }
 
-  .lightbox-nav-next {
-    right: 8px;
+  /* On mobile hide text labels */
+  .lightbox-container-full button span.lb-label {
+    display: none !important;
   }
 }

@@ -279,20 +279,82 @@ router.post(
 
       const folder = `memoryweaver/${getAlbumUrlPath(userId, album)}`;
 
+      let googleMetadataList = [];
+      if (req.body.googleMediaMetadata) {
+        try {
+          googleMetadataList = JSON.parse(req.body.googleMediaMetadata);
+        } catch (err) {
+          console.error("Failed to parse googleMediaMetadata:", err);
+        }
+      }
+
       // Upload every file's buffer to Cloudinary and build the MediaItem
       // from Cloudinary's response (secure_url + public_id).
       const uploadAndBuildItem = async (file, idx, source) => {
         const result = await uploadBufferToCloudinary(file, folder);
+        const resourceType = result.resource_type || "auto";
+        const isVideo = resourceType === "video" || (file.mimetype || "").startsWith("video/");
+        
+        // Generate proper Cloudinary video poster URL using transformation
+        let thumbnailUrl = "";
+        if (isVideo && result.secure_url) {
+          try {
+            // Cloudinary format: https://res.cloudinary.com/<cloud>/video/upload/v<version>/<public_id>.mp4
+            // Transform to: https://res.cloudinary.com/<cloud>/video/upload/so_0,w_800,h_600,c_fill/<public_id>.jpg
+            if (result.secure_url.includes("/video/upload/")) {
+              const urlParts = result.secure_url.split("/video/upload/");
+              if (urlParts.length === 2) {
+                const baseUrl = urlParts[0];
+                const pathPart = urlParts[1];
+                
+                // Remove version prefix if present (e.g., v1690000000/)
+                const pathWithoutVersion = pathPart.replace(/^v\d+\//, "");
+                
+                // Remove file extension
+                const publicId = pathWithoutVersion.replace(/\.[^.]+$/, "");
+                
+                // Generate proper Cloudinary video-to-image transformation
+                // so_auto = select a representative non-black frame, w_800 = width 800px, h_600 = height 600px, c_fill = fill mode
+                thumbnailUrl = `${baseUrl}/video/upload/so_auto,w_800,h_600,c_fill/${publicId}.jpg`;
+              } else {
+                // Fallback to simple extension replacement if parsing fails
+                thumbnailUrl = result.secure_url.replace(/\.[^.]+$/, ".jpg");
+              }
+            } else {
+              // Fallback for non-standard Cloudinary URLs
+              thumbnailUrl = result.secure_url.replace(/\.[^.]+$/, ".jpg");
+            }
+          } catch (err) {
+            console.error("Error generating Cloudinary thumbnail URL:", err);
+            // Fallback to simple extension replacement
+            thumbnailUrl = result.secure_url.replace(/\.[^.]+$/, ".jpg");
+          }
+        }
+        
+        let creationTime = null;
+        if (source.includes("Google Photos") && file.originalname) {
+          const match = googleMetadataList.find(m => m.filename === file.originalname);
+          if (match && match.creationTime) {
+            creationTime = match.creationTime;
+          }
+        }
+        
+        const timestampVal = creationTime || new Date().toISOString();
+        
         return {
           id: `media-${Date.now()}-${idx}-${Math.round(Math.random() * 1e6)}`,
           url: result.secure_url,
+          thumbnailUrl,
           publicId: result.public_id,
           caption: file.originalname,
           originalname: file.originalname, // Preserve original filename for type detection
           source,
-          timestamp: new Date().toISOString(),
+          timestamp: timestampVal,
+          creationTime: creationTime || undefined,
+          capturedAt: timestampVal, // Add capturedAt for timeline compatibility
+          importedAt: new Date().toISOString(), // Add importedAt for timeline compatibility
           mimeType: file.mimetype,
-          resourceType: result.resource_type || "auto",
+          resourceType,
         };
       };
 
@@ -357,6 +419,7 @@ router.post(
           coverMimeType: coverMedia?.mimeType || coverMedia?.resourceType || allMediaItems[0]?.mimeType || "",
           location: googleMediaItems.length > 0 ? "Google Photos" : "",
           dateFormatted: "Recently Added",
+          status: "Creating",
           mediaCount,
           media: allMediaItems,
           sources,
@@ -364,7 +427,11 @@ router.post(
           timeline: [
             {
               title: "Uploaded Media",
-              time: new Date().toISOString(),
+              day: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+              date: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }),
+              time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
+              location: googleMediaItems.length > 0 ? "Google Photos" : "",
+              description: `Imported ${allMediaItems.length} media item${allMediaItems.length !== 1 ? 's' : ''}`,
               media: allMediaItems,
             },
           ],
@@ -390,8 +457,14 @@ router.post(
           "X-Service-Key": serviceKey,
         },
         body: JSON.stringify({ memory_id: memory._id.toString() }),
-      }).catch((err) => {
-        console.error(`[AI Pipeline] Trigger skipped/failed at ${triggerUrl}`, err.cause || err);
+      }).catch(async (err) => {
+        console.error(`[AI Pipeline] Trigger skipped/failed at ${triggerUrl}, falling back to Ready status`, err.cause || err);
+        try {
+          memory.status = "Ready";
+          await memory.save();
+        } catch (saveErr) {
+          console.error("Failed to update status fallback:", saveErr);
+        }
       });
       
       return res.status(201).json(memory);
@@ -427,16 +500,46 @@ router.post(
       const folder = `memoryweaver/${getAlbumUrlPath(userId, memory.title || "memory")}`;
       const uploadAndBuildItem = async (file, idx) => {
         const result = await uploadBufferToCloudinary(file, folder);
+        const resourceType = result.resource_type || "auto";
+        const isVideo = resourceType === "video" || (file.mimetype || "").startsWith("video/");
+        
+        // Generate proper Cloudinary video poster URL using transformation
+        let thumbnailUrl = "";
+        if (isVideo && result.secure_url) {
+          try {
+            if (result.secure_url.includes("/video/upload/")) {
+              const urlParts = result.secure_url.split("/video/upload/");
+              if (urlParts.length === 2) {
+                const baseUrl = urlParts[0];
+                const pathPart = urlParts[1];
+                const pathWithoutVersion = pathPart.replace(/^v\d+\//, "");
+                const publicId = pathWithoutVersion.replace(/\.[^.]+$/, "");
+                thumbnailUrl = `${baseUrl}/video/upload/so_auto,w_800,h_600,c_fill/${publicId}.jpg`;
+              } else {
+                thumbnailUrl = result.secure_url.replace(/\.[^.]+$/, ".jpg");
+              }
+            } else {
+              thumbnailUrl = result.secure_url.replace(/\.[^.]+$/, ".jpg");
+            }
+          } catch (err) {
+            console.error("Error generating Cloudinary thumbnail URL:", err);
+            thumbnailUrl = result.secure_url.replace(/\.[^.]+$/, ".jpg");
+          }
+        }
+        
         return {
           id: `media-${Date.now()}-${idx}-${Math.round(Math.random() * 1e6)}`,
           url: result.secure_url,
+          thumbnailUrl,
           publicId: result.public_id,
           caption: file.originalname,
           originalname: file.originalname, // Preserve original filename for type detection
           source: "Memory Detail Upload",
           timestamp: new Date().toISOString(),
+          capturedAt: new Date().toISOString(), // Add capturedAt for timeline compatibility
+          importedAt: new Date().toISOString(), // Add importedAt for timeline compatibility
           mimeType: file.mimetype,
-          resourceType: result.resource_type || "auto",
+          resourceType,
         };
       };
 
@@ -446,17 +549,21 @@ router.post(
 
       memory.media = nextMedia;
       memory.timeline = memory.timeline || [];
-      if (!memory.timeline.length) {
-        memory.timeline.push({
-          title: "Uploaded Media",
-          time: new Date().toISOString(),
-          media: [],
-        });
-      }
-      memory.timeline[0].media = [
-        ...(memory.timeline[0].media || []),
-        ...uploadedMedia,
-      ];
+      
+      // Create a new timeline entry for the newly added media
+      const now = new Date();
+      const newTimelineEntry = {
+        title: "Added Media",
+        day: now.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+        date: now.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }),
+        time: now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
+        addedAt: now.toISOString(),
+        location: memory.location || "",
+        description: `Added ${uploadedMedia.length} media item${uploadedMedia.length !== 1 ? 's' : ''}`,
+        media: uploadedMedia,
+      };
+      
+      memory.timeline.push(newTimelineEntry);
       memory.mediaCount = countUniqueMediaItems({ media: nextMedia, timeline: memory.timeline });
 
       const coverMedia = selectBestCoverMedia({ media: nextMedia, timeline: memory.timeline });
@@ -494,83 +601,7 @@ router.put("/:id", protect, async (req, res) => {
   }
 });
 
-// @desc    Add new media items to an existing memory
-// @route   POST /api/memories/:id/media
-// @access  Private
-router.post(
-  "/:id/media",
-  protect,
-  upload.array("media", 50),
-  async (req, res) => {
-    const userId = req.user._id.toString();
-    const { id } = req.params;
 
-    try {
-      const memory = await Memory.findById(id);
-      if (!memory) {
-        return res.status(404).json({ message: "Memory not found" });
-      }
-
-      if (memory.userId.toString() !== userId) {
-        return res.status(403).json({ message: "Not authorized to modify this memory" });
-      }
-
-      const files = req.files || [];
-      if (files.length === 0) {
-        return res.status(400).json({ message: "No media files uploaded" });
-      }
-
-      const folder = `memoryweaver/${getAlbumUrlPath(userId, memory.title)}`;
-
-      const newMediaItems = [];
-      const chunkSize = 3;
-      for (let i = 0; i < files.length; i += chunkSize) {
-        const chunk = files.slice(i, i + chunkSize);
-        const chunkItems = await Promise.all(
-          chunk.map(async (file, idx) => {
-            const result = await uploadBufferToCloudinary(file, folder);
-            return {
-              id: `media-${Date.now()}-${i + idx}-${Math.round(Math.random() * 1e6)}`,
-              url: result.secure_url,
-              publicId: result.public_id,
-              caption: file.originalname,
-              source: "Device Upload",
-              timestamp: new Date().toISOString(),
-            };
-          })
-        );
-        newMediaItems.push(...chunkItems);
-      }
-
-      if (!memory.media) memory.media = [];
-      memory.media.push(...newMediaItems);
-
-      if (!memory.timeline) memory.timeline = [];
-      let uploadEvent = memory.timeline.find((t) => t.title === "Uploaded Media");
-      if (!uploadEvent) {
-        uploadEvent = {
-          title: "Uploaded Media",
-          time: new Date().toISOString(),
-          media: [],
-        };
-        memory.timeline.push(uploadEvent);
-      }
-      uploadEvent.media.push(...newMediaItems);
-
-      memory.mediaCount = (memory.mediaCount || 0) + newMediaItems.length;
-
-      if (!memory.coverImage && newMediaItems.length > 0) {
-        memory.coverImage = newMediaItems[0].url;
-      }
-
-      await memory.save();
-      return res.json(memory);
-    } catch (error) {
-      console.error("Failed to add media:", error);
-      res.status(500).json({ message: error.message });
-    }
-  }
-);
 
 // @desc    Delete a single media item from a memory
 // @route   DELETE /api/memories/:id/media/:mediaId

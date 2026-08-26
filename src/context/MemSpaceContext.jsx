@@ -1,95 +1,152 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useContext, useState, useEffect } from "react";
+import {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+  useRef,
+} from "react";
 import { memspacesAPI, memoriesAPI } from "../services/api";
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+const STORAGE_KEY = "active_mem_space_id";
+
+function readStoredId() {
+  const stored = localStorage.getItem(STORAGE_KEY);
+  // Guard against the string "null" / "undefined" written by previous bug
+  if (!stored || stored === "null" || stored === "undefined") return null;
+  return stored;
+}
+
+function writeStoredId(id) {
+  if (id == null) {
+    localStorage.removeItem(STORAGE_KEY);
+  } else {
+    localStorage.setItem(STORAGE_KEY, id);
+  }
+}
+
+// ─── Context ──────────────────────────────────────────────────────────────────
 
 const MemSpaceContext = createContext();
 
+/**
+ * Initialization states:
+ *   "idle"     – provider just mounted, not started yet
+ *   "loading"  – actively fetching memspaces from the API
+ *   "ready"    – fetch succeeded (memSpaces may be empty if user has none)
+ *   "error"    – fetch failed with a network/server error
+ */
+
 export function MemSpaceProvider({ children }) {
-  const [memSpaces, setMemSpaces] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [activeMemSpaceId, setActiveMemSpaceId] = useState(() => {
-    const stored = localStorage.getItem("active_mem_space_id");
-    return stored || null;
-  });
+  const [memSpaces, setMemSpaces]               = useState([]);
+  const [initState, setInitState]               = useState("idle");   // "idle" | "loading" | "ready" | "error"
+  const [initError, setInitError]               = useState(null);
+  const [activeMemSpaceId, _setActiveMemSpaceId] = useState(readStoredId);
 
-  const loadSpaces = async () => {
+  // Wrap the setter so it also persists to localStorage
+  const setActiveMemSpaceId = useCallback((id) => {
+    writeStoredId(id);
+    _setActiveMemSpaceId(id);
+  }, []);
+
+  // Prevent concurrent / duplicate loads
+  const loadingRef = useRef(false);
+
+  // ─── Core load function ────────────────────────────────────────────────────
+  const loadSpaces = useCallback(async () => {
+    if (loadingRef.current) return; // already in flight
+    loadingRef.current = true;
+
+    const token = localStorage.getItem("token");
+    if (!token) {
+      // No token — user is not authenticated. Stay in "idle" state so the
+      // ProtectedRoute can redirect to login before we ever show an error.
+      loadingRef.current = false;
+      setMemSpaces([]);
+      setInitState("ready"); // "ready" with empty list = unauthenticated state
+      return;
+    }
+
+    setInitState("loading");
+    setInitError(null);
+
     try {
-      const token = localStorage.getItem("token");
-
-      if (!token) {
-        setMemSpaces([]);
-        setIsLoading(false);
-        return;
-      }
-
       const data = await memspacesAPI.list();
 
-      if (!data || data.length === 0) {
-        setMemSpaces([]);
-        setIsLoading(false);
-        return;
-      }
-
-      // Normalize id/_id so lookups never fail silently
-      const normalized = data.map((space) => ({
+      // Normalize id/_id so downstream consumers never need to check both
+      const normalized = (data || []).map((space) => ({
         ...space,
         id: space.id || space._id,
       }));
 
       setMemSpaces(normalized);
-      setIsLoading(false);
+
+      // Resolve active MemSpace synchronously inside the same state batch
+      if (normalized.length > 0) {
+        const storedId   = readStoredId();
+        const storedExists = storedId && normalized.some(
+          (s) => s.id === storedId || s._id === storedId
+        );
+        if (!storedExists) {
+          // Stored ID is stale or absent — pick the first space and persist it
+          const fallbackId = normalized[0].id || normalized[0]._id;
+          writeStoredId(fallbackId);
+          _setActiveMemSpaceId(fallbackId);
+        }
+        // If storedId IS valid, the useState initializer already set it correctly.
+      }
+
+      setInitState("ready");
     } catch (err) {
-      console.error("Failed to load spaces from DB", err);
+      console.error("[MemSpaceContext] Failed to load spaces:", err);
+      setInitError(err.message || "Failed to load memory spaces");
+      setInitState("error");
       setMemSpaces([]);
-      setIsLoading(false);
+    } finally {
+      loadingRef.current = false;
     }
-  };
+  }, []); // no deps — stable reference
 
-  // Load MemorySpaces immediately when the provider mounts
+  // ─── Mount: load spaces once on startup ───────────────────────────────────
+  // We do NOT use setTimeout here — the effect fires synchronously after mount.
+  // StrictMode will double-invoke in dev; loadingRef guards against that.
   useEffect(() => {
-    setTimeout(() => loadSpaces(), 0);
-  }, []);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadSpaces();
+  }, [loadSpaces]);
 
-  // Set fallback active MemSpace when spaces load
-  useEffect(() => {
-    if (isLoading || memSpaces.length === 0) {
-      return;
-    }
 
-    const activeExists = memSpaces.some(
-      (space) =>
-        space.id === activeMemSpaceId ||
-        space._id === activeMemSpaceId
-    );
-
-    // Keep the currently selected space if it still exists.
-    if (activeExists) {
-      return;
-    }
-
-    // If the stored/selected space no longer exists,
-    // fall back to the first available user-created space.
-    const fallbackId = memSpaces[0].id || memSpaces[0]._id;
-
-    if (fallbackId && fallbackId !== activeMemSpaceId) {
-      // Use setTimeout to avoid synchronous setState in effect
-      setTimeout(() => setActiveMemSpaceId(fallbackId), 0);
-    }
-  }, [memSpaces, activeMemSpaceId, isLoading]);
-
-  useEffect(() => {
-    localStorage.setItem("active_mem_space_id", activeMemSpaceId);
-  }, [activeMemSpaceId]);
-
+  // ─── Derived state ─────────────────────────────────────────────────────────
+  // Compute activeMemSpace inline (no extra useEffect needed).
+  // Falls back to first space so we never leave activeMemSpace=null
+  // when spaces are available.
   const activeMemSpace =
     memSpaces.find(
-      (space) =>
-        space.id === activeMemSpaceId ||
-        space._id === activeMemSpaceId
-    ) || memSpaces[0] || null;
+      (s) => s.id === activeMemSpaceId || s._id === activeMemSpaceId
+    ) ||
+    memSpaces[0] ||
+    null;
 
   const resolvedActiveMemSpaceId =
     activeMemSpace?.id || activeMemSpace?._id || null;
+
+  // isLoading is true while in "idle" or "loading" — consumers should not
+  // render "no spaces" content during this time.
+  const isLoading = initState === "idle" || initState === "loading";
+
+  // ─── filterMemory (memoized to avoid spurious re-renders) ─────────────────
+  const filterMemory = useCallback(
+    (memory) => {
+      if (!resolvedActiveMemSpaceId) return true;
+      return memory.memSpaceId === resolvedActiveMemSpaceId;
+    },
+    [resolvedActiveMemSpaceId]
+  );
+
+  // ─── CRUD operations ───────────────────────────────────────────────────────
   const createSpace = async (name, icon = "📁") => {
     try {
       const response = await memspacesAPI.create({
@@ -99,21 +156,17 @@ export function MemSpaceProvider({ children }) {
         tags: [name],
       });
       await loadSpaces();
-      if (response && response._id) {
-        setActiveMemSpaceId(response._id);
-        return response._id;
+      const newId = response?._id || response?.id;
+      if (newId) {
+        setActiveMemSpaceId(newId);
+        return newId;
       }
       return null;
     } catch (err) {
-      console.error("Failed to create space in DB", err);
+      console.error("[MemSpaceContext] Failed to create space:", err);
+      // Optimistic local fallback
       const id = name.toLowerCase().replace(/\s+/g, "-") + `-${Date.now()}`;
-      const newSpace = {
-        id,
-        name,
-        description: `Custom memory space for ${name}`,
-        icon,
-        tags: [name],
-      };
+      const newSpace = { id, name, description: `Custom memory space for ${name}`, icon, tags: [name] };
       setMemSpaces((prev) => [...prev, newSpace]);
       setActiveMemSpaceId(id);
       return id;
@@ -121,21 +174,20 @@ export function MemSpaceProvider({ children }) {
   };
 
   const deleteSpace = async (id) => {
-
     try {
       await memspacesAPI.delete(id);
       const updatedSpaces = await memspacesAPI.list();
-      setMemSpaces(updatedSpaces);
-
+      const normalized = (updatedSpaces || []).map((s) => ({ ...s, id: s.id || s._id }));
+      setMemSpaces(normalized);
       if (activeMemSpaceId === id) {
-        const fallbackId = updatedSpaces.length > 0 ? (updatedSpaces[0].id || updatedSpaces[0]._id) : null;
+        const fallbackId = normalized.length > 0 ? (normalized[0].id || normalized[0]._id) : null;
         setActiveMemSpaceId(fallbackId);
       }
     } catch (err) {
-      console.error("Failed to delete space in DB", err);
-      setMemSpaces((prev) => prev.filter((space) => space.id !== id && space._id !== id));
+      console.error("[MemSpaceContext] Failed to delete space:", err);
+      setMemSpaces((prev) => prev.filter((s) => s.id !== id && s._id !== id));
       if (activeMemSpaceId === id) {
-        const remaining = memSpaces.filter((space) => space.id !== id && space._id !== id);
+        const remaining = memSpaces.filter((s) => s.id !== id && s._id !== id);
         setActiveMemSpaceId(remaining.length > 0 ? (remaining[0].id || remaining[0]._id) : null);
       }
     }
@@ -145,14 +197,13 @@ export function MemSpaceProvider({ children }) {
     try {
       await memspacesAPI.update(id, { name: newName, tags: [newName] });
       const updatedSpaces = await memspacesAPI.list();
-      setMemSpaces(updatedSpaces);
+      const normalized = (updatedSpaces || []).map((s) => ({ ...s, id: s.id || s._id }));
+      setMemSpaces(normalized);
     } catch (err) {
-      console.error("Failed to rename space in DB", err);
+      console.error("[MemSpaceContext] Failed to rename space:", err);
       setMemSpaces((prev) =>
-        prev.map((space) =>
-          space.id === id || space._id === id
-            ? { ...space, name: newName, tags: [newName] }
-            : space
+        prev.map((s) =>
+          s.id === id || s._id === id ? { ...s, name: newName, tags: [newName] } : s
         )
       );
     }
@@ -160,48 +211,30 @@ export function MemSpaceProvider({ children }) {
 
   const mergeSpaces = async (sourceId, targetId) => {
     if (sourceId === targetId) return 0;
-
     let updatedCount = 0;
-
     try {
       const memories = await memoriesAPI.list();
-
-      const matchedMemories = memories.filter(
-        (m) => m.memSpaceId === sourceId
-      );
-
-      for (const m of matchedMemories) {
-        await memoriesAPI.update(m._id, {
-          memSpaceId: targetId,
-        });
+      const matched  = memories.filter((m) => m.memSpaceId === sourceId);
+      for (const m of matched) {
+        await memoriesAPI.update(m._id, { memSpaceId: targetId });
         updatedCount++;
       }
-
-      // Delete source space after moving its memories
       await memspacesAPI.delete(sourceId);
-
       await loadSpaces();
-
-      if (activeMemSpaceId === sourceId) {
-        setActiveMemSpaceId(targetId);
-      }
+      if (activeMemSpaceId === sourceId) setActiveMemSpaceId(targetId);
     } catch (err) {
-      console.error("Failed to merge spaces in DB", err);
+      console.error("[MemSpaceContext] Failed to merge spaces:", err);
     }
-
     return updatedCount;
   };
-  const filterMemory = (memory) => {
-    if (!activeMemSpaceId) return true; // If no space selected, show all
-    return memory.memSpaceId === activeMemSpaceId;
-  };
 
+  // ─── Context value ─────────────────────────────────────────────────────────
   return (
     <MemSpaceContext.Provider
       value={{
         memSpaces,
         activeMemSpace,
-        activeMemSpaceId,
+        activeMemSpaceId: resolvedActiveMemSpaceId,
         resolvedActiveMemSpaceId,
         setActiveMemSpaceId,
         createSpace,
@@ -210,7 +243,9 @@ export function MemSpaceProvider({ children }) {
         mergeSpaces,
         filterMemory,
         loadSpaces,
-        isLoading
+        isLoading,
+        initState,   // "idle" | "loading" | "ready" | "error"
+        initError,   // string | null
       }}
     >
       {children}

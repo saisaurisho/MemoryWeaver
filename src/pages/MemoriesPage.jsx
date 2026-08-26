@@ -397,12 +397,12 @@ function MemoriesPage() {
       return matchesSpace && matchesSearch && matchesMediaType && matchesFilter;
     })
     .sort((a, b) => {
-      const dateA = a.startDate || a.dateFormatted;
-      const dateB = b.startDate || b.dateFormatted;
+      const dateA = new Date(a.createdAt || a.importedAt || 0);
+      const dateB = new Date(b.createdAt || b.importedAt || 0);
       if (sortOrder === "newest") {
-        return dateB.localeCompare(dateA);
+        return dateB - dateA;
       } else {
-        return dateA.localeCompare(dateB);
+        return dateA - dateB;
       }
     });
 

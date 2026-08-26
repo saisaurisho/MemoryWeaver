@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { Camera, Heart, MoreVertical, Users, Sparkles, FileImage, Video, Music, FileText, Archive, Play } from "lucide-react";
-import { getMediaKind, getMediaTypeLabel, normalizeMemoryRecord, selectMemoryCoverMedia } from "../../utils/media";
+import { getMediaKind, getMediaTypeLabel, normalizeMemoryRecord, selectMemoryCoverMedia, getVideoPosterUrl } from "../../utils/media";
 
 const getMediaTypeIcon = (media) => {
   const kind = getMediaKind(media);
@@ -105,7 +105,19 @@ function MemoryCard({ memory, layout = "grid", presentation = "default", isMulti
 
   const formatDate = () => {
     if (!memory.dateFormatted) return "";
+    if (memory.dateFormatted === "Recently Added" || memory.dateFormatted === "Date unavailable") {
+      return memory.dateFormatted;
+    }
     const date = new Date(memory.dateFormatted);
+    if (isNaN(date.getTime())) {
+      if (memory.createdAt) {
+        const fallbackDate = new Date(memory.createdAt);
+        if (!isNaN(fallbackDate.getTime())) {
+          return fallbackDate.toLocaleDateString("en-US", { month: "short", year: "numeric" });
+        }
+      }
+      return memory.dateFormatted;
+    }
     return date.toLocaleDateString("en-US", { month: "short", year: "numeric" });
   };
 
@@ -253,40 +265,40 @@ function MemoryCard({ memory, layout = "grid", presentation = "default", isMulti
           />
         ) : coverMedia && coverKind === "video" && coverMedia.url ? (
           <div style={{ position: "relative", width: "100%", height: "100%", background: "var(--bg-secondary)" }}>
-            <video
-              src={coverMedia.url}
-              style={{ width: "100%", height: "100%", objectFit: "cover", opacity: 0.72 }}
-              muted
-              playsInline
-              preload="metadata"
-              onError={() => setCoverError(true)}
-            />
-            {!coverError && (
-              <div
-                style={{
-                  position: "absolute",
-                  inset: 0,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
+            {!coverError ? (
+              <>
+                <img
+                  src={getVideoPosterUrl(coverMedia)}
+                  alt={cleanTitle}
+                  loading="lazy"
+                  style={{ width: "100%", height: "100%", objectFit: "cover", opacity: 0.72 }}
+                  onError={() => setCoverError(true)}
+                />
                 <div
                   style={{
+                    position: "absolute",
+                    inset: 0,
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    background: "rgba(0,0,0,0.5)",
-                    borderRadius: "50%",
-                    width: "48px",
-                    height: "48px",
                   }}
                 >
-                  <Play size={20} style={{ color: "#fff", marginLeft: "2px" }} />
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      background: "rgba(0,0,0,0.5)",
+                      borderRadius: "50%",
+                      width: "48px",
+                      height: "48px",
+                    }}
+                  >
+                    <Play size={20} style={{ color: "#fff", marginLeft: "2px" }} />
+                  </div>
                 </div>
-              </div>
-            )}
-            {coverError && (
+              </>
+            ) : (
               <div
                 style={{
                   position: "absolute",

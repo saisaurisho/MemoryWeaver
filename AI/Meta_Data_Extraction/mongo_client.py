@@ -35,6 +35,16 @@ def save_image_metadata(user_id, memory_id, image_id, url, metadata):
     response.raise_for_status()
     return response.json()
 
+def update_memory_status(memory_id, status, error_message=None):
+    url_endpoint = f"{API_BASE_URL}/internal/memories/{memory_id}/status"
+    payload = {
+        "status": status,
+        "errorMessage": error_message
+    }
+    response = requests.put(url_endpoint, json=payload, headers=_headers(), timeout=15)
+    response.raise_for_status()
+    return response.json()
+
 def save_uniquepics_result(user_id, mem_space_id, album_name, images):
     """
     Sends the final clustering/selection result to be saved as a

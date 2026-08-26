@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useRef, useCallback } from "react";
 import { X, Trash2, ChevronLeft, ChevronRight, Music, FileText, Archive, AlertCircle, ZoomIn, ZoomOut, RotateCw, Download, Maximize2, Info, Play, Pause, Volume2, VolumeX, RefreshCw } from "lucide-react";
 import { memoriesAPI } from "../../services/api";
-import { getMediaKind, getMediaTypeLabel } from "../../utils/media";
+import { getMediaKind, getMediaTypeLabel, getVideoPosterUrl } from "../../utils/media";
 
 function Lightbox({
   item,
@@ -45,36 +45,34 @@ function Lightbox({
 
   const imageRef = useRef(null);
   const containerRef = useRef(null);
+  const [prevItem, setPrevItem] = useState(null);
 
   const kind = useMemo(() => (item ? getMediaKind(item) : "other"), [item]);
 
-  // Reset state when item changes
-  useEffect(() => {
-    if (!item) return;
+  if (item && prevItem !== item) {
+    setPrevItem(item);
+    setZoom(1);
+    setRotation(0);
+    setPan({ x: 0, y: 0 });
+    setIsDragging(false);
+    setMediaError(false);
+    setShowVideoControls(true);
+    setShowInfoPanel(false);
 
-    setTimeout(() => {
-      setZoom(1);
-      setRotation(0);
-      setPan({ x: 0, y: 0 });
-      setIsDragging(false);
-      setMediaError(false);
-      setShowVideoControls(true);
-      setShowInfoPanel(false);
+    // Derived kind since useMemo won't update until next render pass
+    const currentKind = getMediaKind(item) || "other";
+    if (["image", "video", "audio"].includes(currentKind)) {
+      setIsLoading(true);
+    } else {
+      setIsLoading(false);
+    }
 
-      // Only set loading for media types that actually need to load
-      if (["image", "video", "audio"].includes(kind)) {
-        setIsLoading(true);
-      } else {
-        setIsLoading(false);
-      }
-
-      if (kind === "video") {
-        setIsPlaying(false);
-        setCurrentTime(0);
-        setDuration(0);
-      }
-    }, 0);
-  }, [item, kind]);
+    if (currentKind === "video") {
+      setIsPlaying(false);
+      setCurrentTime(0);
+      setDuration(0);
+    }
+  }
 
   // Image control functions
   const handleZoomIn = useCallback(() => {
@@ -240,8 +238,8 @@ function Lightbox({
     }
   }, []);
 
-  // Format time helper
   const formatTime = useCallback((seconds) => {
+
     if (!seconds || isNaN(seconds)) return "0:00";
     const mins = Math.floor(seconds / 60);
     const secs = Math.floor(seconds % 60);
@@ -327,6 +325,9 @@ function Lightbox({
           <h3 style={{ margin: 0, color: "var(--text-primary)" }}>
             {kind === "image" ? "Unable to load image" : kind === "video" ? "Unable to play this video" : kind === "audio" ? "Unable to play this audio" : "Unable to preview this file"}
           </h3>
+          <p style={{ margin: 0, maxWidth: "420px", textAlign: "center", fontSize: "14px" }}>
+            {kind === "video" ? "The video may be in an unsupported format or the file could not be loaded." : "Please check your connection and try again."}
+          </p>
           <div style={{ display: "flex", gap: "12px" }}>
             <button
               onClick={handleRetry}
@@ -391,8 +392,8 @@ function Lightbox({
           ref={containerRef}
           style={{
             position: "relative",
-            maxWidth: "95vw",
-            maxHeight: "85vh",
+            width: "100%",
+            height: "100%",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
@@ -410,13 +411,16 @@ function Lightbox({
             src={item.url}
             alt={title}
             style={{
-              maxWidth: "95vw",
-              maxHeight: "85vh",
+              width: "auto",
+              height: "auto",
+              maxWidth: "calc(100vw - 120px)",
+              maxHeight: "calc(100vh - 180px)",
               objectFit: "contain",
               transition: "transform 0.2s ease-out",
               transform: `scale(${zoom}) rotate(${rotation}deg) translate(${pan.x}px, ${pan.y}px)`,
-              borderRadius: "8px",
-              userSelect: "none"
+              borderRadius: "6px",
+              userSelect: "none",
+              display: "block",
             }}
             onError={() => {
               setMediaError(true);
@@ -434,11 +438,14 @@ function Lightbox({
         <div
           style={{
             position: "relative",
-            maxWidth: "95vw",
-            maxHeight: "85vh",
+            width: "100%",
+            height: "100%",
             background: "#000",
-            borderRadius: "12px",
-            overflow: "hidden"
+            borderRadius: "10px",
+            overflow: "hidden",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
           }}
           onMouseMove={showVideoControlsTemporarily}
           onMouseEnter={showVideoControlsTemporarily}
@@ -447,22 +454,26 @@ function Lightbox({
             ref={videoRef}
             src={item.url}
             preload="metadata"
-            poster={item.posterUrl || item.thumbnailUrl || undefined}
+            poster={item.thumbnailUrl || getVideoPosterUrl(item)}
             style={{
-              width: "100%",
-              height: "100%",
-              maxHeight: "85vh",
+              width: "auto",
+              height: "auto",
+              maxWidth: "100%",
+              maxHeight: "100%",
               display: "block",
               objectFit: "contain",
-              cursor: isPlaying ? "none" : "pointer"
+              cursor: isPlaying ? "none" : "pointer",
             }}
             onClick={togglePlay}
             onPlay={() => setIsPlaying(true)}
             onPause={() => setIsPlaying(false)}
             onTimeUpdate={handleTimeUpdate}
             onLoadedMetadata={handleLoadedMetadata}
+            onLoadedData={() => setIsLoading(false)}
             onCanPlay={() => setIsLoading(false)}
-            onError={() => {
+            onCanPlayThrough={() => setIsLoading(false)}
+            onError={(e) => {
+              console.error("Video loading error:", e);
               setMediaError(true);
               setIsLoading(false);
             }}
@@ -717,55 +728,74 @@ function Lightbox({
   return (
     <div className="lightbox-backdrop" onClick={onClose}>
       <div className="lightbox-container-full" onClick={(e) => e.stopPropagation()}>
-        {/* Top Info Bar */}
+
+        {/* â”€â”€ TOP INFO BAR â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
         <div
           style={{
             position: "absolute",
             top: 0,
             left: 0,
             right: 0,
-            padding: "16px 20px",
+            height: "60px",
+            padding: "0 20px",
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
-            background: "linear-gradient(180deg, rgba(0,0,0,0.6) 0%, transparent 100%)",
-            zIndex: 20
+            background: "linear-gradient(180deg, rgba(0,0,0,0.75) 0%, transparent 100%)",
+            zIndex: 30,
+            gap: "12px",
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+          {/* Left: type badge + filename + counter */}
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0, flex: 1 }}>
             <span style={{
-              padding: "4px 10px",
+              flexShrink: 0,
+              padding: "3px 9px",
               borderRadius: "6px",
-              background: "rgba(124, 58, 237, 0.3)",
+              background: "rgba(124, 58, 237, 0.35)",
+              border: "1px solid rgba(124,58,237,0.4)",
               color: "#fff",
-              fontSize: "11px",
+              fontSize: "10px",
               fontWeight: "700",
               textTransform: "uppercase",
-              letterSpacing: "0.5px"
+              letterSpacing: "0.6px",
             }}>
               {getMediaTypeLabel(item)}
             </span>
-            <span style={{ color: "#fff", fontSize: "14px", fontWeight: "500", maxWidth: "300px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            <span style={{
+              color: "rgba(255,255,255,0.9)",
+              fontSize: "13px",
+              fontWeight: "500",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+              minWidth: 0,
+            }}>
               {title}
             </span>
-            {(currentIndex != null || totalItems != null) && totalItems > 0 && (
+            {totalItems > 0 && (
               <span style={{
-                padding: "4px 10px",
-                borderRadius: "999px",
-                background: "rgba(255,255,255,0.15)",
-                color: "#fff",
-                fontSize: "12px",
-                fontWeight: "600"
+                flexShrink: 0,
+                padding: "3px 10px",
+                borderRadius: "99px",
+                background: "rgba(255,255,255,0.12)",
+                border: "1px solid rgba(255,255,255,0.15)",
+                color: "rgba(255,255,255,0.8)",
+                fontSize: "11px",
+                fontWeight: "600",
               }}>
                 {currentIndex != null ? `${currentIndex + 1} / ${totalItems}` : `${totalItems} items`}
               </span>
             )}
           </div>
+
+          {/* Right: close button */}
           <button
             onClick={onClose}
             style={{
+              flexShrink: 0,
               background: "rgba(255,255,255,0.1)",
-              border: "none",
+              border: "1px solid rgba(255,255,255,0.18)",
               borderRadius: "50%",
               width: "36px",
               height: "36px",
@@ -774,395 +804,366 @@ function Lightbox({
               justifyContent: "center",
               cursor: "pointer",
               color: "#fff",
-              transition: "background 0.2s"
+              transition: "background 0.2s",
             }}
-            onMouseEnter={(e) => e.currentTarget.style.background = "rgba(255,255,255,0.2)"}
+            onMouseEnter={(e) => e.currentTarget.style.background = "rgba(255,255,255,0.22)"}
             onMouseLeave={(e) => e.currentTarget.style.background = "rgba(255,255,255,0.1)"}
-            aria-label="Close"
+            aria-label="Close lightbox"
+            title="Close (Esc)"
           >
-            <X size={18} strokeWidth={2} />
+            <X size={18} strokeWidth={2.5} />
           </button>
         </div>
 
+        {/* â”€â”€ PREV NAVIGATION â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
         {hasPrev && (
-          <button className="lightbox-nav lightbox-nav-prev" onClick={onPrev} aria-label="Previous Media">
-            <ChevronLeft size={28} strokeWidth={2} />
+          <button
+            className="lightbox-nav lightbox-nav-prev"
+            onClick={onPrev}
+            aria-label="Previous media"
+            title="Previous (â†)"
+          >
+            <ChevronLeft size={26} strokeWidth={2} />
           </button>
         )}
 
-        <div className="lightbox-media-wrapper-full" style={{ position: "relative" }}>
+        {/* â”€â”€ MEDIA WRAPPER â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+        <div className="lightbox-media-wrapper-full">
           {renderMedia()}
+
+          {/* Loading overlay â€” only visible while media is ACTUALLY loading and no error */}
           {isLoading && !mediaError && (
             <div
               style={{
                 position: "absolute",
                 inset: 0,
                 display: "flex",
+                flexDirection: "column",
                 alignItems: "center",
                 justifyContent: "center",
-                color: "var(--text-muted)",
-                background: "rgba(0,0,0,0.15)",
-                backdropFilter: "blur(1px)",
-                borderRadius: "12px",
+                gap: "12px",
+                color: "rgba(255,255,255,0.75)",
+                fontSize: "13px",
+                fontWeight: "500",
+                // NOTE: no background here â€” transparent so the media shows through
                 pointerEvents: "none",
+                zIndex: 5,
               }}
             >
-              Loading...
+              <div style={{
+                width: "28px",
+                height: "28px",
+                border: "2px solid rgba(255,255,255,0.15)",
+                borderTopColor: "rgba(124,58,237,0.8)",
+                borderRadius: "50%",
+                animation: "spin 0.8s linear infinite",
+              }} />
+              Loadingâ€¦
             </div>
           )}
         </div>
 
-        {/* Bottom Action Bar */}
+        {/* â”€â”€ NEXT NAVIGATION â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+        {hasNext && (
+          <button
+            className="lightbox-nav lightbox-nav-next"
+            onClick={onNext}
+            aria-label="Next media"
+            title="Next (â†’)"
+          >
+            <ChevronRight size={26} strokeWidth={2} />
+          </button>
+        )}
+
+        {/* â”€â”€ THUMBNAIL STRIP â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+        {allItems && allItems.length > 1 && (
+          <div
+            style={{
+              position: "absolute",
+              bottom: "72px",
+              left: "50%",
+              transform: "translateX(-50%)",
+              zIndex: 25,
+            }}
+          >
+            <div className="lightbox-thumb-strip">
+              {allItems.map((mediaItem, idx) => {
+                const isActive = idx === currentIndex;
+                const itemKind = getMediaKind(mediaItem);
+                const posterSrc = itemKind === "video" 
+                  ? getVideoPosterUrl(mediaItem) 
+                  : (itemKind === "image" ? mediaItem.url : null);
+                return (
+                  <button
+                    key={mediaItem.id || idx}
+                    className={`lightbox-thumb-btn${isActive ? " active" : ""}`}
+                    onClick={() => onThumbnailClick?.(idx)}
+                    title={mediaItem.caption || getMediaTypeLabel(mediaItem)}
+                    aria-label={`View ${mediaItem.caption || getMediaTypeLabel(mediaItem)}`}
+                  >
+                    {posterSrc ? (
+                      <img
+                        src={posterSrc}
+                        alt={mediaItem.caption || ""}
+                        style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                      />
+                    ) : (
+                      <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--bg-tertiary, #1a1a2e)" }}>
+                        {itemKind === "audio" ? <Music size={18} style={{ color: "var(--accent-primary)" }} /> : <FileText size={18} style={{ color: "var(--accent-primary)" }} />}
+                      </div>
+                    )}
+                    {itemKind === "video" && (
+                      <div style={{
+                        position: "absolute",
+                        inset: 0,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        background: "rgba(0,0,0,0.35)",
+                      }}>
+                        <Play size={16} style={{ color: "#fff" }} />
+                      </div>
+                    )}
+                    {isActive && (
+                      <div style={{
+                        position: "absolute",
+                        bottom: 0,
+                        left: 0,
+                        right: 0,
+                        height: "3px",
+                        background: "var(--accent-primary, #7c3aed)",
+                      }} />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* â”€â”€ BOTTOM TOOLBAR â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
         <div
           style={{
             position: "absolute",
             bottom: 0,
             left: 0,
             right: 0,
-            padding: "16px 20px",
+            height: "64px",
+            padding: "0 20px",
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
-            background: "linear-gradient(0deg, rgba(0,0,0,0.6) 0%, transparent 100%)",
-            zIndex: 20
+            background: "linear-gradient(0deg, rgba(0,0,0,0.75) 0%, transparent 100%)",
+            zIndex: 30,
+            gap: "8px",
           }}
         >
-          {/* Image Controls */}
+          {/* Left: Image-specific controls */}
           {kind === "image" && (
-            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
               <button
                 onClick={handleZoomOut}
                 disabled={zoom <= 0.5}
-                style={{
-                  background: "rgba(255,255,255,0.1)",
-                  border: "none",
-                  borderRadius: "8px",
-                  width: "36px",
-                  height: "36px",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  cursor: zoom > 0.5 ? "pointer" : "not-allowed",
-                  color: "#fff",
-                  opacity: zoom > 0.5 ? 1 : 0.5,
-                  transition: "background 0.2s"
-                }}
+                style={toolbarBtnStyle(zoom > 0.5)}
                 onMouseEnter={(e) => zoom > 0.5 && (e.currentTarget.style.background = "rgba(255,255,255,0.2)")}
                 onMouseLeave={(e) => e.currentTarget.style.background = "rgba(255,255,255,0.1)"}
-                title="Zoom out"
+                title="Zoom out (âˆ’)"
+                aria-label="Zoom out"
               >
-                <ZoomOut size={18} />
+                <ZoomOut size={17} />
               </button>
-              <span style={{ color: "#fff", fontSize: "12px", minWidth: "40px", textAlign: "center" }}>
+              <span style={{ color: "rgba(255,255,255,0.85)", fontSize: "12px", minWidth: "38px", textAlign: "center", fontVariantNumeric: "tabular-nums" }}>
                 {Math.round(zoom * 100)}%
               </span>
               <button
                 onClick={handleZoomIn}
                 disabled={zoom >= 3}
-                style={{
-                  background: "rgba(255,255,255,0.1)",
-                  border: "none",
-                  borderRadius: "8px",
-                  width: "36px",
-                  height: "36px",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  cursor: zoom < 3 ? "pointer" : "not-allowed",
-                  color: "#fff",
-                  opacity: zoom < 3 ? 1 : 0.5,
-                  transition: "background 0.2s"
-                }}
+                style={toolbarBtnStyle(zoom < 3)}
                 onMouseEnter={(e) => zoom < 3 && (e.currentTarget.style.background = "rgba(255,255,255,0.2)")}
                 onMouseLeave={(e) => e.currentTarget.style.background = "rgba(255,255,255,0.1)"}
-                title="Zoom in"
+                title="Zoom in (+)"
+                aria-label="Zoom in"
               >
-                <ZoomIn size={18} />
+                <ZoomIn size={17} />
               </button>
+              <div style={{ width: "1px", height: "20px", background: "rgba(255,255,255,0.15)", margin: "0 4px" }} />
               <button
                 onClick={handleRotate}
-                style={{
-                  background: "rgba(255,255,255,0.1)",
-                  border: "none",
-                  borderRadius: "8px",
-                  width: "36px",
-                  height: "36px",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  cursor: "pointer",
-                  color: "#fff",
-                  transition: "background 0.2s"
-                }}
+                style={toolbarBtnStyle(true)}
                 onMouseEnter={(e) => e.currentTarget.style.background = "rgba(255,255,255,0.2)"}
                 onMouseLeave={(e) => e.currentTarget.style.background = "rgba(255,255,255,0.1)"}
-                title="Rotate"
+                title="Rotate (R)"
+                aria-label="Rotate"
               >
-                <RotateCw size={18} />
+                <RotateCw size={17} />
               </button>
               <button
                 onClick={handleResetZoom}
-                style={{
-                  background: "rgba(255,255,255,0.1)",
-                  border: "none",
-                  borderRadius: "8px",
-                  width: "36px",
-                  height: "36px",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  cursor: "pointer",
-                  color: "#fff",
-                  transition: "background 0.2s"
-                }}
+                style={toolbarBtnStyle(true)}
                 onMouseEnter={(e) => e.currentTarget.style.background = "rgba(255,255,255,0.2)"}
                 onMouseLeave={(e) => e.currentTarget.style.background = "rgba(255,255,255,0.1)"}
-                title="Reset view"
+                title="Reset view (0)"
+                aria-label="Reset view"
               >
-                <RefreshCw size={18} />
+                <RefreshCw size={17} />
               </button>
             </div>
           )}
 
-          {/* Right Actions */}
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          {/* Left: Video-specific (blank â€” video has its own inline controls) */}
+          {kind === "video" && <div />}
+
+          {/* Right: shared controls */}
+          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
             <button
               onClick={handleDownload}
-              style={{
-                background: "rgba(255,255,255,0.1)",
-                border: "none",
-                borderRadius: "8px",
-                padding: "8px 12px",
-                display: "flex",
-                alignItems: "center",
-                gap: "6px",
-                cursor: "pointer",
-                color: "#fff",
-                fontSize: "13px",
-                fontWeight: "500",
-                transition: "background 0.2s"
-              }}
+              style={toolbarBtnLabelStyle}
               onMouseEnter={(e) => e.currentTarget.style.background = "rgba(255,255,255,0.2)"}
               onMouseLeave={(e) => e.currentTarget.style.background = "rgba(255,255,255,0.1)"}
               title="Download"
+              aria-label="Download"
             >
-              <Download size={16} />
-              <span style={{ display: window.innerWidth > 768 ? "inline" : "none" }}>Download</span>
+              <Download size={17} />
+              <span className="lb-label">Download</span>
             </button>
             <button
               onClick={kind === "video" ? handleVideoFullscreen : handleFullscreen}
-              style={{
-                background: "rgba(255,255,255,0.1)",
-                border: "none",
-                borderRadius: "8px",
-                padding: "8px 12px",
-                display: "flex",
-                alignItems: "center",
-                gap: "6px",
-                cursor: "pointer",
-                color: "#fff",
-                fontSize: "13px",
-                fontWeight: "500",
-                transition: "background 0.2s"
-              }}
+              style={toolbarBtnLabelStyle}
               onMouseEnter={(e) => e.currentTarget.style.background = "rgba(255,255,255,0.2)"}
               onMouseLeave={(e) => e.currentTarget.style.background = "rgba(255,255,255,0.1)"}
               title="Fullscreen"
+              aria-label="Fullscreen"
             >
-              <Maximize2 size={16} />
-              <span style={{ display: window.innerWidth > 768 ? "inline" : "none" }}>Fullscreen</span>
+              <Maximize2 size={17} />
+              <span className="lb-label">Fullscreen</span>
             </button>
             <button
               onClick={() => setShowInfoPanel(!showInfoPanel)}
               style={{
-                background: "rgba(255,255,255,0.1)",
-                border: "none",
-                borderRadius: "8px",
-                padding: "8px 12px",
-                display: "flex",
-                alignItems: "center",
-                gap: "6px",
-                cursor: "pointer",
-                color: "#fff",
-                fontSize: "13px",
-                fontWeight: "500",
-                transition: "background 0.2s"
+                ...toolbarBtnLabelStyle,
+                background: showInfoPanel ? "rgba(124,58,237,0.35)" : "rgba(255,255,255,0.1)",
+                border: showInfoPanel ? "1px solid rgba(124,58,237,0.5)" : "1px solid transparent",
               }}
-              onMouseEnter={(e) => e.currentTarget.style.background = "rgba(255,255,255,0.2)"}
-              onMouseLeave={(e) => e.currentTarget.style.background = "rgba(255,255,255,0.1)"}
+              onMouseEnter={(e) => !showInfoPanel && (e.currentTarget.style.background = "rgba(255,255,255,0.2)")}
+              onMouseLeave={(e) => e.currentTarget.style.background = showInfoPanel ? "rgba(124,58,237,0.35)" : "rgba(255,255,255,0.1)"}
               title="Info"
+              aria-label="Media info"
             >
-              <Info size={16} />
-              <span style={{ display: window.innerWidth > 768 ? "inline" : "none" }}>Info</span>
+              <Info size={17} />
+              <span className="lb-label">Info</span>
             </button>
             {canDelete && (
               <button
                 onClick={handleDelete}
                 disabled={deleting}
                 style={{
-                  background: "rgba(220, 38, 38, 0.85)",
-                  border: "none",
+                  background: "rgba(220,38,38,0.8)",
+                  border: "1px solid rgba(220,38,38,0.5)",
                   borderRadius: "8px",
-                  padding: "8px 12px",
+                  padding: "7px 12px",
                   display: "flex",
                   alignItems: "center",
-                  gap: "6px",
+                  gap: "5px",
                   cursor: deleting ? "not-allowed" : "pointer",
                   color: "#fff",
-                  fontSize: "13px",
+                  fontSize: "12px",
                   fontWeight: "500",
                   transition: "background 0.2s",
-                  opacity: deleting ? 0.6 : 1
+                  opacity: deleting ? 0.6 : 1,
                 }}
-                onMouseEnter={(e) => !deleting && (e.currentTarget.style.background = "rgba(220, 38, 38, 1)")}
-                onMouseLeave={(e) => e.currentTarget.style.background = "rgba(220, 38, 38, 0.85)"}
+                onMouseEnter={(e) => !deleting && (e.currentTarget.style.background = "rgba(220,38,38,1)")}
+                onMouseLeave={(e) => e.currentTarget.style.background = "rgba(220,38,38,0.8)"}
                 title="Delete"
+                aria-label="Delete media"
               >
-                <Trash2 size={16} />
-                <span style={{ display: window.innerWidth > 768 ? "inline" : "none" }}>{deleting ? "Deleting..." : "Delete"}</span>
+                <Trash2 size={17} />
+                <span className="lb-label">{deleting ? "Deletingâ€¦" : "Delete"}</span>
               </button>
             )}
           </div>
         </div>
 
-        {/* Info Panel */}
+        {/* â”€â”€ INFO PANEL â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
         {showInfoPanel && (
           <div
             style={{
               position: "absolute",
-              top: "60px",
+              top: "68px",
               right: "20px",
               width: "280px",
-              background: "rgba(8, 8, 12, 0.95)",
-              backdropFilter: "blur(12px)",
-              border: "1px solid rgba(255,255,255,0.15)",
+              background: "rgba(8,8,12,0.96)",
+              backdropFilter: "blur(16px)",
+              WebkitBackdropFilter: "blur(16px)",
+              border: "1px solid rgba(255,255,255,0.14)",
               borderRadius: "12px",
               padding: "16px",
-              zIndex: 30,
-              boxShadow: "0 8px 32px rgba(0,0,0,0.4)"
+              zIndex: 40,
+              boxShadow: "0 12px 40px rgba(0,0,0,0.5)",
             }}
           >
-            <h4 style={{ margin: "0 0 12px", fontSize: "14px", fontWeight: "700", color: "#fff" }}>Media Information</h4>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "12px" }}>
+              <h4 style={{ margin: 0, fontSize: "13px", fontWeight: "700", color: "#fff" }}>Media Info</h4>
+              <button
+                onClick={() => setShowInfoPanel(false)}
+                style={{ background: "none", border: "none", color: "rgba(255,255,255,0.5)", cursor: "pointer", padding: "2px" }}
+              >
+                <X size={14} />
+              </button>
+            </div>
             <div style={{ display: "flex", flexDirection: "column", gap: "8px", fontSize: "12px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between" }}>
-                <span style={{ color: "rgba(255,255,255,0.6)" }}>Type:</span>
-                <span style={{ color: "#fff" }}>{getMediaTypeLabel(item)}</span>
-              </div>
-              {item.caption && (
-                <div style={{ display: "flex", justifyContent: "space-between" }}>
-                  <span style={{ color: "rgba(255,255,255,0.6)" }}>Filename:</span>
-                  <span style={{ color: "#fff", maxWidth: "150px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.caption}</span>
+              {[
+                ["Type",     getMediaTypeLabel(item)],
+                ["Filename", item.caption],
+                ["MIME",     item.mimeType],
+                ["Source",   item.source],
+                ["Added",    item.timestamp ? new Date(item.timestamp).toLocaleDateString() : null],
+                ["Duration", kind === "video" && duration > 0 ? formatTime(duration) : null],
+              ].filter(([, v]) => v).map(([label, value]) => (
+                <div key={label} style={{ display: "flex", justifyContent: "space-between", gap: "8px" }}>
+                  <span style={{ color: "rgba(255,255,255,0.55)", flexShrink: 0 }}>{label}:</span>
+                  <span style={{ color: "#fff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "right" }}>{value}</span>
                 </div>
-              )}
-              {item.mimeType && (
-                <div style={{ display: "flex", justifyContent: "space-between" }}>
-                  <span style={{ color: "rgba(255,255,255,0.6)" }}>MIME Type:</span>
-                  <span style={{ color: "#fff", maxWidth: "150px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.mimeType}</span>
-                </div>
-              )}
-              {item.source && (
-                <div style={{ display: "flex", justifyContent: "space-between" }}>
-                  <span style={{ color: "rgba(255,255,255,0.6)" }}>Source:</span>
-                  <span style={{ color: "#fff" }}>{item.source}</span>
-                </div>
-              )}
-              {item.timestamp && (
-                <div style={{ display: "flex", justifyContent: "space-between" }}>
-                  <span style={{ color: "rgba(255,255,255,0.6)" }}>Added:</span>
-                  <span style={{ color: "#fff" }}>{new Date(item.timestamp).toLocaleDateString()}</span>
-                </div>
-              )}
-              {kind === "video" && duration > 0 && (
-                <div style={{ display: "flex", justifyContent: "space-between" }}>
-                  <span style={{ color: "rgba(255,255,255,0.6)" }}>Duration:</span>
-                  <span style={{ color: "#fff" }}>{formatTime(duration)}</span>
-                </div>
-              )}
+              ))}
             </div>
           </div>
         )}
 
-        {/* Thumbnail Strip */}
-        {allItems && allItems.length > 1 && (
-          <div
-            style={{
-              position: "absolute",
-              bottom: kind === "video" ? "100px" : "80px",
-              left: "50%",
-              transform: "translateX(-50%)",
-              display: "flex",
-              gap: "8px",
-              padding: "8px 12px",
-              background: "rgba(0,0,0,0.6)",
-              backdropFilter: "blur(8px)",
-              borderRadius: "12px",
-              maxWidth: "90vw",
-              overflowX: "auto",
-              zIndex: 15,
-              scrollbarWidth: "none",
-              msOverflowStyle: "none"
-            }}
-          >
-            {allItems.map((mediaItem, idx) => {
-              const isActive = idx === currentIndex;
-              const itemKind = getMediaKind(mediaItem);
-              return (
-                <button
-                  key={mediaItem.id || idx}
-                  onClick={() => onThumbnailClick?.(idx)}
-                  style={{
-                    position: "relative",
-                    width: "60px",
-                    height: "60px",
-                    flexShrink: 0,
-                    borderRadius: "8px",
-                    overflow: "hidden",
-                    border: isActive ? "2px solid var(--accent-primary)" : "2px solid transparent",
-                    cursor: "pointer",
-                    background: "var(--bg-tertiary)",
-                    transition: "border-color 0.2s"
-                  }}
-                  title={mediaItem.caption || getMediaTypeLabel(mediaItem)}
-                >
-                  {itemKind === "image" && mediaItem.url ? (
-                    <img
-                      src={mediaItem.url}
-                      alt={mediaItem.caption}
-                      style={{ width: "100%", height: "100%", objectFit: "cover" }}
-                    />
-                  ) : itemKind === "video" ? (
-                    <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: "#000" }}>
-                      <Play size={20} style={{ color: "#fff" }} />
-                    </div>
-                  ) : (
-                    <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--bg-tertiary)" }}>
-                      {itemKind === "audio" ? <Music size={20} style={{ color: "var(--accent-primary)" }} /> : <FileText size={20} style={{ color: "var(--accent-primary)" }} />}
-                    </div>
-                  )}
-                  {isActive && (
-                    <div style={{
-                      position: "absolute",
-                      bottom: 0,
-                      left: 0,
-                      right: 0,
-                      height: "3px",
-                      background: "var(--accent-primary)"
-                    }} />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {hasNext && (
-          <button className="lightbox-nav lightbox-nav-next" onClick={onNext} aria-label="Next Media">
-            <ChevronRight size={28} strokeWidth={2} />
-          </button>
-        )}
       </div>
     </div>
   );
 }
+
+// â”€â”€ Shared toolbar button styles (computed in render to avoid prop drilling) â”€â”€
+const toolbarBtnStyle = (enabled) => ({
+  background: "rgba(255,255,255,0.1)",
+  border: "1px solid transparent",
+  borderRadius: "8px",
+  width: "34px",
+  height: "34px",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  cursor: enabled ? "pointer" : "not-allowed",
+  color: "#fff",
+  opacity: enabled ? 1 : 0.4,
+  transition: "background 0.2s",
+  flexShrink: 0,
+});
+
+const toolbarBtnLabelStyle = {
+  background: "rgba(255,255,255,0.1)",
+  border: "1px solid transparent",
+  borderRadius: "8px",
+  padding: "7px 12px",
+  display: "flex",
+  alignItems: "center",
+  gap: "5px",
+  cursor: "pointer",
+  color: "#fff",
+  fontSize: "12px",
+  fontWeight: "500",
+  transition: "background 0.2s",
+  flexShrink: 0,
+};
 
 export default Lightbox;

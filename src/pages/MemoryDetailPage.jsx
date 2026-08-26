@@ -14,6 +14,8 @@ import {
   getMemoryMediaItems,
   normalizeMemoryRecord,
   selectMemoryCoverMedia,
+  getVideoPosterUrl,
+  formatMemoryDate,
 } from "../utils/media";
 
 const getMediaTypeIcon = (media) => {
@@ -180,7 +182,7 @@ function MemoryDetailPage() {
   if (!memory) {
     const isRestricted = accessError === "restricted";
     return (
-      <AppLayout title={isRestricted ? "Access Restricted" : "Not Found"} subtitle="RECONSTRUCTED MEMORY DETAIL">
+      <AppLayout title={isRestricted ? "Access Restricted" : "Not Found"} subtitle="YOUR MEMORY DETAILS">
         <div style={{ textAlign: "center", padding: "50px" }}>
           {isRestricted ? (
             <Lock size={28} style={{ marginBottom: "12px", color: "var(--text-muted)" }} />
@@ -199,12 +201,13 @@ function MemoryDetailPage() {
   }
 
   return (
-    <AppLayout title={memory.title} subtitle="RECONSTRUCTED MEMORY DETAIL">
+    <AppLayout title={memory.title} subtitle="YOUR MEMORY DETAILS">
       {/* HERO BANNER */}
-      <div className="memory-detail-hero" style={{ position: "relative", minHeight: "260px", color: "#ffffff", padding: "40px", borderRadius: "20px", overflow: "hidden", marginBottom: "30px" }}>
+      <div className="memory-detail-hero" style={{ position: "relative", minHeight: "260px", color: "#ffffff", padding: "40px", borderRadius: "20px", overflow: "hidden", marginBottom: "8px" }}>
         {coverMedia && heroKind === "video" && coverMedia.url ? (
           <video
             src={coverMedia.url}
+            poster={getVideoPosterUrl(coverMedia)}
             muted
             playsInline
             preload="metadata"
@@ -289,14 +292,9 @@ function MemoryDetailPage() {
           </div>
 
           {/* Memory title */}
-          <h2 style={{ fontSize: "2rem", fontWeight: "400", fontFamily: "DM Serif Display, serif", margin: "0 0 16px", color: "#ffffff" }}>
+          <h2 style={{ fontSize: "2rem", fontWeight: "400", fontFamily: "DM Serif Display, serif", margin: "0 0 20px", color: "#ffffff" }}>
             {memory.title}
           </h2>
-
-          {/* Memory description */}
-          <p style={{ fontSize: "1rem", fontWeight: "300", lineHeight: "1.6", color: "rgba(255,255,255,0.9)", margin: "0 0 20px", whiteSpace: "pre-wrap" }}>
-            {memory.description || "No description available for this memory yet."}
-          </p>
 
           {/* Provenance Pills Row */}
           <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
@@ -340,7 +338,38 @@ function MemoryDetailPage() {
       </div>
 
       {/* ── MEMORY DESCRIPTION ───────────────────────────────────────────────── */}
-      <div style={{ background: "var(--bg-card)", border: "1px solid var(--border-color)", borderRadius: "16px", padding: "24px", marginBottom: "24px" }}>
+      <div className="memory-detail-about" style={{ 
+        background: "var(--bg-card)", 
+        border: "1px solid var(--border-color)", 
+        borderRadius: "16px", 
+        padding: "24px", 
+        marginBottom: "24px",
+        marginTop: "-20px",
+        position: "relative",
+        zIndex: 10,
+        marginLeft: "20px",
+        marginRight: "20px",
+        maxWidth: "calc(100% - 40px)",
+        boxShadow: "0 4px 20px rgba(0,0,0,0.15)"
+      }}>
+        <style>{`
+          @media (max-width: 768px) {
+            .memory-detail-about {
+              margin-left: 10px !important;
+              margin-right: 10px !important;
+              max-width: calc(100% - 20px) !important;
+              margin-top: -12px !important;
+            }
+          }
+          @media (max-width: 480px) {
+            .memory-detail-about {
+              margin-left: 8px !important;
+              margin-right: 8px !important;
+              max-width: calc(100% - 16px) !important;
+              margin-top: -8px !important;
+            }
+          }
+        `}</style>
         <h3 style={{ margin: "0 0 12px", fontSize: "15px", fontWeight: "700", color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.06em" }}>
           About This Memory
         </h3>
@@ -505,18 +534,16 @@ function MemoryDetailPage() {
                       />
                     ) : kind === "video" && hasUrl ? (
                       <div style={{ position: "relative", width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--bg-secondary)" }}>
-                        <video
-                          src={media.url}
-                          style={{ width: "100%", height: "100%", objectFit: "cover", opacity: 0.6 }}
-                          muted
-                          playsInline
-                          preload="metadata"
+                        <img
+                          src={media.thumbnailUrl || getVideoPosterUrl(media)}
+                          alt={media.caption || "Video preview"}
+                          style={{ width: "100%", height: "100%", objectFit: "cover" }}
                           onError={(e) => {
-                            e.currentTarget.style.display = "none";
+                            e.currentTarget.style.opacity = 0;
                           }}
                         />
                         <div style={{ position: "absolute", display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", background: "rgba(0,0,0,0.5)", borderRadius: "50%", width: "48px", height: "48px" }}>
-                          <Play size={20} style={{ color: "#fff" }} />
+                          <Play size={20} style={{ color: "#fff", marginLeft: "2px" }} />
                         </div>
                       </div>
                     ) : kind === "audio" ? (
@@ -593,7 +620,7 @@ function MemoryDetailPage() {
           <div style={{ background: "var(--bg-card)", border: "1px solid var(--border-color)", borderRadius: "14px", padding: "18px" }}>
             <h4 style={{ margin: "0 0 14px", fontSize: "13px", fontWeight: "700", color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Memory Details</h4>
             <MetaRow label="Title" value={memory.title} />
-            <MetaRow label="Date" value={memory.dateFormatted || memory.date} />
+            <MetaRow label="Date" value={formatMemoryDate(memory.dateFormatted || memory.date)} />
             <MetaRow label="Time" value={memory.time} />
             <MetaRow label="Location" value={
               memory.location
@@ -603,8 +630,8 @@ function MemoryDetailPage() {
             <MetaRow label="Event" value={memory.eventName} />
             <MetaRow label="Memory Space" value={memory.memSpaceId} />
             <MetaRow label="Media Count" value={String(mediaCount)} />
-            <MetaRow label="Import Date" value={memory.importedAt ? new Date(memory.importedAt).toLocaleDateString() : "—"} />
-            <MetaRow label="Created" value={memory.createdAt ? new Date(memory.createdAt).toLocaleDateString() : "—"} />
+            <MetaRow label="Import Date" value={formatMemoryDate(memory.importedAt)} />
+            <MetaRow label="Created" value={formatMemoryDate(memory.createdAt)} />
             <MetaRow label="Status" value={[memory.isFavorite && "Favorited", memory.isArchived && "Archived"].filter(Boolean).join(", ") || "Normal"} />
           </div>
 

@@ -97,4 +97,31 @@ router.post("/image-metadata", protectService, async (req, res) => {
     res.status(400).json({ message: error.message });
   }
 });
+
+// @desc    Update memory status and processing error (service-to-service)
+// @route   PUT /api/internal/memories/:id/status
+// @access  Service key required
+router.put("/memories/:id/status", protectService, async (req, res) => {
+  const { id } = req.params;
+  const { status, errorMessage } = req.body;
+
+  if (!status) {
+    return res.status(400).json({ message: "status is required" });
+  }
+
+  try {
+    const memory = await Memory.findByIdAndUpdate(
+      id,
+      { status, processingError: errorMessage || undefined },
+      { new: true }
+    );
+    if (!memory) {
+      return res.status(404).json({ message: "Memory not found" });
+    }
+    return res.json(memory);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
 export default router;

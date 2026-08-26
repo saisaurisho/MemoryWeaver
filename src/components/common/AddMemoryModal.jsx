@@ -136,7 +136,6 @@ function AddMemoryModal({ isOpen, onClose, onAdd, selectedDraft }) {
   const pickerPopupRef = useRef(null);
 
   // Upload progress state
-  const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadStatus, setUploadStatus] = useState({}); // file.id -> { status: 'pending'|'uploading'|'success'|'failed', progress: 0-100 }
 
   // Draft state
@@ -205,7 +204,6 @@ function AddMemoryModal({ isOpen, onClose, onAdd, selectedDraft }) {
           setMediaFiles([]);
           setMediaError("");
           setPickerError("");
-          setUploadProgress(0);
           setUploadStatus({});
           setSubmitSuccess(false);
           setIsImporting(false);
@@ -327,7 +325,6 @@ function AddMemoryModal({ isOpen, onClose, onAdd, selectedDraft }) {
       abortControllerRef.current = null;
     }
     setIsSubmitting(false);
-    setUploadProgress(0);
     // Reset uploading files to pending
     setUploadStatus(prev => {
       const newStatus = {};
@@ -459,15 +456,28 @@ function AddMemoryModal({ isOpen, onClose, onAdd, selectedDraft }) {
           const { mediaItems = [] } = await itemsRes.json();
           if (mediaItems.length === 0) { return; }
           
-          // Download selected photos
+          // Download selected photos/videos
           const downloaded = [];
+          let localError = "";
           for (const item of mediaItems) {
             const baseUrl = item.mediaFile?.baseUrl;
             if (!baseUrl) continue;
+            
+            const originalMimeType = item.mediaFile?.mimeType || "";
+            const isVideo = originalMimeType.startsWith("video/");
+            const downloadUrl = isVideo ? `${baseUrl}=dv` : `${baseUrl}=d`;
+            
             try {
-              const bRes = await fetch(`${baseUrl}=d`, { headers: { Authorization: `Bearer ${token}` } });
+              const bRes = await fetch(downloadUrl, { headers: { Authorization: `Bearer ${token}` } });
               if (!bRes.ok) continue;
               const blob = await bRes.blob();
+              
+              // Validate that video doesn't fall back to image bytes
+              if (isVideo && blob.type.startsWith("image/")) {
+                localError = `Failed to import video "${item.mediaFile?.filename || 'video'}": Google Photos returned a static preview instead of actual video bytes.`;
+                continue;
+              }
+
               const filename = item.mediaFile?.filename || `google-photo-${item.id}`;
               
               // Check for duplicates using Google Photos item ID
@@ -477,24 +487,31 @@ function AddMemoryModal({ isOpen, onClose, onAdd, selectedDraft }) {
               if (!existingIds.includes(newId)) {
                 downloaded.push({
                   id: newId,
-                  file: new File([blob], filename, { type: blob.type }),
+                  file: new File([blob], filename, { type: originalMimeType || blob.type }),
                   url: URL.createObjectURL(blob),
                   name: filename, 
                   source: "Google Photos",
+                  creationTime: item.mediaMetadata?.creationTime || item.mediaFile?.creationTime || item.creationTime || null,
                 });
               }
-            } catch { /* skip failed download */ }
+            } catch (err) {
+              console.error("Failed to download media item:", err);
+            }
           }
           
           if (downloaded.length === 0) {
-            setPickerError("Photos selected but none could be downloaded or were duplicates."); 
+            setPickerError(localError || "Photos selected but none could be downloaded or were duplicates."); 
             return;
           }
           
-          // Add downloaded photos to media files
+          // Add downloaded photos/videos to media files
           setMediaFiles(prev => [...prev, ...downloaded]);
           setMediaError("");
-          setPickerError("");
+          if (localError) {
+            setPickerError(localError);
+          } else {
+            setPickerError("");
+          }
           
         } catch (err) {
           console.error("Polling error:", err);
@@ -543,7 +560,6 @@ function AddMemoryModal({ isOpen, onClose, onAdd, selectedDraft }) {
     setTitleError("");
     setMediaError("");
     setSubmitSuccess(false);
-    setUploadProgress(0);
 
     // Clear draft on successful submission
     localStorage.removeItem(DRAFTS_STORAGE_KEY);
@@ -558,6 +574,14 @@ function AddMemoryModal({ isOpen, onClose, onAdd, selectedDraft }) {
       mediaFiles.forEach(mf => {
         formData.append(mf.source === "Google Photos" ? "googleMedia" : "media", mf.file, mf.name);
       });
+
+      const googleMediaMetadata = mediaFiles
+        .filter(mf => mf.source === "Google Photos")
+        .map(mf => ({
+          filename: mf.name,
+          creationTime: mf.creationTime || null,
+        }));
+      formData.append("googleMediaMetadata", JSON.stringify(googleMediaMetadata));
 
       // Add tags if any Google Photos
       const googleCount = mediaFiles.filter(f => f.source === "Google Photos").length;
@@ -606,7 +630,6 @@ function AddMemoryModal({ isOpen, onClose, onAdd, selectedDraft }) {
         setSubmitError("");
         setMediaError("");
         setMediaFiles([]);
-        setUploadProgress(0);
         setUploadStatus({});
         setIsSubmitting(false);
         setSubmitSuccess(false);
@@ -953,41 +976,46 @@ function AddMemoryModal({ isOpen, onClose, onAdd, selectedDraft }) {
 
               {/* Upload Progress Bar */}
               {isSubmitting && (
-                <div style={{ marginBottom: "12px" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
-                    <span style={{ fontSize: "12px", fontWeight: "600", color: "var(--text-secondary)" }}>
-                      Uploading memories
-                    </span>
-                    <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
-                      {uploadProgress}%
+                <div style={{ marginBottom: "16px", background: "var(--bg-tertiary)", border: "1px dashed var(--border-color)", padding: "16px", borderRadius: "12px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+                    <span style={{ fontSize: "13px", fontWeight: "700", color: "var(--text-primary)" }}>
+                      Creating Memory...
                     </span>
                   </div>
-                  <div style={{
-                    width: "100%",
-                    height: "6px",
-                    background: "var(--bg-tertiary)",
-                    borderRadius: "3px",
-                    overflow: "hidden"
-                  }}>
-                    <div style={{
-                      width: `${uploadProgress}%`,
-                      height: "100%",
-                      background: "var(--accent-primary)",
-                      borderRadius: "3px",
-                      transition: "width 0.3s ease"
-                    }} />
+                  
+                  {/* Step Checklist */}
+                  <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.85rem", color: submitSuccess ? "#22c55e" : "var(--accent-primary)", fontWeight: "600" }}>
+                      <span style={{ fontWeight: "bold" }}>{submitSuccess ? "✓" : "●"}</span>
+                      <span>Uploading Media</span>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.85rem", color: "var(--text-muted)", fontWeight: "400" }}>
+                      <span style={{ fontWeight: "bold" }}>○</span>
+                      <span>Processing Media</span>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.85rem", color: "var(--text-muted)", fontWeight: "400" }}>
+                      <span style={{ fontWeight: "bold" }}>○</span>
+                      <span>Generating Previews</span>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.85rem", color: "var(--text-muted)", fontWeight: "400" }}>
+                      <span style={{ fontWeight: "bold" }}>○</span>
+                      <span>Building Timeline</span>
+                    </div>
                   </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "6px" }}>
+
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "12px", borderTop: "1px dashed var(--border-color-subtle)", paddingTop: "8px" }}>
                     <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-                      {Object.values(uploadStatus).filter(s => s.status === 'success').length} of {mediaFiles.length} files
+                      Sending assets to server
                     </span>
-                    <button
-                      type="button"
-                      onClick={handleCancelUpload}
-                      style={{ background: "none", border: "none", color: "var(--text-muted)", fontSize: "11px", cursor: "pointer" }}
-                    >
-                      Cancel
-                    </button>
+                    {!submitSuccess && (
+                      <button
+                        type="button"
+                        onClick={handleCancelUpload}
+                        style={{ background: "none", border: "none", color: "var(--text-muted)", fontSize: "11px", cursor: "pointer" }}
+                      >
+                        Cancel
+                      </button>
+                    )}
                   </div>
                 </div>
               )}

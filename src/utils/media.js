@@ -168,3 +168,203 @@ export const normalizeMemoryRecord = (memory = {}) => {
     coverMedia,
   };
 };
+
+export const getVideoPosterUrl = (item = {}) => {
+  if (!item || !item.url) return "";
+  
+  // Return existing thumbnailUrl if it exists and appears valid
+  if (item.thumbnailUrl && typeof item.thumbnailUrl === 'string' && item.thumbnailUrl.length > 0) {
+    return item.thumbnailUrl;
+  }
+  
+  const url = item.url;
+  
+  // Handle Cloudinary video URLs with proper transformation
+  if (url.includes("res.cloudinary.com")) {
+    try {
+      // Check if it's already a video upload URL
+      if (url.includes("/video/upload/")) {
+        // Extract the base URL and add transformation to get a frame at auto seconds
+        // Cloudinary format: https://res.cloudinary.com/<cloud>/video/upload/v<version>/<public_id>.mp4
+        // Transform to: https://res.cloudinary.com/<cloud>/video/upload/so_auto,w_800,h_600,c_fill/<public_id>.jpg
+        
+        const urlParts = url.split("/video/upload/");
+        if (urlParts.length === 2) {
+          const baseUrl = urlParts[0];
+          const pathPart = urlParts[1];
+          
+          // Remove version prefix if present (e.g., v1690000000/)
+          const pathWithoutVersion = pathPart.replace(/^v\d+\//, "");
+          
+          // Remove file extension
+          const publicId = pathWithoutVersion.replace(/\.[^.]+$/, "");
+          
+          // Generate proper Cloudinary video-to-image transformation
+          // so_auto = select a representative non-black frame, w_800 = width 800px, h_600 = height 600px, c_fill = fill mode
+          return `${baseUrl}/video/upload/so_auto,w_800,h_600,c_fill/${publicId}.jpg`;
+        }
+      }
+      
+      // Fallback for non-video Cloudinary URLs or if parsing fails
+      // This handles edge cases but shouldn't be the primary path
+      return url.replace(/\.[^.]+$/, ".jpg");
+    } catch (err) {
+      console.error("Error generating Cloudinary poster URL:", err);
+      // Return original URL as fallback
+      return url;
+    }
+  }
+  
+  // For non-Cloudinary URLs, return as-is (browser will handle it)
+  return url;
+};
+
+export const isMemoryReady = (memory = {}) => {
+  return !memory.status || memory.status === "Ready";
+};
+
+export const parseDateFromFilename = (filename) => {
+  if (!filename) return null;
+  // Match standard YYYYMMDD sequence starting with 200X to 203X
+  const match8Digits = filename.match(/(20[0-3]\d)(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])/);
+  if (match8Digits) {
+    const year = parseInt(match8Digits[1], 10);
+    const month = parseInt(match8Digits[2], 10) - 1; // 0-indexed in JS Date
+    const day = parseInt(match8Digits[3], 10);
+    const parsed = new Date(year, month, day);
+    if (!isNaN(parsed.getTime())) {
+      return parsed;
+    }
+  }
+  
+  // Match YYYY-MM-DD
+  const matchDashes = filename.match(/(20[0-3]\d)-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])/);
+  if (matchDashes) {
+    const year = parseInt(matchDashes[1], 10);
+    const month = parseInt(matchDashes[2], 10) - 1;
+    const day = parseInt(matchDashes[3], 10);
+    const parsed = new Date(year, month, day);
+    if (!isNaN(parsed.getTime())) {
+      return parsed;
+    }
+  }
+  return null;
+};
+
+export const getBestMemoryDate = (memory = {}) => {
+  // 1. media[].creationTime / capturedAt
+  const mediaItems = memory.media || [];
+  let earliestMediaDate = null;
+  mediaItems.forEach(item => {
+    const dateVal = item.creationTime || item.capturedAt;
+    if (dateVal) {
+      const parsed = new Date(dateVal);
+      if (!isNaN(parsed.getTime())) {
+        if (!earliestMediaDate || parsed < earliestMediaDate) {
+          earliestMediaDate = parsed;
+        }
+      }
+    } else {
+      // Fallback: try parsing date from original filename/caption (e.g. Screenshot_20260819...)
+      const parsedFromFilename = parseDateFromFilename(item.caption || item.originalname || item.url);
+      if (parsedFromFilename) {
+        if (!earliestMediaDate || parsedFromFilename < earliestMediaDate) {
+          earliestMediaDate = parsedFromFilename;
+        }
+      }
+    }
+  });
+  if (earliestMediaDate) return earliestMediaDate;
+
+  // 2. memory.date
+  if (memory.date) {
+    const parsed = new Date(memory.date);
+    if (!isNaN(parsed.getTime())) return parsed;
+  }
+
+  // 3. memory.dateFormatted (if valid date string)
+  if (memory.dateFormatted && memory.dateFormatted !== "Recently Added" && memory.dateFormatted !== "Date unavailable") {
+    const parsed = new Date(memory.dateFormatted);
+    if (!isNaN(parsed.getTime())) return parsed;
+  }
+
+  // 4. memory.createdAt
+  if (memory.createdAt) {
+    const parsed = new Date(memory.createdAt);
+    if (!isNaN(parsed.getTime())) return parsed;
+  }
+
+  // 5. memory.importedAt
+  if (memory.importedAt) {
+    const parsed = new Date(memory.importedAt);
+    if (!isNaN(parsed.getTime())) return parsed;
+  }
+
+  return null;
+};
+
+export const formatMemoryDate = (dateInput) => {
+  if (!dateInput) return "Date unavailable";
+  const date = new Date(dateInput);
+  if (isNaN(date.getTime())) return "Date unavailable";
+  return date.toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+};
+
+export const formatMemoryDateTime = (dateInput) => {
+  if (!dateInput) return "Date unavailable";
+  const date = new Date(dateInput);
+  if (isNaN(date.getTime())) return "Date unavailable";
+  const formattedDate = date.toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+  const formattedTime = date.toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  return `${formattedDate} · ${formattedTime}`;
+};
+
+export const formatRelativeDate = (dateInput) => {
+  if (!dateInput) return "Date unavailable";
+  const date = new Date(dateInput);
+  if (isNaN(date.getTime())) return "Date unavailable";
+  
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  const compareDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+
+  const formattedTime = date.toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+
+  if (compareDate.getTime() === today.getTime()) {
+    return `Today · ${formattedTime}`;
+  } else if (compareDate.getTime() === yesterday.getTime()) {
+    return `Yesterday · ${formattedTime}`;
+  } else {
+    return formatMemoryDateTime(date);
+  }
+};
+
+export const formatTimelineTime = (timeStr) => {
+  if (!timeStr) return "";
+  // Check if it is an ISO date string
+  if (timeStr.includes("-") && timeStr.includes("T")) {
+    const date = new Date(timeStr);
+    if (!isNaN(date.getTime())) {
+      return date.toLocaleTimeString("en-US", {
+        hour: "numeric",
+        minute: "2-digit",
+      });
+    }
+  }
+  return timeStr;
+};

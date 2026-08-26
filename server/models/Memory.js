@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 const MediaItemSchema = new mongoose.Schema({
   id: String,
   url: String,
+  thumbnailUrl: String, // Store preview/poster URL for videos
   publicId: String,
   caption: String,
   source: String,
@@ -14,6 +15,9 @@ const MediaItemSchema = new mongoose.Schema({
 const TimelineEventSchema = new mongoose.Schema({
   title: String,
   time: String,
+  day: String,
+  date: String,
+  addedAt: String,
   location: String,
   description: String,
   media: [MediaItemSchema],
@@ -68,6 +72,11 @@ const MemorySchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    status: {
+      type: String,
+      enum: ["Creating", "Processing", "GeneratingPreviews", "BuildingTimeline", "Ready", "Failed"],
+    },
+    processingError: String,
     // Idempotency key: the client generates one UUID per "import attempt"
     // and resends the SAME value on retries/double-submits. The unique+sparse
     // index below means a second insert with the same (requestId) will throw
