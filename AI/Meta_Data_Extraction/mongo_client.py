@@ -1,0 +1,54 @@
+import os
+import requests
+
+API_BASE_URL = os.environ.get("API_BASE_URL", "http://localhost:5000/api")
+SERVICE_API_KEY = os.environ.get("SERVICE_API_KEY")
+
+
+def _headers():
+    if not SERVICE_API_KEY:
+        raise RuntimeError("SERVICE_API_KEY is not set in the environment")
+    return {"X-Service-Key": SERVICE_API_KEY}
+
+
+def fetch_album_media(memory_id):
+    """
+    Returns (album_name, user_id, mem_space_id, images) for a given memory/album.
+    """
+    url = f"{API_BASE_URL}/internal/memories/{memory_id}/media-list"
+    response = requests.get(url, headers=_headers(), timeout=15)
+    response.raise_for_status()
+
+    data = response.json()
+    return data["albumName"], data["userId"], data.get("memSpaceId"), data["images"]
+
+def save_image_metadata(user_id, memory_id, image_id, url, metadata):
+    url_endpoint = f"{API_BASE_URL}/internal/image-metadata"
+    payload = {
+        "userId": user_id,
+        "memoryId": memory_id,
+        "imageId": image_id,
+        "url": url,
+        "metadata": metadata,
+    }
+    response = requests.post(url_endpoint, json=payload, headers=_headers(), timeout=30)
+    response.raise_for_status()
+    return response.json()
+
+def save_uniquepics_result(user_id, mem_space_id, album_name, images):
+    """
+    Sends the final clustering/selection result to be saved as a
+    UniquePics document.
+    """
+    url = f"{API_BASE_URL}/internal/uniquepics"
+    payload = {
+        "userId": user_id,
+        "memSpaceId": mem_space_id,
+        "albumName": album_name,
+        "images": images,
+    }
+
+    response = requests.post(url, json=payload, headers=_headers(), timeout=15)
+    response.raise_for_status()
+
+    return response.json()

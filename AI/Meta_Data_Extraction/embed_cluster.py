@@ -2,10 +2,15 @@ import os
 import numpy as np
 import torch
 import open_clip
-from PIL import Image
+from dotenv import load_dotenv
+
+from mongo_client import fetch_album_media
+from image_loader import load_image
+
+load_dotenv()
 
 # --------------------------------------------------
-# 1. LOAD OPENCLIP MODEL
+# 1. LOAD OPENCLIP MODEL (loaded once, reused across calls)
 # --------------------------------------------------
 
 print("Loading OpenCLIP Model...")
@@ -21,92 +26,69 @@ print("Model loaded successfully!")
 
 
 # --------------------------------------------------
-# 2. IMAGE FOLDER
+# 2. GENERATE EMBEDDINGS FOR ONE ALBUM
 # --------------------------------------------------
 
-image_folder = "images"
+def generate_embeddings_for_album(memory_id):
+    """
+    Fetches every image in the given album (memory_id) from the backend,
+    downloads each one into memory from Cloudinary, and returns its CLIP
+    embedding. No local disk writes.
+    """
 
-# Supported image formats
-extensions = (".jpg", ".jpeg", ".png", ".webp")
+    album_name, user_id, mem_space_id, images = fetch_album_media(memory_id)
 
+    print(f"Fetched {len(images)} images for album '{album_name}'")
 
-# --------------------------------------------------
-# 3. GENERATE EMBEDDINGS
-# --------------------------------------------------
+    embeddings = []
+    ids = []
+    urls = []
 
-embeddings = []
-image_names = []
+    for item in images:
 
-files = sorted(os.listdir(image_folder))
+        image_id = item["id"]
+        image_url = item["url"]
 
-for filename in files:
+        try:
+            image = load_image(image_url)
+            image_tensor = preprocess(image).unsqueeze(0)
 
-    if not filename.lower().endswith(extensions):
-        continue
+            with torch.no_grad():
+                embedding = model.encode_image(image_tensor)
 
-    image_path = os.path.join(image_folder, filename)
+            embedding = embedding / embedding.norm(dim=-1, keepdim=True)
+            vector = embedding.squeeze().cpu().numpy()
 
-    try:
+            embeddings.append(vector)
+            ids.append(image_id)
+            urls.append(image_url)
 
-        # Load image
-        image = Image.open(image_path).convert("RGB")
+            print(f"Processed: {image_id} | Embedding shape: {vector.shape}")
 
-        # Preprocess for CLIP
-        image_tensor = preprocess(image).unsqueeze(0)
+        except Exception as e:
+            print(f"Failed: {image_id} -> {e}")
 
-        # Generate embedding
-        with torch.no_grad():
-            embedding = model.encode_image(image_tensor)
+    embeddings = np.array(embeddings)
 
-        # Normalize embedding
-        embedding = embedding / embedding.norm(
-            dim=-1,
-            keepdim=True
-        )
+    print("\n--------------------------------")
+    print("Embedding generation completed!")
+    print("--------------------------------")
+    print("Number of images:", len(ids))
+    print("Embedding shape:", embeddings.shape)
 
-        # Convert tensor → numpy
-        vector = embedding.squeeze().cpu().numpy()
-
-        embeddings.append(vector)
-        image_names.append(filename)
-
-        print(
-            f"Processed: {filename} | "
-            f"Embedding shape: {vector.shape}"
-        )
-
-    except Exception as e:
-
-        print(f"❌ Failed: {filename}")
-        print("Error:", e)
+    return album_name, user_id, mem_space_id, ids, urls, embeddings
 
 
 # --------------------------------------------------
-# 4. CONVERT TO NUMPY ARRAY
+# Test the function directly
 # --------------------------------------------------
 
-embeddings = np.array(embeddings)
+if __name__ == "__main__":
+    test_memory_id = os.environ.get("TEST_MEMORY_ID")
 
-print("\n--------------------------------")
-print("Embedding generation completed!")
-print("--------------------------------")
-
-print("Number of images:", len(image_names))
-print("Embedding shape:", embeddings.shape)
-
-# Example:
-# (1000, 512)
-
-
-# --------------------------------------------------
-# 5. SAVE EMBEDDINGS
-# --------------------------------------------------
-
-np.save("embeddings.npy", embeddings)
-
-# Save filenames in the exact same order
-np.save("image_names.npy", np.array(image_names))
-
-print("\nSaved:")
-print("embeddings.npy")
-print("image_names.npy")
+    if not test_memory_id:
+        print("Set TEST_MEMORY_ID in your .env to test this script directly.")
+    else:
+        album_name, ids, urls, embeddings = generate_embeddings_for_album(test_memory_id)
+        print("\nAlbum:", album_name)
+        print("IDs:", ids)

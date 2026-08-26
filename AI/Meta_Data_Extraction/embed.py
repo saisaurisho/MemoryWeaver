@@ -1,6 +1,28 @@
 import open_clip
 import torch
-from PIL import Image
+
+from image_loader import load_image
+
+
+# -------------------------------
+# Load OpenCLIP Model (once)
+# -------------------------------
+#
+# Loading this inside generate_embedding() means every single call
+# reloads the whole model from scratch - fine for testing one image,
+# but tasks.py's Stage 2 loops over every selected image in an album and
+# calls this once per image, so a 10-photo album reloads CLIP 10 times
+# in a row. embed_cluster.py already avoids this by loading once at
+# module level (outside any function) - same fix applied here.
+
+print("Loading OpenCLIP Model...")
+
+_model, _, _preprocess = open_clip.create_model_and_transforms(
+    "ViT-B-32",
+    pretrained="laion2b_s34b_b79k"
+)
+
+_model.eval()
 
 
 # -------------------------------
@@ -31,7 +53,7 @@ def generate_embedding(image):
     image_path = image
 
     image = _preprocess(
-        Image.open(image_path).convert("RGB")
+        load_image(image_path)
     ).unsqueeze(0)
 
     # -------------------------------
@@ -48,6 +70,9 @@ def generate_embedding(image):
     )
 
     vector = embedding.squeeze().cpu().numpy().tolist()
+
+    print("\nEmbedding Generated Successfully!")
+    print("Vector Length :", len(vector))
 
     # -------------------------------
     # RETURN RESULT

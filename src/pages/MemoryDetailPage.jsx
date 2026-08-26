@@ -57,6 +57,10 @@ function MemoryDetailPage() {
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [uploadSuccess, setUploadSuccess] = useState("");
+<<<<<<< HEAD
+=======
+  const [relatedMemories, setRelatedMemories] = useState([]);
+>>>>>>> 5485422cd1314fbc07567fa8a0cf95d7e8516fd7
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
 
   useEffect(() => {
@@ -70,6 +74,7 @@ function MemoryDetailPage() {
         const normalized = normalizeMemoryRecord({ ...data, id: data._id });
         setMemory(normalized);
 
+<<<<<<< HEAD
         try {
           if (activeMemSpaceId) {
             const ppl = await peopleAPI.list(activeMemSpaceId);
@@ -82,6 +87,13 @@ function MemoryDetailPage() {
           console.error("Failed to fetch tagged people", peopleErr);
           setTaggedPeople([]);
         }
+=======
+        const ppl = await peopleAPI.list(activeMemSpaceId);
+        const filteredPeople = ppl.filter((p) => normalized.peopleIds?.includes(p.key));
+        setTaggedPeople(filteredPeople);
+        const related = await memoriesAPI.getRelated(id);
+        setRelatedMemories(related);
+>>>>>>> 5485422cd1314fbc07567fa8a0cf95d7e8516fd7
       } catch (err) {
         console.error("Failed to fetch memory detail", err);
         setAccessError(err.status === 403 ? "restricted" : "not-found");
@@ -761,5 +773,9 @@ function MemoryDetailPage() {
     </AppLayout>
   );
 }
+<<<<<<< HEAD
 
 export default MemoryDetailPage;
+=======
+export default MemoryDetailPage;
+>>>>>>> 5485422cd1314fbc07567fa8a0cf95d7e8516fd7

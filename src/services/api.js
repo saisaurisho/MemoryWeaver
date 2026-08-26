@@ -341,7 +341,21 @@ export const memoriesAPI = {
     const token = getToken();
     const response = await fetch(`${API_URL}/memories/${id}/media/${mediaId}`, {
       method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    return handleResponse(response);
+  },
+
+  addMedia: async (id, files) => {
+    const token = getToken();
+    const formData = new FormData();
+    for (const f of files) {
+      formData.append("media", f);
+    }
+    const response = await fetch(`${API_URL}/memories/${id}/media`, {
+      method: "POST",
       headers: { Authorization: `Bearer ${token}` },
+      body: formData
     });
     return handleResponse(response);
   },

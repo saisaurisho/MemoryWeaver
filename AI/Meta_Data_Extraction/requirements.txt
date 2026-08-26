@@ -1,3 +1,5 @@
+python-dotenv 
+
 pymongo
 geopy
 pymilvus
@@ -17,3 +19,8 @@ paddleocr
 paddlepaddle
 
 accelerate
+
+fastapi 
+uvicorn 
+hdbscan 
+neo4j

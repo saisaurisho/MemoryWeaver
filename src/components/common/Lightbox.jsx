@@ -255,6 +255,7 @@ function Lightbox({
   }, []);
 
   useEffect(() => {
+
     if (!item) return;
 
     const handleKey = (e) => {

@@ -16,7 +16,8 @@ import placesRoutes from "./routes/places.js";
 import usersRoutes from "./routes/users.js";
 import friendsRoutes from "./routes/friends.js";
 import voiceRoutes from "./routes/voice.js";
-
+import internalRoutes from "./routes/internal.js";
+import eventsRoutes from "./routes/events.js";
 
 
 const __filename = fileURLToPath(import.meta.url);
@@ -39,6 +40,7 @@ app.use(express.json());
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
 // Routes
+app.use("/api/internal", internalRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/memories", memoriesRoutes);
 app.use("/api/memspaces", memspacesRoutes);
@@ -50,6 +52,7 @@ app.use("/api/places", placesRoutes);
 app.use("/api/users", usersRoutes);
 app.use("/api/friends", friendsRoutes);
 app.use("/api/voice", voiceRoutes);
+app.use("/api/events", eventsRoutes);
 
 // Health check endpoint
 app.get("/api/health", (req, res) => {

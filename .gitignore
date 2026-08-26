@@ -1,4 +1,4 @@
-  # ===========================================
+# ===========================================
 # Dependencies
 # ===========================================
 
@@ -14,9 +14,6 @@ venv/
 .venv/
 env/
 ENV/
-
-
-# Python virtual environments
 **/venv/
 **/.venv/
 **/florence-env/
@@ -24,6 +21,17 @@ ENV/
 # Python cache
 **/__pycache__/
 *.pyc
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Python build
+*.egg-info/
+
 # ===========================================
 # Logs
 # ===========================================
@@ -45,6 +53,8 @@ lerna-debug.log*
 .env.development.local
 .env.test.local
 .env.production.local
+.env.*
+!.env.example
 *.pem
 *.key
 *.crt
@@ -78,18 +88,8 @@ coverage/
 .parcel-cache/
 .vite/
 .eslintcache
-
-# Python cache
-__pycache__/
-*.py[cod]
-*.pyo
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-.ipynb_checkpoints/
-
-# Python build
-*.egg-info/
+huggingface/
+.huggingface/
 
 # ===========================================
 # Uploaded Files
@@ -159,53 +159,16 @@ docker-data/
 # ===========================================
 
 .vercel/
-<<<<<<< HEAD
 .netlify/
-=======
-.netlify/AI/Meta_Data_Extraction/florence2-base/model.safetensors 
-# Python virtual environments
-venv/
-.venv/
-env/
 
-# Python cache
-__pycache__/
-*.py[cod]
+# ===========================================
+# AI / Florence-2 / Local test data
+# ===========================================
 
-# Hugging Face / Florence-2 model
+AI/Meta_Data_Extraction/florence2-base/model.safetensors
 florence2-base/
-
-# Hugging Face cache
-.cache/
-huggingface/
-.huggingface/
-
-# Local test images
 images/
 *.jpg
 *.jpeg
 *.png
 *.webp
-
-# Jupyter
-.ipynb_checkpoints/
-
-# Environment / secrets
-.env
-.env.*
-!.env.example
-
-# Logs
-*.log
-
-# OS files
-.DS_Store
-Thumbs.db
-
-# IDE
-.vscode/
-.idea/
-
-# Florence-2 model
-AI/Meta_Data_Extraction/florence2-base/
->>>>>>> d48c1ec7a3d69157b5d5615e01d14f745481a9a4

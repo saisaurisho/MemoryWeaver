@@ -1,5 +1,5 @@
 from ultralytics import YOLO
-
+from image_loader import load_image_cv2
 
 # -------------------------------
 # Load YOLO Model
@@ -17,7 +17,8 @@ def detect_objects(image):
     print("Running YOLO...")
 
     # Run detection
-    results = model(image)
+    img = load_image_cv2(image)
+    results = model(img)
 
     objects = []
 

@@ -1,6 +1,6 @@
 import cv2
 import insightface
-
+from image_loader import load_image_cv2
 
 # -------------------------------
 # Load InsightFace Model
@@ -25,10 +25,7 @@ def detect_faces(image):
     print("Running InsightFace...")
 
     # Read image
-    img = cv2.imread(image)
-
-    if img is None:
-        raise ValueError(f"Could not read image: {image}")
+    img = load_image_cv2(image)
 
     # Detect faces
     faces = app.get(img)
