@@ -52,10 +52,12 @@ export const upload = multer({
 // Cloudinary's response (which includes secure_url and public_id).
 export function uploadBufferToCloudinary(file, folder) {
   return new Promise((resolve, reject) => {
+    const isVideo = file.mimetype && file.mimetype.startsWith("video");
     const stream = cloudinary.uploader.upload_stream(
       {
         folder,
-        resource_type: file.mimetype.startsWith("video") ? "video" : "image",
+        resource_type: isVideo ? "video" : "image",
+        timeout: 120000, // 2-minute timeout for Cloudinary upload
       },
       (error, result) => {
         if (error) return reject(error);

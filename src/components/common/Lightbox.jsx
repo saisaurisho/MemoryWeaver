@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { X, Trash2, ChevronLeft, ChevronRight } from "lucide-react";
+import { memoriesAPI } from "../../services/api";
 
 function Lightbox({ item, memoryId, onClose, onDeleted, onPrev, onNext, hasPrev, hasNext, isOwner }) {
   const [deleting, setDeleting] = useState(false);
@@ -13,15 +14,14 @@ function Lightbox({ item, memoryId, onClose, onDeleted, onPrev, onNext, hasPrev,
   }, [hasNext, onNext]);
 
   useEffect(() => {
-    if (!item) return;
-    const handleKey = (e) => {
+    const handleKeyDown = (e) => {
       if (e.key === "Escape") onClose();
       if (e.key === "ArrowLeft") goPrev();
       if (e.key === "ArrowRight") goNext();
     };
-    window.addEventListener("keydown", handleKey);
-    return () => window.removeEventListener("keydown", handleKey);
-  }, [item, onClose, goPrev, goNext]);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose, goPrev, goNext]);
 
   if (!item) return null;
 
@@ -31,21 +31,11 @@ function Lightbox({ item, memoryId, onClose, onDeleted, onPrev, onNext, hasPrev,
 
     setDeleting(true);
     try {
-      const token = localStorage.getItem("token");
-      const res = await fetch(`/api/memories/${memoryId}/media/${item.id}`, {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.message || "Failed to delete media");
-      }
-
+      await memoriesAPI.deleteMedia(memoryId, item.id);
       onDeleted?.(item.id);
     } catch (err) {
       console.error(err);
-      alert(err.message);
+      alert(err.message || "Failed to delete media");
       setDeleting(false);
     }
   };

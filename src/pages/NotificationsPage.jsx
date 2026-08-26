@@ -96,44 +96,30 @@ function NotificationsPage() {
   });
 
   const resolveRequest = async (item, accepted) => {
-    if (!item.friendshipId) return;
-    
-    // Disable the action buttons by setting a processing state
-    updateNotification(item.id, { processing: true });
-    
-    try {
-      if (accepted) {
-        await friendsAPI.accept(item.friendshipId);
-      } else {
-        await friendsAPI.reject(item.friendshipId);
-      }
-      
-      // Mark as read and update the notification state
-      await notificationsAPI.markRead(item.id).catch(() => {});
-      
-      // Update the notification to show resolved state
-      updateNotification(item.id, { 
-        unread: false, 
-        resolved: accepted ? "accepted" : "declined",
-        processing: false
-      });
-      
-      // Update the unread count in localStorage
-      const currentUnread = Number(localStorage.getItem("mw-notification-unread") || 0);
-      localStorage.setItem("mw-notification-unread", String(Math.max(0, currentUnread - 1)));
-      window.dispatchEvent(new Event("mw-notifications-changed"));
-      
-      // Auto-archive resolved notifications after 3 seconds
-      setTimeout(() => {
-        updateNotification(item.id, { archived: true });
-      }, 3000);
-      
-    } catch (err) {
-      console.error("Failed to resolve friend request:", err.message);
-      // Re-enable the buttons on error
-      updateNotification(item.id, { processing: false });
+  if (!item.friendshipId) return;
+  updateNotification(item.id, { processing: true });
+
+  try {
+    if (accepted) {
+      await friendsAPI.accept(item.friendshipId);
+    } else {
+      await friendsAPI.reject(item.friendshipId);
     }
-  };
+
+    // Persist removal on the backend instead of faking it locally
+    await notificationsAPI.remove(item.id).catch(() => {});
+
+    // Remove it from local state immediately — no fake "resolved" limbo state needed
+    setNotifications((items) => items.filter((n) => n.id !== item.id));
+
+    const currentUnread = Number(localStorage.getItem("mw-notification-unread") || 0);
+    localStorage.setItem("mw-notification-unread", String(Math.max(0, currentUnread - 1)));
+    window.dispatchEvent(new Event("mw-notifications-changed"));
+  } catch (err) {
+    console.error("Failed to resolve friend request:", err.message);
+    updateNotification(item.id, { processing: false });
+  }
+};
 
   return (
     <AppLayout title="Notifications" subtitle="YOUR MEMORYWEAVER ACTIVITY">

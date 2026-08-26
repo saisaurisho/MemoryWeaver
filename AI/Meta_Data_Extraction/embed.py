@@ -1,7 +1,7 @@
 import open_clip
 import torch
 from PIL import Image
-
+from image_loader import load_image
 
 # -------------------------------
 # Generate CLIP Embedding
@@ -25,9 +25,7 @@ def generate_embedding(image):
 
     image_path = image
 
-    image = preprocess(
-        Image.open(image_path).convert("RGB")
-    ).unsqueeze(0)
+    image = preprocess(load_image(image_path)).unsqueeze(0)
 
     # -------------------------------
     # Generate Embedding

@@ -1,5 +1,5 @@
 import os
-
+from image_loader import load_image_cv2
 # Disable the problematic PIR + oneDNN path
 os.environ["FLAGS_enable_pir_api"] = "0"
 
@@ -29,7 +29,8 @@ def extract_text(image):
 
     image_path = image
 
-    result = ocr.predict(image_path)
+    img = load_image_cv2(image_path)
+    result = ocr.predict(img)
 
     texts = []
 
@@ -87,7 +88,7 @@ def extract_text(image):
 # Test the function
 # -------------------------------
 
-if __name__ == "__main__":
+if __name__ == "__main_a_":
 
     image_path = r"images\image_caption.jpeg"
 

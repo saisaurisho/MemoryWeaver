@@ -1,5 +1,5 @@
 from deepface import DeepFace
-
+from image_loader import load_image_cv2
 
 # -------------------------------
 # Detect Emotions
@@ -11,8 +11,9 @@ def detect_emotions(image):
 
     image_path = image
 
+    img = load_image_cv2(image_path)
     result = DeepFace.analyze(
-        img_path=image_path,
+        img_path=img,
         actions=["emotion"],
         enforce_detection=True
     )

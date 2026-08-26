@@ -1,0 +1,154 @@
+{
+  "albumName": "juzzzzzzz",
+  "userId": "6a7888cf198c00b714d6e6b6",
+  "memSpaceId": "6a7888f5198c00b714d6e701",
+  "images": [
+    {
+      "id": "media-1787722380686-0-634622",
+      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1787722381/memoryweaver/6a7888cf198c00b714d6e6b6/juzzzzzzz/ugwuvp1upjoo9atsdzem.jpg",
+      "score": 5.28,
+      "cluster": 0,
+      "isUnique": false
+    },
+    {
+      "id": "media-1787722380685-1-605044",
+      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1787722381/memoryweaver/6a7888cf198c00b714d6e6b6/juzzzzzzz/o5uhnbvke2iyeiqmq41r.jpg",
+      "score": 3.97,
+      "cluster": 1,
+      "isUnique": true
+    },
+    {
+      "id": "media-1787722380850-2-20603",
+      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1787722381/memoryweaver/6a7888cf198c00b714d6e6b6/juzzzzzzz/ff82ucxcudz4wwx52cvx.jpg",
+      "score": 4.89,
+      "cluster": 2,
+      "isUnique": false
+    },
+    {
+      "id": "media-1787722381955-4-362529",
+      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1787722382/memoryweaver/6a7888cf198c00b714d6e6b6/juzzzzzzz/w07evnimnec2t4k2lzwp.jpg",
+      "score": 5.01,
+      "cluster": 3,
+      "isUnique": true
+    },
+    {
+      "id": "media-1787722381954-5-494645",
+      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1787722382/memoryweaver/6a7888cf198c00b714d6e6b6/juzzzzzzz/fnrrn0juqcrfxd7xqmkd.jpg",
+      "score": 4.98,
+      "cluster": 4,
+      "isUnique": true
+    },
+    {
+      "id": "media-1787722382834-6-895466",
+      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1787722383/memoryweaver/6a7888cf198c00b714d6e6b6/juzzzzzzz/rzxy6b0qbryu7sgwf3pw.jpg",
+      "score": 5.1,
+      "cluster": 5,
+      "isUnique": false
+    },
+    {
+      "id": "media-1787722382967-8-683331",
+      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1787722383/memoryweaver/6a7888cf198c00b714d6e6b6/juzzzzzzz/wszoofs0r8ftyghefoxk.jpg",
+      "score": 5.13,
+      "cluster": 6,
+      "isUnique": true
+    },
+    {
+      "id": "media-1787722384101-10-65022",
+      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1787722384/memoryweaver/6a7888cf198c00b714d6e6b6/juzzzzzzz/crzblahb7hiy1lpbw7zq.jpg",
+      "score": 5.35,
+      "cluster": 7,
+      "isUnique": true
+    },
+    {
+      "id": "media-1787722384800-11-675893",
+      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1787722384/memoryweaver/6a7888cf198c00b714d6e6b6/juzzzzzzz/htnfcvldmqjijbrzmdwx.jpg",
+      "score": 4.36,
+      "cluster": 8,
+      "isUnique": true
+    },
+    {
+      "id": "media-1787722386027-12-533671",
+      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1787722386/memoryweaver/6a7888cf198c00b714d6e6b6/juzzzzzzz/ibgta0k3cvxve6okhj55.jpg",
+      "score": 4.58,
+      "cluster": 9,
+      "isUnique": true
+    },
+    {
+      "id": "media-1787722387383-16-777376",
+      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1787722387/memoryweaver/6a7888cf198c00b714d6e6b6/juzzzzzzz/xgmqkmhoa2ftecpt7kpc.jpg",
+      "score": 5.64,
+      "cluster": 10,
+      "isUnique": false
+    },
+    {
+      "id": "media-1787722385806-14-778413",
+      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1787722386/memoryweaver/6a7888cf198c00b714d6e6b6/juzzzzzzz/zxvujhfvqd6w0sftn1p4.jpg",
+      "score": 5.42,
+      "cluster": 11,
+      "isUnique": true
+    },
+    {
+      "id": "media-1787722386920-15-857856",
+      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1787722387/memoryweaver/6a7888cf198c00b714d6e6b6/juzzzzzzz/sceexlbldrymmdsfwcvn.jpg",
+      "score": 4.84,
+      "cluster": 12,
+      "isUnique": true
+    },
+    {
+      "id": "media-1787722387817-17-604197",
+      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1787722387/memoryweaver/6a7888cf198c00b714d6e6b6/juzzzzzzz/xbccd7fyiyknu8esl7oz.jpg",
+      "score": 5.22,
+      "cluster": 13,
+      "isUnique": true
+    },
+    {
+      "id": "media-1787722389132-18-972903",
+      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1787722389/memoryweaver/6a7888cf198c00b714d6e6b6/juzzzzzzz/aobbl1s2vlil8irkrio8.jpg",
+      "score": 5.02,
+      "cluster": 14,
+      "isUnique": true
+    },
+    {
+      "id": "media-1787722390165-22-232495",
+      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1787722390/memoryweaver/6a7888cf198c00b714d6e6b6/juzzzzzzz/dxwzcfhs1rz43cvegdsj.jpg",
+      "score": 5.65,
+      "cluster": 15,
+      "isUnique": false
+    },
+    {
+      "id": "media-1787722390868-21-172541",
+      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1787722390/memoryweaver/6a7888cf198c00b714d6e6b6/juzzzzzzz/rmr2btk58cj3snofcpe9.jpg",
+      "score": 5.24,
+      "cluster": 15,
+      "isUnique": false
+    },
+    {
+      "id": "media-1787722391995-24-261140",
+      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1787722392/memoryweaver/6a7888cf198c00b714d6e6b6/juzzzzzzz/gdx6kyzufb6esbpjftho.jpg",
+      "score": 6.6,
+      "cluster": 16,
+      "isUnique": false
+    },
+    {
+      "id": "media-1787722392263-25-539976",
+      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1787722392/memoryweaver/6a7888cf198c00b714d6e6b6/juzzzzzzz/gu10lxwdjgm5cqwdrtjw.jpg",
+      "score": 6.45,
+      "cluster": 16,
+      "isUnique": false
+    },
+    {
+      "id": "media-1787722393584-28-540778",
+      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1787722394/memoryweaver/6a7888cf198c00b714d6e6b6/juzzzzzzz/jzyareg8taa2uuzu8ink.jpg",
+      "score": 6.84,
+      "cluster": 17,
+      "isUnique": false
+    },
+    {
+      "id": "media-1787722394306-29-85293",
+      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1787722394/memoryweaver/6a7888cf198c00b714d6e6b6/juzzzzzzz/clwil2byahlteonwdev0.jpg",
+      "score": 6.6,
+      "cluster": 17,
+      "isUnique": false
+    }
+  ]
+}

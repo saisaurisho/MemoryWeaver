@@ -41,3 +41,20 @@ export const protect = async (req, res, next) => {
     res.status(401).json({ message: "Not authorized, no token" });
   }
 };
+// For trusted internal/server-to-server calls only (e.g. the Python
+// pipeline). Not tied to any user session, never expires, and is NOT
+// meant to be exposed to any client-facing route.
+export const protectService = (req, res, next) => {
+  const serviceKey = req.headers["x-service-key"];
+
+  if (!process.env.SERVICE_API_KEY) {
+    console.error("SERVICE_API_KEY is not set in environment variables.");
+    return res.status(500).json({ message: "Service auth not configured" });
+  }
+
+  if (!serviceKey || serviceKey !== process.env.SERVICE_API_KEY) {
+    return res.status(401).json({ message: "Not authorized, invalid service key" });
+  }
+
+  next();
+};

@@ -1,5 +1,6 @@
 import { useEffect, useCallback, useState } from "react";
 import { X, ChevronLeft, ChevronRight, Trash2 } from "lucide-react";
+import { memoriesAPI } from "../services/api";
 
 // mediaList: array of media items ({ id, url, caption, ... })
 // currentIndex: index of the currently open item, or null if closed
@@ -46,16 +47,7 @@ export default function ImageLightbox({
 
     setDeleting(true);
     try {
-      const token = localStorage.getItem("token");
-      const res = await fetch(`/api/memories/${memoryId}/media/${current.id}`, {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.message || "Failed to delete media");
-      }
-
+      await memoriesAPI.deleteMedia(memoryId, current.id);
       onDeleted?.(current.id);
 
       // move to next image, or close if none left
