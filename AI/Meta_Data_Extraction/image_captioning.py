@@ -1,31 +1,20 @@
-from transformers import AutoProcessor, AutoModelForCausalLM
-
-model_name = "microsoft/Florence-2-base"
-
-processor = AutoProcessor.from_pretrained(
-    model_name,
-    trust_remote_code=True
-)
-
-model = AutoModelForCausalLM.from_pretrained(
-    model_name,
-    trust_remote_code=True
-)
-
-print("Downloaded successfully")
 import torch
-from PIL import Image
 from transformers import AutoProcessor, AutoModelForCausalLM
+from image_loader import load_image
 
 MODEL_PATH = "./florence2-base"
 
-print("Loading processor...")
+# -------------------------------
+# Load Florence-2 Model
+# -------------------------------
+
+print("Loading Florence-2 processor...")
 processor = AutoProcessor.from_pretrained(
     MODEL_PATH,
     trust_remote_code=True
 )
 
-print("Loading model...")
+print("Loading Florence-2 model...")
 model = AutoModelForCausalLM.from_pretrained(
     MODEL_PATH,
     trust_remote_code=True
@@ -33,34 +22,62 @@ model = AutoModelForCausalLM.from_pretrained(
 
 model.eval()
 
-image = Image.open("images/imagecapttest.png").convert("RGB")
 
-prompt = "<MORE_DETAILED_CAPTION>"
+# -------------------------------
+# Generate Caption
+# -------------------------------
 
-inputs = processor(
-    text=prompt,
-    images=image,
-    return_tensors="pt"
-)
+def generate_caption(image_path):
 
-with torch.no_grad():
-    generated_ids = model.generate(
-        input_ids=inputs["input_ids"],
-        pixel_values=inputs["pixel_values"],
-        max_new_tokens=128,
-        num_beams=3
+    print("Running Florence-2 captioning...")
+
+    image = load_image(image_path)
+
+    prompt = "<MORE_DETAILED_CAPTION>"
+
+    inputs = processor(
+        text=prompt,
+        images=image,
+        return_tensors="pt"
     )
 
-generated_text = processor.batch_decode(
-    generated_ids,
-    skip_special_tokens=False
-)[0]
+    with torch.no_grad():
+        generated_ids = model.generate(
+            input_ids=inputs["input_ids"],
+            pixel_values=inputs["pixel_values"],
+            max_new_tokens=128,
+            num_beams=3
+        )
 
-result = processor.post_process_generation(
-    generated_text,
-    task=prompt,
-    image_size=image.size
-)
+    generated_text = processor.batch_decode(
+        generated_ids,
+        skip_special_tokens=False
+    )[0]
 
-print("\nFlorence-2 result:")
-print(result)
+    result = processor.post_process_generation(
+        generated_text,
+        task=prompt,
+        image_size=image.size
+    )
+
+    caption_text = result.get(prompt, "")
+
+    print("Caption:", caption_text)
+
+    return {
+        "caption": caption_text
+    }
+
+
+# -------------------------------
+# Test the function
+# -------------------------------
+
+if __name__ == "__main__":
+
+    image_path = r"images\imagecapttest.png"
+
+    result = generate_caption(image_path)
+
+    print("\nResult:")
+    print(result)

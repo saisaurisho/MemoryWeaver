@@ -1,0 +1,34 @@
+import os
+from flask import Flask, request, jsonify
+from dotenv import load_dotenv
+
+from tasks import process_album
+
+load_dotenv()
+
+app = Flask(__name__)
+SERVICE_API_KEY = os.environ.get("SERVICE_API_KEY")
+
+
+@app.before_request
+def check_service_key():
+    key = request.headers.get("X-Service-Key")
+    if not SERVICE_API_KEY or key != SERVICE_API_KEY:
+        return jsonify({"message": "Not authorized"}), 401
+
+
+@app.route("/trigger/album", methods=["POST"])
+def trigger_album():
+    data = request.get_json(force=True)
+    memory_id = data.get("memory_id")
+
+    if not memory_id:
+        return jsonify({"message": "memory_id is required"}), 400
+
+    process_album.delay(memory_id)
+
+    return jsonify({"message": "Pipeline triggered", "memory_id": memory_id}), 202
+
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=6001)

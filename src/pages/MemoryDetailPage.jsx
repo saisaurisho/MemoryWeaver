@@ -43,7 +43,7 @@ function MemoryDetailPage() {
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [uploadSuccess, setUploadSuccess] = useState("");
-
+  const [relatedMemories, setRelatedMemories] = useState([]);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
 
   // Helper function for formatting
@@ -63,6 +63,8 @@ function MemoryDetailPage() {
         const ppl = await peopleAPI.list(activeMemSpaceId);
         const filteredPeople = ppl.filter((p) => normalized.peopleIds?.includes(p.key));
         setTaggedPeople(filteredPeople);
+        const related = await memoriesAPI.getRelated(id);
+        setRelatedMemories(related);
       } catch (err) {
         console.error("Failed to fetch memory detail", err);
         setAccessError(err.status === 403 ? "restricted" : "not-found");
@@ -593,5 +595,4 @@ function MemoryDetailPage() {
     </AppLayout>
   );
 }
-
 export default MemoryDetailPage;

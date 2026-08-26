@@ -4,7 +4,7 @@ import torch.nn as nn
 import open_clip
 from PIL import Image
 from urllib.request import urlretrieve
-
+from image_loader import load_image
 
 # -----------------------------------------
 # 1. Load CLIP
@@ -65,9 +65,7 @@ def calculate_aesthetic_score(image):
     image_path = image
 
     # Load image
-    image = Image.open(
-        image_path
-    ).convert("RGB")
+    image = load_image(image_path)
 
     image_input = preprocess(
         image
