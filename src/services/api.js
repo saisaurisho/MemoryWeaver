@@ -322,20 +322,6 @@ export const memoriesAPI = {
     return handleResponse(response);
   },
 
-  addMedia: async (id, files) => {
-    const token = getToken();
-    const formData = new FormData();
-    files.forEach((file) => {
-      formData.append("media", file);
-    });
-
-    const response = await fetch(`${API_URL}/memories/${id}/media`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}` },
-      body: formData,
-    });
-    return handleResponse(response);
-  },
 
   deleteMedia: async (id, mediaId) => {
     const token = getToken();
@@ -682,18 +668,6 @@ export const eventsAPI = {
     const token = getToken();
     const response = await fetch(`${API_URL}/events/${id}`, {
       method: "DELETE",
-      headers: { Authorization: `Bearer ${token}` }
-    });
-    return handleResponse(response);
-  },
-
-  get: async (key, memSpaceId) => {
-    const token = getToken();
-    if (!memSpaceId) {
-      throw new Error("memSpaceId is required");
-    }
-    const url = `${API_URL}/places/${key}?memSpaceId=${memSpaceId}`;
-    const response = await fetch(url, {
       headers: { Authorization: `Bearer ${token}` }
     });
     return handleResponse(response);

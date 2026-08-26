@@ -237,7 +237,6 @@ function SignupPage() {
                 shape="pill"
                 text="signup_with"
                 logo_alignment="left"
-                width="100%"
                 containerProps={{ className: "google-login-shell" }}
               />
             </div>

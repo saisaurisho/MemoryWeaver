@@ -96,7 +96,6 @@ function NotificationsPage() {
   });
 
   const resolveRequest = async (item, accepted) => {
-
     if (!item.friendshipId) return;
     
     // Disable the action buttons by setting a processing state
@@ -129,34 +128,11 @@ function NotificationsPage() {
         updateNotification(item.id, { archived: true });
       }, 3000);
       
-    } catch {
+    } catch (err) {
+      console.error("Failed to resolve friend request:", err?.message || err);
       updateNotification(item.id, { processing: false });
-
-  if (!item.friendshipId) return;
-  updateNotification(item.id, { processing: true });
-
-  try {
-    if (accepted) {
-      await friendsAPI.accept(item.friendshipId);
-    } else {
-      await friendsAPI.reject(item.friendshipId);
-
     }
-
-    // Persist removal on the backend instead of faking it locally
-    await notificationsAPI.remove(item.id).catch(() => {});
-
-    // Remove it from local state immediately — no fake "resolved" limbo state needed
-    setNotifications((items) => items.filter((n) => n.id !== item.id));
-
-    const currentUnread = Number(localStorage.getItem("mw-notification-unread") || 0);
-    localStorage.setItem("mw-notification-unread", String(Math.max(0, currentUnread - 1)));
-    window.dispatchEvent(new Event("mw-notifications-changed"));
-  } catch (err) {
-    console.error("Failed to resolve friend request:", err.message);
-    updateNotification(item.id, { processing: false });
-  }
-};
+  };
 
   return (
     <AppLayout title="Notifications" subtitle="YOUR MEMORYWEAVER ACTIVITY">
@@ -243,6 +219,5 @@ function NotificationsPage() {
     </AppLayout>
   );
 }
-} 
 
 export default NotificationsPage;

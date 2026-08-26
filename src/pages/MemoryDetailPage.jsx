@@ -57,7 +57,6 @@ function MemoryDetailPage() {
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [uploadSuccess, setUploadSuccess] = useState("");
-  const [relatedMemories, setRelatedMemories] = useState([]);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
 
   useEffect(() => {
@@ -86,13 +85,6 @@ function MemoryDetailPage() {
           setTaggedPeople([]);
         }
 
-        try {
-          const related = await memoriesAPI.getRelated(id);
-          setRelatedMemories(related);
-        } catch (relatedErr) {
-          console.error("Failed to fetch related memories", relatedErr);
-          setRelatedMemories([]);
-        }
 
       } catch (err) {
         console.error("Failed to fetch memory detail", err);

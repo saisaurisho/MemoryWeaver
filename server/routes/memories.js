@@ -591,23 +591,6 @@ router.delete("/:id/media/:mediaId", protect, async (req, res) => {
 
     let removedMedia = null;
 
-<<<<<<< HEAD
-    memory.timeline = (memory.timeline || []).map((entry) => {
-      const nextMedia = (entry.media || []).filter((media) => {
-        const isMatch = media.id === mediaId;
-        if (isMatch) {
-          removedMedia = removedMedia || media;
-        }
-        return !isMatch;
-      });
-      return { ...entry, media: nextMedia };
-    });
-
-    memory.media = (memory.media || []).filter((media) => {
-      const isMatch = media.id === mediaId;
-      if (isMatch) {
-        removedMedia = removedMedia || media;
-=======
     if (Array.isArray(memory.timeline)) {
       for (const entry of memory.timeline) {
         if (Array.isArray(entry.media)) {
@@ -626,10 +609,8 @@ router.delete("/:id/media/:mediaId", protect, async (req, res) => {
       if (flatIdx !== -1) {
         removedMedia = removedMedia || memory.media[flatIdx];
         memory.media.splice(flatIdx, 1);
->>>>>>> 5485422cd1314fbc07567fa8a0cf95d7e8516fd7
       }
-      return !isMatch;
-    });
+    }
 
     if (!removedMedia) {
       return res.status(404).json({ message: "Media item not found" });
@@ -637,18 +618,9 @@ router.delete("/:id/media/:mediaId", protect, async (req, res) => {
 
     memory.mediaCount = countUniqueMediaItems(memory);
 
-<<<<<<< HEAD
     const coverMedia = selectBestCoverMedia(memory);
     memory.coverImage = coverMedia?.url || "";
     memory.coverMimeType = coverMedia?.mimeType || coverMedia?.resourceType || "";
-=======
-    if (memory.coverImage === removedMedia.url) {
-      const nextMedia =
-        memory.timeline?.flatMap((t) => t.media || [])[0] ||
-        memory.media?.[0];
-      memory.coverImage = nextMedia ? nextMedia.url : "";
-    }
->>>>>>> 5485422cd1314fbc07567fa8a0cf95d7e8516fd7
 
     await memory.save();
 

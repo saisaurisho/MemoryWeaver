@@ -65,8 +65,8 @@ function LiveWaveform({ analyserRef }) {
     const bufLen   = analyser.frequencyBinCount;
     const dataArr  = new Uint8Array(bufLen);
 
-    const W = canvas.width  = canvas.offsetWidth  * window.devicePixelRatio;
-    const H = canvas.height = canvas.offsetHeight * window.devicePixelRatio;
+    canvas.width  = canvas.offsetWidth  * window.devicePixelRatio;
+    canvas.height = canvas.offsetHeight * window.devicePixelRatio;
     ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
     const logW = canvas.offsetWidth;
     const logH = canvas.offsetHeight;
@@ -138,7 +138,7 @@ function LiveWaveform({ analyserRef }) {
 // ─── Main Page ─────────────────────────────────────────────────────────────────
 function AskMemoryWeaverPage() {
   const navigate = useNavigate();
-  const { activeMemSpace, resolvedActiveMemSpaceId, isLoading: isMemSpaceLoading } = useMemSpace();
+  const { resolvedActiveMemSpaceId } = useMemSpace();
   const { warning, success } = useToast();
   const [currentUserId, setCurrentUserId] = useState(null);
 
@@ -237,19 +237,11 @@ function AskMemoryWeaverPage() {
     return () => clearInterval(interval);
   }, [isProcessing, isGeneratingVideo]);
 
-  // ── Cleanup on unmount ─────────────────────────────────────────────────────
-  useEffect(() => {
-    return () => {
-      stopAllAudioResources();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   // ── Audio cleanup helper ───────────────────────────────────────────────────
   function stopAllAudioResources() {
     // Stop recording if active
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
-      try { mediaRecorderRef.current.stop(); } catch (_) {}
+      try { mediaRecorderRef.current.stop(); } catch { /* ignore */ }
     }
     // Stop microphone tracks
     if (mediaStreamRef.current) {
@@ -258,7 +250,7 @@ function AskMemoryWeaverPage() {
     }
     // Close AudioContext
     if (audioContextRef.current && audioContextRef.current.state !== "closed") {
-      try { audioContextRef.current.close(); } catch (_) {}
+      try { audioContextRef.current.close(); } catch { /* ignore */ }
       audioContextRef.current = null;
     }
     analyserRef.current = null;
@@ -268,6 +260,13 @@ function AskMemoryWeaverPage() {
       timerIntervalRef.current = null;
     }
   }
+
+  // ── Cleanup on unmount ─────────────────────────────────────────────────────
+  useEffect(() => {
+    return () => {
+      stopAllAudioResources();
+    };
+  }, []);
 
   // ── Message submission ─────────────────────────────────────────────────────
   const handleSendMessage = async (text = inputValue) => {
@@ -472,16 +471,26 @@ function AskMemoryWeaverPage() {
     }
     // Close AudioContext (stops AnalyserNode)
     if (audioContextRef.current && audioContextRef.current.state !== "closed") {
-      try { audioContextRef.current.close(); } catch (_) {}
+      try { audioContextRef.current.close(); } catch { /* ignore */ }
       audioContextRef.current = null;
     }
     analyserRef.current = null;
-    // Stop microphone tracks — this removes browser mic indicator
     if (mediaStreamRef.current) {
       mediaStreamRef.current.getTracks().forEach(t => t.stop());
       mediaStreamRef.current = null;
     }
   }, []);
+
+  /** Stop the active recording and finalize the Blob */
+  const stopRecording = useCallback(() => {
+    const rec = mediaRecorderRef.current;
+    if (rec && rec.state !== "inactive") {
+      rec.stop(); // triggers recorder.onstop → creates Blob
+    } else {
+      stopRecordingResources();
+      setVoiceState(VOICE.IDLE);
+    }
+  }, [stopRecordingResources]);
 
   /** Start a real recording session */
   const startRecording = useCallback(async () => {
@@ -530,7 +539,7 @@ function AskMemoryWeaverPage() {
         audioContextRef.current = actx;
         analyserRef.current     = analyser;
       }
-    } catch (_) {
+    } catch {
       // Web Audio is optional — waveform won't show but recording still works
     }
 
@@ -622,16 +631,6 @@ function AskMemoryWeaverPage() {
     }, 1000);
   }, [stopRecordingResources]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /** Stop the active recording and finalize the Blob */
-  const stopRecording = useCallback(() => {
-    const rec = mediaRecorderRef.current;
-    if (rec && rec.state !== "inactive") {
-      rec.stop(); // triggers recorder.onstop → creates Blob
-    } else {
-      stopRecordingResources();
-      setVoiceState(VOICE.IDLE);
-    }
-  }, [stopRecordingResources]);
 
   /** Mic button click handler */
   const handleMicClick = () => {

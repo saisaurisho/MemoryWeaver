@@ -188,7 +188,6 @@ function LoginPage() {
                 shape="pill"
                 text="continue_with"
                 logo_alignment="left"
-                width="100%"
                 containerProps={{ className: "google-login-shell" }}
               />
             </div>
