@@ -1,6 +1,6 @@
 {
-  "active_wal_number": 13,
-  "current_seq": 33,
+  "active_wal_number": 14,
+  "current_seq": 34,
   "index_specs": {
     "vector": {
       "build_params": {},
@@ -16,11 +16,12 @@
       "data_files": [
         "data/data_000001_000031.parquet",
         "data/data_000032_000032.parquet",
-        "data/data_000033_000033.parquet"
+        "data/data_000033_000033.parquet",
+        "data/data_000034_000034.parquet"
       ],
       "delta_files": []
     }
   },
   "schema_version": 1,
-  "version": 16
+  "version": 17
 }
