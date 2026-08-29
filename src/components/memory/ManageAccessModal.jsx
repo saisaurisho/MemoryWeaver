@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { X, ShieldOff, Loader2 } from "lucide-react";
 import { memoriesAPI } from "../../services/api";
 import { useToast } from "../../context/ToastContext";
+import { getDefaultAvatar } from "../../utils/avatar";
 
 function ManageAccessModal({ memoryId, onClose }) {
   const { success, error: toastError } = useToast();
@@ -119,11 +120,21 @@ function ManageAccessModal({ memoryId, onClose }) {
                 }}
               >
                 <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                  <img
-                    src={friend.profilePicture || "/default-avatar.png"}
-                    alt={friend.name}
-                    style={{ width: "32px", height: "32px", borderRadius: "50%", objectFit: "cover" }}
-                  />
+                  {(() => {
+                    const defaultAvatar = getDefaultAvatar(friend.name || "Friend");
+                    return (
+                      <img
+                        src={friend.profilePicture || defaultAvatar}
+                        alt={friend.name}
+                        style={{ width: "32px", height: "32px", borderRadius: "50%", objectFit: "cover" }}
+                        onError={(e) => {
+                          if (e.target.src !== defaultAvatar) {
+                            e.target.src = defaultAvatar;
+                          }
+                        }}
+                      />
+                    );
+                  })()}
                   <span style={{ fontSize: "0.9rem" }}>{friend.name}</span>
                 </div>
 

@@ -118,10 +118,18 @@ function NotificationsPage() {
         processing: false
       });
       
-      // Update the unread count in localStorage
+      // Update the unread count in localStorage and notify listeners
       const currentUnread = Number(localStorage.getItem("mw-notification-unread") || 0);
       localStorage.setItem("mw-notification-unread", String(Math.max(0, currentUnread - 1)));
       window.dispatchEvent(new Event("mw-notifications-changed"));
+      window.dispatchEvent(
+        new CustomEvent("mw-friendship-changed", {
+          detail: {
+            friendshipId: item.friendshipId,
+            status: accepted ? "accepted" : "none"
+          }
+        })
+      );
       
       // Auto-archive resolved notifications after 3 seconds
       setTimeout(() => {

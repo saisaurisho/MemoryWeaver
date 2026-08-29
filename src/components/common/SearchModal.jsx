@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { Search, UserRound, X, Loader2, UserPlus, Check, Clock, MapPin, Image as ImageIcon, Sparkles } from "lucide-react";
-import { usersAPI, friendsAPI, searchAPI } from "../../services/api";
+import { Search, UserRound, X, Loader2, MapPin, Image as ImageIcon, Sparkles } from "lucide-react";
+import { usersAPI, searchAPI } from "../../services/api";
 import { useMemSpace } from "../../context/MemSpaceContext";
+import FriendActionButton from "./FriendActionButton";
 
 const DEBOUNCE_MS = 350;
 
@@ -14,7 +15,6 @@ function SearchModal({ isOpen, onClose }) {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [friendStatuses, setFriendStatuses] = useState({});
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const navigate = useNavigate();
   const debounceRef = useRef(null);
@@ -119,15 +119,6 @@ function SearchModal({ isOpen, onClose }) {
     };
   }, [query, isOpen, resolvedActiveMemSpaceId]);
 
-  useEffect(() => {
-    if (users.length === 0) return;
-    users.forEach((u) => {
-      if (friendStatuses[u._id]) return;
-      friendsAPI.status(u._id).then((res) => setFriendStatuses((prev) => ({ ...prev, [u._id]: res }))).catch(() => {});
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [users]);
-
   // Reset state when modal opens/closes
   useEffect(() => {
     if (!isOpen) {
@@ -137,7 +128,6 @@ function SearchModal({ isOpen, onClose }) {
         setPlaces([]);
         setUsers([]);
         setError(null);
-        setFriendStatuses({});
         setSelectedIndex(-1);
       }, 0);
     } else {
@@ -150,27 +140,6 @@ function SearchModal({ isOpen, onClose }) {
   const handleViewProfile = useCallback((userId) => { onClose(); navigate(`/people/${userId}`); }, [onClose, navigate]);
   const handleViewMemory = useCallback((memId) => { onClose(); navigate(`/memories/${memId}`); }, [onClose, navigate]);
   const handleViewPlace = useCallback((placeName) => { onClose(); navigate(`/places?search=${encodeURIComponent(placeName)}`); }, [onClose, navigate]);
-
-  const handleAddFriend = useCallback(async (e, userId) => {
-    e.stopPropagation();
-    const current = friendStatuses[userId];
-    if (current && current.status !== "none") return;
-    try {
-      const res = await friendsAPI.sendRequest(userId);
-      setFriendStatuses((prev) => ({ ...prev, [userId]: { status: "pending", direction: "outgoing", friendshipId: res._id } }));
-    } catch (err) {
-      setError(err.message || "Failed to send friend request");
-    }
-  }, [friendStatuses]);
-
-  const getButtonState = useCallback((userId) => {
-    const fs = friendStatuses[userId];
-    if (!fs || fs.status === "none") return { label: "Add", icon: <UserPlus size={14} strokeWidth={2} />, disabled: false };
-    if (fs.status === "accepted") return { label: "Friends", icon: <Check size={12} strokeWidth={2} />, disabled: true };
-    if (fs.status === "pending" && fs.direction === "outgoing") return { label: "Requested", icon: <Clock size={12} strokeWidth={2} />, disabled: true };
-    if (fs.status === "pending" && fs.direction === "incoming") return { label: "Respond", icon: null, disabled: true };
-    return { label: "Add", icon: <UserPlus size={14} strokeWidth={2} />, disabled: false };
-  }, [friendStatuses]);
 
   const hasResults = memories.length > 0 || places.length > 0 || users.length > 0;
   const allResults = useMemo(() => [
@@ -599,8 +568,6 @@ function SearchModal({ isOpen, onClose }) {
                     PEOPLE
                   </div>
                   {users.slice(0, 8).map((u) => {
-                    const btn = getButtonState(u._id);
-                    const fs = friendStatuses[u._id];
                     return (
                       <div
                         key={u._id}
@@ -679,54 +646,17 @@ function SearchModal({ isOpen, onClose }) {
                             <span style={{ color: "#A8A0BD", fontSize: "12px" }}>
                               {u.username ? `@${u.username}` : ""}
                             </span>
-                            {fs && fs.status === "accepted" && (
-                              <span style={{
-                                background: "rgba(168, 85, 247, 0.14)",
-                                color: "#D8B4FE",
-                                padding: "2px 8px",
-                                borderRadius: "12px",
-                                fontSize: "11px",
-                                fontWeight: "600"
-                              }}>
-                                Friends ✓
-                              </span>
-                            )}
-                            {fs && fs.status === "pending" && (
-                              <span style={{
-                                background: "rgba(255, 255, 255, 0.06)",
-                                color: "#B8B0C8",
-                                padding: "2px 8px",
-                                borderRadius: "12px",
-                                fontSize: "11px",
-                                fontWeight: "600"
-                              }}>
-                                {fs.direction === "outgoing" ? "Requested" : "Respond"}
-                              </span>
-                            )}
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          disabled={btn.disabled}
-                          onClick={(e) => handleAddFriend(e, u._id)}
-                          style={{
-                            background: btn.disabled ? "rgba(255, 255, 255, 0.06)" : "rgba(168, 85, 247, 0.15)",
-                            border: btn.disabled ? "1px solid rgba(255, 255, 255, 0.1)" : "1px solid rgba(168, 85, 247, 0.3)",
-                            color: btn.disabled ? "#B8B0C8" : "#E9D5FF",
-                            padding: "6px 12px",
-                            borderRadius: "8px",
-                            fontSize: "12px",
-                            fontWeight: "600",
-                            cursor: btn.disabled ? "not-allowed" : "pointer",
-                            display: "flex",
-                            alignItems: "center",
-                            gap: "6px",
-                            transition: "all 0.15s ease"
-                          }}
-                          title={btn.label}
-                        >
-                          {btn.icon}
-                        </button>
+
+                        <div onClick={(e) => e.stopPropagation()}>
+                          <FriendActionButton
+                            userId={u._id}
+                            userName={u.displayName || u.name}
+                            size="compact"
+                            showSelfBadge={true}
+                          />
+                        </div>
                       </div>
                     );
                   })}

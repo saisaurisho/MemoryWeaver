@@ -1,4 +1,5 @@
 import express from "express";
+import mongoose from "mongoose";
 import User from "../models/User.js";
 import { protect } from "../middleware/auth.js";
 import Friendship from "../models/Friendship.js";
@@ -44,8 +45,12 @@ router.get("/:userId", protect, async (req, res) => {
   const { userId } = req.params;
 
   try {
+    if (!mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
     const targetUser = await User.findById(userId).select(
-      "name username displayName profilePicture"
+      "name username displayName profilePicture bio"
     );
     if (!targetUser) {
       return res.status(404).json({ message: "User not found" });
@@ -67,15 +72,24 @@ router.get("/:userId", protect, async (req, res) => {
     const isFriend = isSelf || !!friendship;
 
     let folders = [];
+    let photosCount = 0;
+    let places = [];
+
     if (isFriend) {
       const memories = await Memory.find({
         userId: userId,
         restrictedUsers: { $ne: currentUserId }, // hide if THEY restricted YOU on this one
       })
-        .select("title subtitle coverImage mediaCount dateFormatted location")
+        .select("title subtitle coverImage coverMimeType media mediaCount dateFormatted location tags isFavorite createdAt")
         .sort({ createdAt: -1 });
 
       folders = memories.map((m) => ({ ...m.toObject(), id: m._id }));
+      photosCount = memories.reduce(
+        (sum, m) =>
+          sum + ((Array.isArray(m.media) && m.media.length > 0) ? m.media.length : m.mediaCount || 0),
+        0
+      );
+      places = [...new Set(memories.map((m) => m.location).filter(Boolean))];
     }
 
     return res.json({
@@ -83,6 +97,14 @@ router.get("/:userId", protect, async (req, res) => {
       isFriend,
       isSelf,
       folders,
+      memories: folders,
+      stats: {
+        memoriesCount: folders.length,
+        foldersCount: folders.length,
+        photosCount,
+        placesCount: places.length,
+        recentMemory: folders.length > 0 ? (folders[0].dateFormatted || folders[0].title) : "—"
+      }
     });
   } catch (error) {
     res.status(500).json({ message: error.message });

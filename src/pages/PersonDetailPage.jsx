@@ -1,13 +1,15 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useParams, Link, useLocation } from "react-router-dom";
-import { ArrowLeft, Users, Image as ImageIcon, MapPin, Share2, UserPlus, Check, MoreVertical, Copy, Clock } from "lucide-react";
+import { ArrowLeft, Users, Image as ImageIcon, MapPin, Share2, MoreVertical, Copy, Check, UserPlus } from "lucide-react";
 import AppLayout from "../components/layout/AppLayout";
 import MemoryCard from "../components/memory/MemoryCard";
 import Lightbox from "../components/common/Lightbox";
 import AddMemoryModal from "../components/common/AddMemoryModal";
+import FriendActionButton from "../components/common/FriendActionButton";
 import { usersAPI, peopleAPI, memoriesAPI, friendsAPI } from "../services/api";
 import { useMemSpace } from "../context/MemSpaceContext";
 import { useToast } from "../context/ToastContext";
+import { getDefaultAvatar } from "../utils/avatar";
 
 function PersonDetailPage() {
   const { id, userId } = useParams();
@@ -25,10 +27,35 @@ function PersonDetailPage() {
   const [error, setError] = useState(false);
   const [selectedMedia, setSelectedMedia] = useState(null);
   const [isUserProfile, setIsUserProfile] = useState(false);
-  const [friendshipStatus, setFriendshipStatus] = useState("none"); // "none", "pending", "accepted", "rejected"
+  const [friendshipStatus, setFriendshipStatus] = useState("none");
   const [showActionsMenu, setShowActionsMenu] = useState(false);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const actionsMenuRef = useRef(null);
+
+  const refreshUserProfile = useCallback(async () => {
+    try {
+      const userProfile = await usersAPI.getProfile(personId);
+      setProfile(userProfile);
+      setIsUserProfile(true);
+      const fetchedFolders = userProfile.folders || [];
+      const fetchedMemories = userProfile.memories || fetchedFolders;
+      setSharedMemories(fetchedMemories);
+
+      setPerson({
+        id: userProfile.user._id || personId,
+        name: userProfile.user.displayName || userProfile.user.name,
+        username: userProfile.user.username,
+        avatar: userProfile.user.profilePicture,
+        bio: userProfile.user.bio,
+        isFriend: userProfile.isFriend,
+        folders: fetchedFolders,
+        photosCount: userProfile.stats?.photosCount || 0,
+        albumsCount: userProfile.stats?.foldersCount || fetchedFolders.length,
+      });
+    } catch {
+      // Ignored
+    }
+  }, [personId]);
 
   useEffect(() => {
     const fetchPersonData = async () => {
@@ -42,6 +69,10 @@ function PersonDetailPage() {
           setProfile(userProfile);
           setIsUserProfile(true);
           
+          const fetchedFolders = userProfile.folders || [];
+          const fetchedMemories = userProfile.memories || fetchedFolders;
+          setSharedMemories(fetchedMemories);
+
           // Also set person data for consistent UI
           setPerson({
             id: userProfile.user._id || personId,
@@ -50,7 +81,9 @@ function PersonDetailPage() {
             avatar: userProfile.user.profilePicture,
             bio: userProfile.user.bio,
             isFriend: userProfile.isFriend,
-            folders: userProfile.folders
+            folders: fetchedFolders,
+            photosCount: userProfile.stats?.photosCount || 0,
+            albumsCount: userProfile.stats?.foldersCount || fetchedFolders.length,
           });
 
           // Fetch friendship status
@@ -142,30 +175,6 @@ function PersonDetailPage() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const handleFriendAction = async () => {
-    try {
-      if (friendshipStatus === "none") {
-        await friendsAPI.sendRequest(personId);
-        setFriendshipStatus("pending");
-        success("Friend request sent!");
-      } else if (friendshipStatus === "accepted") {
-        // Find friendship ID and remove
-        const friends = await friendsAPI.list();
-        const friendship = friends.find(f => 
-          (f.user?._id === personId || f.user === personId) || 
-          (f.friend?._id === personId || f.friend === personId)
-        );
-        if (friendship) {
-          await friendsAPI.remove(friendship._id || friendship.id);
-          setFriendshipStatus("none");
-          success("Friend removed");
-        }
-      }
-    } catch {
-      toastError("Failed to update friendship. Please try again.");
-    }
-  };
-
   const handleShare = () => {
     const personName = person?.name || profile?.user?.displayName || profile?.user?.name;
     if (navigator.share) {
@@ -251,46 +260,24 @@ function PersonDetailPage() {
   const folders = profile?.folders || person?.folders || [];
   
   // Handle missing avatar
-  const avatarSrc = displayUser?.avatar || displayUser?.profilePicture || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 24 24' fill='none' stroke='%23a855f7' stroke-width='1.5'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z'/%3E%3Cpath d='M12 16v4'/%3E%3C/svg%3E";
+  const defaultAvatar = getDefaultAvatar(displayUser?.displayName || displayUser?.name || "User");
+  const avatarSrc = displayUser?.avatar || displayUser?.profilePicture || defaultAvatar;
 
   // Get places from memories
   const places = [...new Set(sharedMemories.map(m => m.location).filter(Boolean))].slice(0, 5);
 
-  // Get friend button text and styling based on status
-  const getFriendButton = () => {
-    switch (friendshipStatus) {
-      case "pending":
-        return (
-          <button 
-            className="secondary-button compact"
-            disabled
-            style={{ padding: "8px 16px", opacity: 0.7 }}
-          >
-            <Clock size={14} strokeWidth={2} /> Request Sent
-          </button>
+  // Calculate accurate photos count
+  const totalPhotos =
+    profile?.stats?.photosCount !== undefined
+      ? profile.stats.photosCount
+      : sharedMemories.reduce(
+          (sum, m) =>
+            sum +
+            (Array.isArray(m.media) && m.media.length > 0
+              ? m.media.length
+              : m.mediaCount || 0),
+          0
         );
-      case "accepted":
-        return (
-          <button 
-            className="primary-button compact following"
-            onClick={handleFriendAction}
-            style={{ padding: "8px 16px" }}
-          >
-            <Check size={14} strokeWidth={2} /> Friends
-          </button>
-        );
-      default:
-        return (
-          <button 
-            className="primary-button compact"
-            onClick={handleFriendAction}
-            style={{ padding: "8px 16px" }}
-          >
-            <UserPlus size={14} strokeWidth={2} /> Add Friend
-          </button>
-        );
-    }
-  };
 
   return (
     <>
@@ -388,6 +375,11 @@ function PersonDetailPage() {
               border: "3px solid rgba(168, 85, 247, 0.3)",
               boxShadow: "0 4px 20px rgba(168, 85, 247, 0.2)"
             }}
+            onError={(e) => {
+              if (e.target.src !== defaultAvatar) {
+                e.target.src = defaultAvatar;
+              }
+            }}
           />
 
           <div className="profile-hero-info" style={{ 
@@ -457,8 +449,8 @@ function PersonDetailPage() {
                 <span style={{ color: "var(--text-secondary)", fontSize: "0.9rem" }}>Memories</span>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                <strong style={{ fontSize: "1.1rem" }}>{folders.length}</strong>
-                <span style={{ color: "var(--text-secondary)", fontSize: "0.9rem" }}>Folders</span>
+                <strong style={{ fontSize: "1.1rem" }}>{totalPhotos}</strong>
+                <span style={{ color: "var(--text-secondary)", fontSize: "0.9rem" }}>Photos</span>
               </div>
               {places.length > 0 && (
                 <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
@@ -474,7 +466,20 @@ function PersonDetailPage() {
               alignItems: "center",
               flexWrap: "wrap"
             }}>
-              {isUserProfile && getFriendButton()}
+              {isUserProfile && (
+                <FriendActionButton
+                  userId={personId}
+                  userName={displayUser?.displayName || displayUser?.name}
+                  size="default"
+                  showSelfBadge={false}
+                  onStatusChange={(newStatus) => {
+                    setFriendshipStatus(newStatus?.status || "none");
+                    if (newStatus?.status === "accepted") {
+                      refreshUserProfile();
+                    }
+                  }}
+                />
+              )}
               <button 
                 className="secondary-button compact" 
                 onClick={handleShare} 

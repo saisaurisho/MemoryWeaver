@@ -15,6 +15,20 @@ export const setToken = (token) => {
 // Check if user is authenticated
 export const isAuthenticated = () => !!getToken();
 
+// Helper to get logged in user's ID from JWT
+export const getCurrentUserId = () => {
+  try {
+    const token = getToken();
+    if (!token) return null;
+    const parts = token.split(".");
+    if (parts.length < 2) return null;
+    const payload = JSON.parse(atob(parts[1]));
+    return payload.id || payload._id || payload.userId || null;
+  } catch {
+    return null;
+  }
+};
+
 // Helper to handle fetch responses and parse errors
 export async function handleResponse(response) {
   const data = await response.json().catch(() => ({}));
@@ -602,9 +616,29 @@ export const friendsAPI = {
     return handleResponse(response);
   },
 
-  pendingRequests: async () => {
+  cancelRequest: async (friendshipId) => {
     const token = getToken();
-    const response = await fetch(`${API_URL}/friends/requests`, {
+    const response = await fetch(`${API_URL}/friends/${friendshipId}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return handleResponse(response);
+  },
+
+  pendingRequests: async (type = "incoming") => {
+    const token = getToken();
+    const url = type === "sent" || type === "outgoing"
+      ? `${API_URL}/friends/requests?type=sent`
+      : `${API_URL}/friends/requests`;
+    const response = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return handleResponse(response);
+  },
+
+  sentRequests: async () => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/friends/requests?type=sent`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     return handleResponse(response);

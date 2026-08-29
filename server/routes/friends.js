@@ -1,6 +1,7 @@
 import express from "express";
 import Friendship from "../models/Friendship.js";
 import User from "../models/User.js";
+import Memory from "../models/Memory.js";
 import { protect } from "../middleware/auth.js";
 import Notification from "../models/Notification.js";
 
@@ -92,6 +93,15 @@ router.put("/accept/:friendshipId", protect, async (req, res) => {
 
     friendship.status = "accepted";
     await friendship.save();
+
+    // Notify the original requester that their friend request was accepted
+    await Notification.create({
+      userId: friendship.requester,
+      message: `${req.user.displayName || req.user.name || "Someone"} accepted your friend request`,
+      type: "system",
+      read: false,
+    });
+
     return res.json(friendship);
   } catch (error) {
     res.status(400).json({ message: error.message });
@@ -139,13 +149,17 @@ router.delete("/:friendshipId", protect, async (req, res) => {
     }
 
     await Friendship.findByIdAndDelete(friendshipId);
+
+    // Clean up any pending friend request notifications for this friendship
+    await Notification.deleteMany({ friendshipId: friendshipId.toString() }).catch(() => {});
+
     return res.json({ message: "Friendship removed" });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
 });
 
-// @desc    List accepted friends
+// @desc    List accepted friends with memory and photo stats
 // @route   GET /api/friends
 // @access  Private
 router.get("/", protect, async (req, res) => {
@@ -162,30 +176,92 @@ router.get("/", protect, async (req, res) => {
     );
 
     const friends = await User.find({ _id: { $in: friendIds } })
-      .select("name username displayName profilePicture");
+      .select("name username displayName profilePicture bio");
 
-    return res.json(friends);
+    // Fetch memory stats for all friends in one query (excluding restricted ones)
+    const memories = await Memory.find({
+      userId: { $in: friendIds },
+      restrictedUsers: { $ne: userId },
+    })
+      .select("userId title dateFormatted media mediaCount createdAt")
+      .sort({ createdAt: -1 });
+
+    const statsByFriendId = {};
+    for (const fid of friendIds) {
+      statsByFriendId[fid] = {
+        photosCount: 0,
+        albumsCount: 0,
+        recentMemory: "",
+      };
+    }
+
+    for (const m of memories) {
+      const fid = m.userId ? m.userId.toString() : null;
+      if (!fid || !statsByFriendId[fid]) continue;
+
+      statsByFriendId[fid].albumsCount += 1;
+      const count =
+        Array.isArray(m.media) && m.media.length > 0
+          ? m.media.length
+          : m.mediaCount || 0;
+      statsByFriendId[fid].photosCount += count;
+
+      if (!statsByFriendId[fid].recentMemory) {
+        statsByFriendId[fid].recentMemory =
+          m.dateFormatted ||
+          (m.createdAt
+            ? new Date(m.createdAt).toLocaleDateString("en-US", {
+                month: "short",
+                day: "numeric",
+              })
+            : m.title || "Recent");
+      }
+    }
+
+    const result = friends.map((f) => {
+      const fid = f._id.toString();
+      const stats = statsByFriendId[fid] || {
+        photosCount: 0,
+        albumsCount: 0,
+        recentMemory: "",
+      };
+      return {
+        ...f.toObject(),
+        photosCount: stats.photosCount,
+        albumsCount: stats.albumsCount,
+        recentMemory: stats.recentMemory || "—",
+      };
+    });
+
+    return res.json(result);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
 });
 
-// @desc    List incoming pending friend requests
+// @desc    List pending friend requests (incoming by default, or outgoing if ?type=sent)
 // @route   GET /api/friends/requests
 // @access  Private
 router.get("/requests", protect, async (req, res) => {
   const userId = req.user._id.toString();
+  const { type } = req.query;
 
   try {
-    const pending = await Friendship.find({ recipient: userId, status: "pending" });
-    const requesterIds = pending.map((f) => f.requester);
-    const requesterUsers = await User.find({ _id: { $in: requesterIds } })
-      .select("name username displayName profilePicture");
+    const isSent = type === "sent" || type === "outgoing";
+    const query = isSent
+      ? { requester: userId, status: "pending" }
+      : { recipient: userId, status: "pending" };
 
-    const usersById = Object.fromEntries(requesterUsers.map((u) => [u._id.toString(), u]));
+    const pending = await Friendship.find(query).sort({ createdAt: -1 });
+    const targetUserIds = pending.map((f) => isSent ? f.recipient : f.requester);
+    const targetUsers = await User.find({ _id: { $in: targetUserIds } })
+      .select("name username displayName profilePicture bio");
+
+    const usersById = Object.fromEntries(targetUsers.map((u) => [u._id.toString(), u]));
     const result = pending.map((f) => ({
       friendshipId: f._id,
-      user: usersById[f.requester],
+      user: usersById[isSent ? f.recipient : f.requester],
+      createdAt: f.createdAt,
     }));
 
     return res.json(result);
@@ -202,6 +278,10 @@ router.get("/status/:userId", protect, async (req, res) => {
   const { userId: otherUserId } = req.params;
 
   try {
+    if (userId === otherUserId) {
+      return res.json({ status: "self" });
+    }
+
     const friendship = await Friendship.findOne({
       $or: [
         { requester: userId, recipient: otherUserId },

@@ -1,5 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { Sparkles, ArrowRight } from "lucide-react";
+import { getDefaultAvatar } from "../../utils/avatar";
 
 function PersonCard({ person }) {
   const navigate = useNavigate();
@@ -8,13 +9,21 @@ function PersonCard({ person }) {
     navigate(`/people/${person.id || person._id || person.key}`);
   };
 
-  // Handle missing avatar
-  const avatarSrc = person.avatar || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 24 24' fill='none' stroke='%23a855f7' stroke-width='1.5'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z'/%3E%3Cpath d='M12 16v4'/%3E%3C/svg%3E";
+  const defaultAvatar = getDefaultAvatar(person.name);
+  const avatarSrc = person.avatar || person.profilePicture || defaultAvatar;
 
   return (
     <div className="person-card" onClick={handleCardClick}>
       <div className="person-avatar-wrapper">
-        <img src={avatarSrc} alt={person.name} />
+        <img
+          src={avatarSrc}
+          alt={person.name}
+          onError={(e) => {
+            if (e.target.src !== defaultAvatar) {
+              e.target.src = defaultAvatar;
+            }
+          }}
+        />
         {person.sharedMemoriesCount > 0 && (
           <span className="shared-badge">
             <Sparkles size={12} strokeWidth={2} />
@@ -25,7 +34,7 @@ function PersonCard({ person }) {
 
       <div className="person-info">
         <h3>{person.name}</h3>
-        <p className="relation-tag">{person.relation}</p>
+        <p className="relation-tag">{person.relation || (person.username ? `@${person.username}` : "Friend")}</p>
         {person.bio && <p className="bio-text">{person.bio}</p>}
 
         <div className="person-stats">

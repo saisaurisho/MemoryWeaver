@@ -9,7 +9,7 @@
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: var(--space-5);
   max-width: var(--container-lg);
-  margin: var(--space-6) auto 0;
+  margin: 0 auto;
 }
 
 @media (max-width: 1024px) {

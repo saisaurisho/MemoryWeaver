@@ -95,8 +95,8 @@ function Sidebar() {
 
   const navigation = [
     { name: "Home", path: "/app", icon: <Home size={20} strokeWidth={2} /> },
-    { name: "Ask MemoryWeaver", path: "/ask-memoryweaver", icon: <Sparkles size={20} strokeWidth={2} /> },
     { name: "Memories", path: "/memories", icon: <Image size={20} strokeWidth={2} /> },
+    { name: "Ask MemoryWeaver", path: "/ask-memoryweaver", icon: <Sparkles size={20} strokeWidth={2} /> },
     { name: "Timeline", path: "/timeline", icon: <Clock3 size={20} strokeWidth={2} /> },
     { name: "People", path: "/people", icon: <UsersRound size={20} strokeWidth={2} /> },
     { name: "Places", path: "/places", icon: <MapPin size={20} strokeWidth={2} /> }
