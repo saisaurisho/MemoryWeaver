@@ -14,6 +14,7 @@ import os
 import torch
 from PIL import Image
 from transformers import AutoProcessor, AutoModelForCausalLM
+from image_loader import load_image
 
 MODEL_PATH = "./florence2-base"
 HUB_MODEL_NAME = "microsoft/Florence-2-base"
@@ -67,7 +68,7 @@ def generate_caption(image):
 
     print("Running Florence-2 captioning...")
 
-    pil_image = Image.open(image_path).convert("RGB")
+    pil_image = load_image(image_path)
 
     inputs = _processor(
         text=PROMPT,

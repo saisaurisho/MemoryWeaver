@@ -7,10 +7,17 @@ for d in [AI_DIR, os.path.join(AI_DIR, "core"), os.path.join(AI_DIR, "extractors
         sys.path.insert(0, d)
 
 from celery_app import celery_app
-from cluster import select_best_images
-from agent import analyze_image
-from mongo_client import fetch_album_media, save_image_metadata, update_memory_status
-from video_tasks import process_video_from_url
+
+try:
+    from pipelines.cluster import select_best_images
+    from extractors.agent import analyze_image
+    from core.mongo_client import fetch_album_media, save_image_metadata, update_memory_status
+    from pipelines.video_tasks import process_video_from_url
+except ImportError:
+    from cluster import select_best_images
+    from agent import analyze_image
+    from mongo_client import fetch_album_media, save_image_metadata, update_memory_status
+    from video_tasks import process_video_from_url
 
 
 @celery_app.task(name="process_album", bind=True, max_retries=2)

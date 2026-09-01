@@ -27,25 +27,52 @@ import argparse
 import hashlib
 import os
 import struct
+import sys
 import traceback
 from datetime import datetime, timezone
 
+# Ensure parent and sibling packages are on sys.path
+PIPELINES_DIR = os.path.dirname(os.path.abspath(__file__))
+AI_DIR = os.path.dirname(PIPELINES_DIR)
+for d in [AI_DIR, os.path.join(AI_DIR, "core"), os.path.join(AI_DIR, "extractors"), os.path.join(AI_DIR, "pipelines"), os.path.join(AI_DIR, "models"), os.path.join(AI_DIR, "standalone")]:
+    if d not in sys.path and os.path.isdir(d):
+        sys.path.insert(0, d)
+
 import cv2
 
-from metadata_pipeline import (
-    compute_media_id,
-    media_collection,
-    milvus_client,
-    MILVUS_COLLECTION_NAME,
-    _run_module,
-)
-from embed import generate_embedding
-from yolo import detect_objects
-from facedemo import detect_faces
-from deepFace import detect_emotions
-from ocr import extract_text
-from aesthetic import calculate_aesthetic_score
-from caption import generate_caption
+def compute_media_id(file_path):
+    hasher = hashlib.sha256()
+    with open(file_path, "rb") as f:
+        for chunk in iter(lambda: f.read(8192), b""):
+            hasher.update(chunk)
+    digest = hasher.digest()
+    media_id = digest.hex()
+    milvus_id = struct.unpack(">q", digest[:8])[0] & 0x7FFFFFFFFFFFFFFF
+    return media_id, milvus_id
+
+def _run_module(name, fn, *args):
+    try:
+        return fn(*args), "ok"
+    except Exception as e:
+        print(f"[{name}] failed: {e}")
+        return {}, f"error: {e}"
+
+try:
+    from extractors.embed import generate_embedding
+    from extractors.yolo import detect_objects
+    from extractors.facedemo import detect_faces
+    from extractors.deepFace import detect_emotions
+    from extractors.ocr import extract_text
+    from extractors.aesthetic import calculate_aesthetic_score
+    from extractors.caption import generate_caption
+except ImportError:
+    from embed import generate_embedding
+    from yolo import detect_objects
+    from facedemo import detect_faces
+    from deepFace import detect_emotions
+    from ocr import extract_text
+    from aesthetic import calculate_aesthetic_score
+    from caption import generate_caption
 
 
 SUPPORTED_VIDEO_EXTENSIONS = (".mp4", ".mov", ".avi", ".mkv")

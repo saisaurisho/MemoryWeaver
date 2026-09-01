@@ -1,11 +1,22 @@
 import os
+import sys
 import numpy as np
 import torch
 import open_clip
 from dotenv import load_dotenv
 
-from mongo_client import fetch_album_media
-from image_loader import load_image
+PIPELINES_DIR = os.path.dirname(os.path.abspath(__file__))
+AI_DIR = os.path.dirname(PIPELINES_DIR)
+for d in [AI_DIR, os.path.join(AI_DIR, "core"), os.path.join(AI_DIR, "extractors"), os.path.join(AI_DIR, "pipelines"), os.path.join(AI_DIR, "models")]:
+    if d not in sys.path and os.path.isdir(d):
+        sys.path.insert(0, d)
+
+try:
+    from core.mongo_client import fetch_album_media
+    from core.image_loader import load_image
+except ImportError:
+    from mongo_client import fetch_album_media
+    from image_loader import load_image
 
 load_dotenv()
 

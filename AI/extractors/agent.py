@@ -1,12 +1,29 @@
 import json
+import os
+import sys
 
-from embed import generate_embedding
-from caption import generate_caption
-from yolo import detect_objects
-from facedemo import detect_faces
-from deepFace import detect_emotions
-from ocr import extract_text
-from aesthetic import calculate_aesthetic_score
+EXTRACTORS_DIR = os.path.dirname(os.path.abspath(__file__))
+AI_DIR = os.path.dirname(EXTRACTORS_DIR)
+for d in [AI_DIR, os.path.join(AI_DIR, "core"), os.path.join(AI_DIR, "extractors"), os.path.join(AI_DIR, "pipelines"), os.path.join(AI_DIR, "models")]:
+    if d not in sys.path and os.path.isdir(d):
+        sys.path.insert(0, d)
+
+try:
+    from extractors.embed import generate_embedding
+    from extractors.caption import generate_caption
+    from extractors.yolo import detect_objects
+    from extractors.facedemo import detect_faces
+    from extractors.deepFace import detect_emotions
+    from extractors.ocr import extract_text
+    from extractors.aesthetic import calculate_aesthetic_score
+except ImportError:
+    from embed import generate_embedding
+    from caption import generate_caption
+    from yolo import detect_objects
+    from facedemo import detect_faces
+    from deepFace import detect_emotions
+    from ocr import extract_text
+    from aesthetic import calculate_aesthetic_score
 
 
 def analyze_image(image_path):

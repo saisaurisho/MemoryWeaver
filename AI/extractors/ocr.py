@@ -9,17 +9,23 @@ from paddleocr import PaddleOCR
 
 
 # -------------------------------
-# Load OCR Model
+# Load OCR Model (Lazy)
 # -------------------------------
 
-ocr = PaddleOCR(
-    lang="en",
-    enable_mkldnn=False,
-    cpu_threads=8,
-    use_doc_orientation_classify=False,
-    use_doc_unwarping=False,
-    use_textline_orientation=False
-)
+_ocr = None
+
+def _get_ocr():
+    global _ocr
+    if _ocr is None:
+        _ocr = PaddleOCR(
+            lang="en",
+            enable_mkldnn=False,
+            cpu_threads=4,
+            use_doc_orientation_classify=False,
+            use_doc_unwarping=False,
+            use_textline_orientation=False
+        )
+    return _ocr
 
 
 # -------------------------------
@@ -48,7 +54,15 @@ def extract_text(image):
     img = load_image_cv2(image_path)
     img = resize_for_ocr(img, max_side=1600)
 
-    result = ocr.predict(img)
+    try:
+        ocr_engine = _get_ocr()
+        if hasattr(ocr_engine, 'predict'):
+            result = ocr_engine.predict(img)
+        else:
+            result = ocr_engine.ocr(img, cls=False)
+    except Exception as e:
+        print(f"PaddleOCR execution error: {e}")
+        return {"text": [], "text_count": 0}
 
     texts = []
 

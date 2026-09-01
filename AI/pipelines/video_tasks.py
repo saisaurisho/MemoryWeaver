@@ -1,11 +1,22 @@
 import os
+import sys
 import shutil
 import tempfile
 import requests
 import traceback
 
-from video_pipeline import extract_frames, _process_frame, aggregate_video_metadata
-from mongo_client import save_image_metadata
+PIPELINES_DIR = os.path.dirname(os.path.abspath(__file__))
+AI_DIR = os.path.dirname(PIPELINES_DIR)
+for d in [AI_DIR, os.path.join(AI_DIR, "core"), os.path.join(AI_DIR, "extractors"), os.path.join(AI_DIR, "pipelines"), os.path.join(AI_DIR, "models")]:
+    if d not in sys.path and os.path.isdir(d):
+        sys.path.insert(0, d)
+
+try:
+    from pipelines.video_pipeline import extract_frames, _process_frame, aggregate_video_metadata
+    from core.mongo_client import save_image_metadata
+except ImportError:
+    from video_pipeline import extract_frames, _process_frame, aggregate_video_metadata
+    from mongo_client import save_image_metadata
 
 
 def process_video_from_url(video_item, memory_id, user_id):

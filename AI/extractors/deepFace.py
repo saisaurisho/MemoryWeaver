@@ -12,13 +12,20 @@ def detect_emotions(image):
     image_path = image
 
     img = load_image_cv2(image_path)
-    result = DeepFace.analyze(
-        img_path=img,
-        actions=["emotion"],
-        enforce_detection=True
-    )
+    try:
+        result = DeepFace.analyze(
+            img_path=img,
+            actions=["emotion"],
+            enforce_detection=False
+        )
+    except Exception as e:
+        print(f"DeepFace emotion detection skipped: {e}")
+        return {"emotions": []}
 
     emotions = []
+
+    if isinstance(result, dict):
+        result = [result]
 
     for i, face in enumerate(result):
 

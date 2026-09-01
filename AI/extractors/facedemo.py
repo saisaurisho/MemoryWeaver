@@ -3,17 +3,21 @@ import insightface
 from image_loader import load_image_cv2
 
 # -------------------------------
-# Load InsightFace Model
+# Load InsightFace Model (lazy with CPU fallback)
 # -------------------------------
 
-app = insightface.app.FaceAnalysis(
-    name="buffalo_l"
-)
+_app = None
 
-app.prepare(
-    ctx_id=0,
-    det_size=(640, 640)
-)
+def _get_face_app():
+    global _app
+    if _app is None:
+        _app = insightface.app.FaceAnalysis(name="buffalo_l")
+        try:
+            _app.prepare(ctx_id=0, det_size=(640, 640))
+        except Exception:
+            # Fallback to CPU if CUDA GPU context is unavailable
+            _app.prepare(ctx_id=-1, det_size=(640, 640))
+    return _app
 
 
 # -------------------------------
@@ -23,6 +27,8 @@ app.prepare(
 def detect_faces(image):
 
     print("Running InsightFace...")
+
+    app = _get_face_app()
 
     # Read image
     img = load_image_cv2(image)

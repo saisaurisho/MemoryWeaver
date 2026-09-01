@@ -3,10 +3,21 @@ import json
 import math
 import sys
 from dotenv import load_dotenv
-from mongo_client import save_uniquepics_result
 
-from embed_cluster import generate_embeddings_for_album
-from aesthetic import calculate_aesthetic_score
+PIPELINES_DIR = os.path.dirname(os.path.abspath(__file__))
+AI_DIR = os.path.dirname(PIPELINES_DIR)
+for d in [AI_DIR, os.path.join(AI_DIR, "core"), os.path.join(AI_DIR, "extractors"), os.path.join(AI_DIR, "pipelines"), os.path.join(AI_DIR, "models")]:
+    if d not in sys.path and os.path.isdir(d):
+        sys.path.insert(0, d)
+
+try:
+    from core.mongo_client import save_uniquepics_result
+    from pipelines.embed_cluster import generate_embeddings_for_album
+    from extractors.aesthetic import calculate_aesthetic_score
+except ImportError:
+    from mongo_client import save_uniquepics_result
+    from embed_cluster import generate_embeddings_for_album
+    from aesthetic import calculate_aesthetic_score
 
 load_dotenv()
 
@@ -118,10 +129,14 @@ def select_best_images(memory_id):
     "images": selected,
 }
 
-    with open("uniquepics_output.json", "w") as f:
-        json.dump(output, f, indent=2)
-
-    print("Saved: uniquepics_output.json")
+    try:
+        base_ai_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        output_file = os.path.join(base_ai_dir, "assets", "uniquepics_output.json")
+        with open(output_file, "w") as f:
+            json.dump(output, f, indent=2)
+        print(f"Saved: {output_file}")
+    except Exception as debug_err:
+        print(f"Skipped writing debug json: {debug_err}")
     save_uniquepics_result(user_id, mem_space_id, album_name, selected)
     print("Saved to UniquePics via API.")
     return output
