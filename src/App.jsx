@@ -20,6 +20,7 @@ import ProfilePage from "./pages/ProfilePage";
 import NotificationsPage from "./pages/NotificationsPage";
 import OnboardingPage from "./pages/OnboardingPage";
 
+import { AuthProvider } from "./context/AuthContext";
 import { MemSpaceProvider } from "./context/MemSpaceContext";
 import { ToastProvider } from "./context/ToastContext";
 import ProtectedRoute from "./components/common/ProtectedRoute";
@@ -36,8 +37,9 @@ function App() {
 
   return (
     <ToastProvider>
-      <MemSpaceProvider>
-        <Routes>
+      <AuthProvider>
+        <MemSpaceProvider>
+          <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/login" element={<PublicRoute><LoginPage /></PublicRoute>} />
           <Route path="/signup" element={<PublicRoute> <SignupPage /> </PublicRoute>} />
@@ -60,7 +62,8 @@ function App() {
           <Route path="/onboarding" element={<ProtectedRoute><OnboardingPage /></ProtectedRoute>} />
         </Routes>
         <ToastContainer />
-      </MemSpaceProvider>
+        </MemSpaceProvider>
+      </AuthProvider>
     </ToastProvider>
   );
 }

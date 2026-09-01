@@ -217,12 +217,13 @@ function AddMemoryModal({ isOpen, onClose, onAdd, selectedDraft }) {
 
   // Auto-save draft
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || isSubmitting || submitSuccess) return;
 
     const hasContent = title.trim() || description.trim() || mediaFiles.length > 0;
     if (!hasContent) return;
 
     const saveDraft = async () => {
+      if (isSubmitting || submitSuccess) return;
       const draftId = currentDraftId || `draft-${Date.now()}`;
       if (!currentDraftId) {
         setCurrentDraftId(draftId);
@@ -231,11 +232,13 @@ function AddMemoryModal({ isOpen, onClose, onAdd, selectedDraft }) {
       // Save files to IndexedDB
       const fileIds = [];
       for (const file of mediaFiles) {
-        try {
-          await saveFileToDB(file.id, file.file);
-          fileIds.push(file.id);
-        } catch (err) {
-          console.error("Failed to save file to DB:", err);
+        if (file.file) {
+          try {
+            await saveFileToDB(file.id, file.file);
+            fileIds.push(file.id);
+          } catch (err) {
+            console.error("Failed to save file to DB:", err);
+          }
         }
       }
 
@@ -254,18 +257,20 @@ function AddMemoryModal({ isOpen, onClose, onAdd, selectedDraft }) {
       };
 
       // Save to drafts array
-      const savedDrafts = localStorage.getItem(DRAFTS_STORAGE_KEY);
-      let drafts = savedDrafts ? JSON.parse(savedDrafts) : [];
-      const existingIndex = drafts.findIndex(d => d.id === draftId);
-      if (existingIndex >= 0) {
-        drafts[existingIndex] = draft;
-      } else {
-        drafts.push(draft);
+      try {
+        const savedDrafts = localStorage.getItem(DRAFTS_STORAGE_KEY);
+        let drafts = savedDrafts ? JSON.parse(savedDrafts) : [];
+        const existingIndex = drafts.findIndex(d => d.id === draftId);
+        if (existingIndex >= 0) {
+          drafts[existingIndex] = draft;
+        } else {
+          drafts.push(draft);
+        }
+        localStorage.setItem(DRAFTS_STORAGE_KEY, JSON.stringify(drafts));
+        window.dispatchEvent(new Event('mw-draft-changed'));
+      } catch (err) {
+        console.error("Failed to save draft:", err);
       }
-      localStorage.setItem(DRAFTS_STORAGE_KEY, JSON.stringify(drafts));
-
-      // Dispatch event to notify dashboard
-      window.dispatchEvent(new Event('mw-draft-changed'));
     };
 
     saveDraft();
@@ -274,7 +279,7 @@ function AddMemoryModal({ isOpen, onClose, onAdd, selectedDraft }) {
     setTimeout(() => setShowDraftSaved(true), 0);
     const timer = setTimeout(() => setShowDraftSaved(false), 2000);
     return () => clearTimeout(timer);
-  }, [title, description, mediaFiles, isOpen, currentDraftId]);
+  }, [title, description, mediaFiles, isOpen, currentDraftId, isSubmitting, submitSuccess]);
 
   const handleAddMediaFiles = (files) => {
     setMediaError("");
@@ -561,9 +566,6 @@ function AddMemoryModal({ isOpen, onClose, onAdd, selectedDraft }) {
     setMediaError("");
     setSubmitSuccess(false);
 
-    // Clear draft on successful submission
-    localStorage.removeItem(DRAFTS_STORAGE_KEY);
-
     try {
       const formData = new FormData();
       formData.append("album", title.trim());
@@ -607,6 +609,35 @@ function AddMemoryModal({ isOpen, onClose, onAdd, selectedDraft }) {
       const saved = await response.json();
 
       setSubmitSuccess(true);
+
+      // Clean up the draft immediately from localStorage and IndexedDB
+      const draftIdToRemove = currentDraftId || selectedDraft?.id;
+      if (draftIdToRemove) {
+        try {
+          const savedDrafts = localStorage.getItem(DRAFTS_STORAGE_KEY);
+          if (savedDrafts) {
+            let drafts = JSON.parse(savedDrafts);
+            const draftToDelete = drafts.find(d => d.id === draftIdToRemove);
+            if (draftToDelete?.mediaFiles?.length > 0) {
+              const fileIds = draftToDelete.mediaFiles.map(f => f.id);
+              await deleteDraftFiles(fileIds).catch(() => {});
+            }
+            drafts = drafts.filter(d => d.id !== draftIdToRemove);
+            localStorage.setItem(DRAFTS_STORAGE_KEY, JSON.stringify(drafts));
+          }
+        } catch (err) {
+          console.error("Failed to clean up draft upon memory creation:", err);
+        }
+      }
+
+      // Also clean up any IndexedDB files associated with current mediaFiles
+      if (mediaFiles?.length > 0) {
+        const currentFileIds = mediaFiles.map(f => f.id);
+        await deleteDraftFiles(currentFileIds).catch(() => {});
+      }
+
+      setCurrentDraftId(null);
+      window.dispatchEvent(new Event('mw-draft-changed'));
 
       setTimeout(() => {
         onAdd({

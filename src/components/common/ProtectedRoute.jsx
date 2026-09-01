@@ -1,44 +1,23 @@
-import { useEffect, useState } from "react";
 import { Navigate, useLocation } from "react-router-dom";
-import { authAPI, getToken } from "../../services/api";
+import { useAuth } from "../../context/AuthContext";
+import { getToken } from "../../services/api";
 
 function ProtectedRoute({ children }) {
   const location = useLocation();
   const token = getToken();
-  const [sessionState, setSessionState] = useState(token ? "checking" : "unauthenticated");
-  const [user, setUser] = useState(null);
+  const { user, isInitializing } = useAuth();
 
-  useEffect(() => {
-    let active = true;
-
-    if (!token) {
-      return () => { active = false; };
-    }
-
-    authAPI.getProfile()
-      .then((data) => {
-        if (active) {
-          setUser(data?.user || null);
-          setSessionState("authenticated");
-        }
-      })
-      .catch(() => {
-        authAPI.logout();
-        if (active) setSessionState("unauthenticated");
-      });
-
-    return () => { active = false; };
-  }, [token, location.pathname]);
-
-  if (sessionState === "checking") {
-    return <div className="session-check" role="status" aria-live="polite">Checking your session…</div>;
-  }
-
-  if (sessionState !== "authenticated") {
+  // If no token exists, immediately redirect to login
+  if (!token) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
 
-  const onboardingPending = user && !user.onboardingComplete;
+  // Only show checking when token exists but we haven't loaded user info yet
+  if (isInitializing && !user) {
+    return <div className="session-check" role="status" aria-live="polite">Checking your session…</div>;
+  }
+
+  const onboardingPending = user && user.onboardingComplete === false;
 
   if (onboardingPending && location.pathname !== "/onboarding") {
     return <Navigate to="/onboarding" replace />;

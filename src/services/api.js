@@ -9,6 +9,7 @@ export const setToken = (token) => {
     localStorage.setItem("token", token);
   } else {
     localStorage.removeItem("token");
+    localStorage.removeItem("mw-user");
   }
 };
 
@@ -75,6 +76,10 @@ export const authAPI = {
     if (data.token) {
       setToken(data.token);
     }
+    if (data.user) {
+      localStorage.setItem("mw-user", JSON.stringify(data.user));
+    }
+    window.dispatchEvent(new Event("mw-auth-changed"));
     return data;
   },
 
@@ -91,6 +96,10 @@ export const authAPI = {
     if (data.token) {
       setToken(data.token);
     }
+    if (data.user) {
+      localStorage.setItem("mw-user", JSON.stringify(data.user));
+    }
+    window.dispatchEvent(new Event("mw-auth-changed"));
     return data;
   },
 
@@ -107,7 +116,11 @@ export const authAPI = {
         "Pragma": "no-cache"
       },
     });
-    return handleResponse(response);
+    const data = await handleResponse(response);
+    if (data && data.user) {
+      localStorage.setItem("mw-user", JSON.stringify(data.user));
+    }
+    return data;
   },
 
   // Google login
@@ -123,6 +136,10 @@ export const authAPI = {
     if (data.token) {
       setToken(data.token);
     }
+    if (data.user) {
+      localStorage.setItem("mw-user", JSON.stringify(data.user));
+    }
+    window.dispatchEvent(new Event("mw-auth-changed"));
     return data;
   },
 
@@ -139,7 +156,12 @@ export const authAPI = {
       },
       body: JSON.stringify(payload),
     });
-    return handleResponse(response);
+    const data = await handleResponse(response);
+    if (data && data.user) {
+      localStorage.setItem("mw-user", JSON.stringify(data.user));
+      window.dispatchEvent(new Event("mw-auth-changed"));
+    }
+    return data;
   },
 
   // Delete user account
@@ -155,12 +177,14 @@ export const authAPI = {
     });
     const data = await handleResponse(response);
     setToken(null);
+    window.dispatchEvent(new Event("mw-auth-changed"));
     return data;
   },
 
   // Logout user
   logout: () => {
     setToken(null);
+    window.dispatchEvent(new Event("mw-auth-changed"));
   },
 
   // Get user statistics
@@ -226,7 +250,12 @@ export const authAPI = {
       },
       body: JSON.stringify(data),
     });
-    return handleResponse(response);
+    const result = await handleResponse(response);
+    if (result && result.user) {
+      localStorage.setItem("mw-user", JSON.stringify(result.user));
+      window.dispatchEvent(new Event("mw-auth-changed"));
+    }
+    return result;
   },
 
   // Change password
@@ -258,7 +287,12 @@ export const authAPI = {
       },
       body: JSON.stringify({ profilePicture }),
     });
-    return handleResponse(response);
+    const result = await handleResponse(response);
+    if (result && result.user) {
+      localStorage.setItem("mw-user", JSON.stringify(result.user));
+      window.dispatchEvent(new Event("mw-auth-changed"));
+    }
+    return result;
   },
 
   // Upload avatar
@@ -276,7 +310,12 @@ export const authAPI = {
       },
       body: formData,
     });
-    return handleResponse(response);
+    const result = await handleResponse(response);
+    if (result && result.user) {
+      localStorage.setItem("mw-user", JSON.stringify(result.user));
+      window.dispatchEvent(new Event("mw-auth-changed"));
+    }
+    return result;
   },
 };
 

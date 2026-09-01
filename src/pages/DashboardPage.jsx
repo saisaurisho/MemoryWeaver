@@ -190,6 +190,27 @@ function DashboardPage() {
     return () => window.removeEventListener('mw-draft-changed', handleDraftChange);
   }, []);
 
+  // Poll in-progress memories until they complete processing and become ready
+  useEffect(() => {
+    if (backendInProgress.length === 0 || !resolvedActiveMemSpaceId) return;
+
+    const interval = setInterval(async () => {
+      try {
+        const data = await memoriesAPI.list(resolvedActiveMemSpaceId);
+        const normalized = data.map((m) => ({ ...m, id: m._id }));
+        const filtered = normalized.filter(filterMemoryRef.current);
+        const readyMemories = filtered.filter(m => isMemoryReady(m));
+        const inProgressMemories = filtered.filter(m => !isMemoryReady(m));
+        setMemories(readyMemories);
+        setBackendInProgress(inProgressMemories);
+      } catch (err) {
+        console.error("Failed to poll in-progress memories:", err);
+      }
+    }, 3000);
+
+    return () => clearInterval(interval);
+  }, [backendInProgress.length, resolvedActiveMemSpaceId]);
+
   const handleAddMemory = (newMemory) => {
     const normalized = normalizeMemoryRecord({ ...newMemory, id: newMemory._id || newMemory.id });
     if (isMemoryReady(normalized)) {

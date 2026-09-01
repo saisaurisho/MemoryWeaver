@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Home, Clock3, UsersRound, MapPin, ChevronDown, Pencil, Shuffle, Plus, Trash2, User, Settings, LogOut, UserRound, Briefcase, Image, Sparkles } from "lucide-react";
+import { useAuth } from "../../context/AuthContext";
 import { useMemSpace } from "../../context/MemSpaceContext";
 import { useToast } from "../../context/ToastContext";
 import { authAPI } from "../../services/api";
@@ -23,7 +24,7 @@ function Sidebar() {
     isLoading
   } = useMemSpace();
 
-  const [user, setUser] = useState(null);
+  const { user, isInitializing, userName: authUserName, userEmail: authUserEmail, userInitials: authUserInitials, logout } = useAuth();
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 
@@ -61,20 +62,6 @@ function Sidebar() {
   };
 
   useEffect(() => {
-    async function fetchUser() {
-      try {
-        const data = await authAPI.getProfile();
-        if (data && data.user) {
-          setUser(data.user);
-        }
-      } catch (err) {
-        console.error("Error loading user profile in sidebar:", err);
-      }
-    }
-    fetchUser();
-  }, []);
-
-  useEffect(() => {
     const handleOutsideClick = (e) => {
       if (isProfileMenuOpen && !e.target.closest(".dashboard-sidebar-bottom")) {
         setIsProfileMenuOpen(false);
@@ -87,11 +74,9 @@ function Sidebar() {
     return () => window.removeEventListener("click", handleOutsideClick);
   }, [isProfileMenuOpen, isDropdownOpen]);
 
-  const userName = user?.name || "Guest User";
-  const userEmail = user?.email || "guest@memoryweaver.com";
-  const userInitials = user?.name
-    ? user.name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2)
-    : "G";
+  const userName = authUserName || (isInitializing ? "" : "Guest User");
+  const userEmail = authUserEmail || (isInitializing ? "" : "guest@memoryweaver.com");
+  const userInitials = authUserInitials || "G";
 
   const navigation = [
     { name: "Home", path: "/app", icon: <Home size={20} strokeWidth={2} /> },
@@ -653,7 +638,7 @@ function Sidebar() {
             <div style={{ height: "1px", background: "var(--border-color-subtle)", margin: "2px 0" }} />
 
             <button
-              onClick={() => { setIsProfileMenuOpen(false); authAPI.logout(); navigate("/login"); }}
+              onClick={() => { setIsProfileMenuOpen(false); logout(); navigate("/login"); }}
               style={{ display: "flex", alignItems: "center", gap: "10px", padding: "8px 12px", background: "transparent", border: "none", borderRadius: "8px", color: "#ef4444", fontSize: "12px", cursor: "pointer", textAlign: "left", transition: "background 0.15s ease", width: "100%" }}
               onMouseEnter={(e) => e.currentTarget.style.background = "var(--bg-card)"}
               onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
