@@ -1,15 +1,13 @@
 import os
-from image_loader import load_image_cv2
 import cv2
+from image_loader import load_image_cv2
 
 # Disable the problematic PIR + oneDNN path
 os.environ["FLAGS_enable_pir_api"] = "0"
 
-from paddleocr import PaddleOCR
-
 
 # -------------------------------
-# Load OCR Model (Lazy)
+# Load OCR Model (Lazy with fallback)
 # -------------------------------
 
 _ocr = None
@@ -17,14 +15,19 @@ _ocr = None
 def _get_ocr():
     global _ocr
     if _ocr is None:
-        _ocr = PaddleOCR(
-            lang="en",
-            enable_mkldnn=False,
-            cpu_threads=4,
-            use_doc_orientation_classify=False,
-            use_doc_unwarping=False,
-            use_textline_orientation=False
-        )
+        try:
+            from paddleocr import PaddleOCR
+            _ocr = PaddleOCR(
+                lang="en",
+                enable_mkldnn=False,
+                cpu_threads=4,
+                use_doc_orientation_classify=False,
+                use_doc_unwarping=False,
+                use_textline_orientation=False
+            )
+        except (ImportError, Exception) as e:
+            print(f"[OCR] PaddleOCR unavailable ({e}). Continuing without OCR text extraction.")
+            return None
     return _ocr
 
 
@@ -54,8 +57,11 @@ def extract_text(image):
     img = load_image_cv2(image_path)
     img = resize_for_ocr(img, max_side=1600)
 
+    ocr_engine = _get_ocr()
+    if ocr_engine is None:
+        return {"text": [], "text_count": 0}
+
     try:
-        ocr_engine = _get_ocr()
         if hasattr(ocr_engine, 'predict'):
             result = ocr_engine.predict(img)
         else:

@@ -16,6 +16,51 @@ import { buildTimelineEvents } from "../utils/timeline.js";
 
 const router = express.Router();
 
+async function triggerAiPipeline(memoryId) {
+  const triggerUrl = process.env.PYTHON_TRIGGER_URL || "http://127.0.0.1:6001";
+  const serviceKey = process.env.SERVICE_API_KEY;
+  const response = await fetch(`${triggerUrl}/trigger/album`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(serviceKey ? { "X-Service-Key": serviceKey } : {}),
+    },
+    body: JSON.stringify({ memory_id: memoryId.toString() }),
+  });
+
+  const responseText = await response.text();
+  if (!response.ok) {
+    let detail = responseText.trim();
+    try {
+      const payload = JSON.parse(responseText);
+      detail = payload?.message || payload?.error || detail;
+    } catch {
+      // Keep the plain response text when Flask did not return JSON.
+    }
+    throw new Error(
+      `AI trigger returned HTTP ${response.status}${detail ? `: ${detail.slice(0, 500)}` : ""}`
+    );
+  }
+
+  let payload;
+  try {
+    payload = JSON.parse(responseText);
+  } catch {
+    throw new Error("AI trigger returned an invalid acknowledgement");
+  }
+  if (!payload || payload.memory_id !== memoryId.toString()) {
+    throw new Error("AI trigger returned an unexpected acknowledgement");
+  }
+
+  return payload;
+}
+
+async function cleanupUploadedAssets(assets) {
+  await Promise.all(
+    assets.map(({ publicId, url }) => deleteFromCloudinary(publicId, url))
+  );
+}
+
 /**
  * Helper to extract Cloudinary public_id from a MediaItem object or URL string.
  */
@@ -266,6 +311,7 @@ router.post(
       return res.status(400).json({ message: "memSpaceId is required" });
     }
 
+    const uploadedAssets = [];
     try {
       // --- Idempotency check -------------------------------------------------
       if (requestId) {
@@ -298,6 +344,9 @@ router.post(
 
         // 2. Upload buffer stream to Cloudinary
         const result = await uploadBufferToCloudinary(file, folder);
+        if (result.public_id) {
+          uploadedAssets.push({ publicId: result.public_id, url: result.secure_url || "" });
+        }
         const resourceType = result.resource_type || "auto";
         const isVideo = resourceType === "video" || (file.mimetype || "").startsWith("video/");
         
@@ -455,31 +504,25 @@ router.post(
         throw err;
       }
 
-      // Fire off the dedup + metadata pipeline via Celery on port 6001
-      const triggerUrl = process.env.PYTHON_TRIGGER_URL || "http://127.0.0.1:6001";
-      const serviceKey = process.env.SERVICE_API_KEY;
-
-      fetch(`${triggerUrl}/trigger/album`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(serviceKey ? { "X-Service-Key": serviceKey } : {}),
-        },
-        body: JSON.stringify({ memory_id: memory._id.toString() }),
-      }).catch(async (err) => {
-        console.warn(`[AI Pipeline] Trigger notification at ${triggerUrl}:`, err.message || err);
-        // Do NOT mark as Ready on trigger failure — keep as Processing with error note
-        try {
-          memory.status = "Processing";
-          memory.processingError = `AI trigger queued/waiting: ${err.message}`;
-          await memory.save();
-        } catch (saveErr) {
-          console.error("Failed to update status on trigger issue:", saveErr);
-        }
-      });
+      // Trigger the dedup + metadata pipeline via Celery on port 6001.
+      // The upload is already persisted, so a trigger failure is represented
+      // as a terminal Failed memory rather than an apparently active job.
+      try {
+        await triggerAiPipeline(memory._id);
+        memory.status = "Processing";
+        memory.processingError = undefined;
+        await memory.save();
+        console.info(`[AI Pipeline] Trigger accepted for memory ${memory._id}`);
+      } catch (err) {
+        console.error(`[AI Pipeline] Trigger failed for memory ${memory._id}:`, err.message || err);
+        memory.status = "Failed";
+        memory.processingError = `AI trigger failed: ${(err.message || "Unknown trigger error").slice(0, 500)}`;
+        await memory.save();
+      }
       
       return res.status(201).json(memory);
     } catch (error) {
+      await cleanupUploadedAssets(uploadedAssets);
       console.error("Memory upload failed:", error);
       res.status(400).json({ message: error.message });
     }
@@ -497,6 +540,7 @@ router.post(
     const userId = req.user._id.toString();
     const { id } = req.params;
 
+    const uploadedAssets = [];
     try {
       const memory = await Memory.findOne({ _id: id, userId });
       if (!memory) {
@@ -512,6 +556,9 @@ router.post(
       const uploadAndBuildItem = async (file, idx) => {
         const exifData = await extractMediaMetadata(file.buffer, file.mimetype, file.originalname);
         const result = await uploadBufferToCloudinary(file, folder);
+        if (result.public_id) {
+          uploadedAssets.push({ publicId: result.public_id, url: result.secure_url || "" });
+        }
         const resourceType = result.resource_type || "auto";
         const isVideo = resourceType === "video" || (file.mimetype || "").startsWith("video/");
         
@@ -578,22 +625,22 @@ router.post(
       await memory.save();
 
       // Trigger AI pipeline for new media
-      const triggerUrl = process.env.PYTHON_TRIGGER_URL || "http://127.0.0.1:6001";
-      const serviceKey = process.env.SERVICE_API_KEY;
-
-      fetch(`${triggerUrl}/trigger/album`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(serviceKey ? { "X-Service-Key": serviceKey } : {}),
-        },
-        body: JSON.stringify({ memory_id: memory._id.toString() }),
-      }).catch((err) => {
-        console.warn(`[AI Pipeline] Trigger notification on added media:`, err.message);
-      });
+      try {
+        await triggerAiPipeline(memory._id);
+        memory.status = "Processing";
+        memory.processingError = undefined;
+        await memory.save();
+        console.info(`[AI Pipeline] Trigger accepted after adding media to ${memory._id}`);
+      } catch (err) {
+        console.error(`[AI Pipeline] Trigger failed after adding media to ${memory._id}:`, err.message || err);
+        memory.status = "Failed";
+        memory.processingError = `AI trigger failed: ${(err.message || "Unknown trigger error").slice(0, 500)}`;
+        await memory.save();
+      }
 
       return res.json(memory);
     } catch (error) {
+      await cleanupUploadedAssets(uploadedAssets);
       console.error("Memory media upload failed:", error);
       return res.status(400).json({ message: error.message });
     }

@@ -1,4 +1,7 @@
 python-dotenv 
+requests
+flask
+celery
 
 pymongo
 geopy
@@ -14,9 +17,7 @@ open_clip_torch
 ultralytics
 insightface
 deepface
-
-paddleocr
-paddlepaddle
+tf-keras
 
 accelerate
 
@@ -24,3 +25,7 @@ fastapi
 uvicorn 
 hdbscan 
 neo4j
+
+paddleocr
+paddlepaddle
+

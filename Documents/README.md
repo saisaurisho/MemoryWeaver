@@ -6,6 +6,22 @@ The product is designed around a simple idea:
 
 **Memories should feel connected, not scattered.**
 
+## Local Development Setup
+
+Use Node.js `20.19+` (or `22.12+`) for the Vite frontend. Use Python `3.11.x` for the AI services.
+
+1. Install frontend dependencies and start the frontend from the repository root:
+   `npm install` then `npm run dev`
+2. Install backend dependencies and start Express:
+   `cd server`, `npm install`, then `npm run dev`
+3. Create the AI environment and install dependencies:
+   `cd AI`, `py -3.11 -m venv .venv`, `.venv\\Scripts\\Activate.ps1`, then `pip install -r requirements.txt`
+4. Configure server `.env` with `MONGODB_URI`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `JWT_SECRET`, `SERVICE_API_KEY`, and `PYTHON_TRIGGER_URL`.
+5. Configure AI `.env` with `API_BASE_URL`, `SERVICE_API_KEY`, and `CELERY_BROKER_URL`.
+6. Start the AI trigger service with `python trigger_service.py` and a separate Celery worker with `celery -A celery_app worker --loglevel=info --pool=solo`.
+
+The broker (RabbitMQ by default) and MongoDB must be running or remotely reachable. Never commit either `.env` file or real credentials.
+
 ---
 
 ## Current Product Experience

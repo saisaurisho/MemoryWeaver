@@ -88,6 +88,12 @@ const deleteDraftFiles = async (fileIds) => {
   });
 };
 
+const revokeObjectUrls = (files) => {
+  files.forEach((file) => {
+    if (file?.url) URL.revokeObjectURL(file.url);
+  });
+};
+
 // ── Google Identity / Picker scripts ─────────────────────────────────────────
 const loadGoogleScripts = () =>
   new Promise((resolve) => {
@@ -118,6 +124,7 @@ function AddMemoryModal({ isOpen, onClose, onAdd, selectedDraft }) {
   const { success, error } = useToast();
   const fileInputRef = useRef(null);
   const abortControllerRef = useRef(null);
+  const mediaFilesRef = useRef([]);
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -143,6 +150,14 @@ function AddMemoryModal({ isOpen, onClose, onAdd, selectedDraft }) {
   const [showDraftSaved, setShowDraftSaved] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
 
+  useEffect(() => {
+    mediaFilesRef.current = mediaFiles;
+  }, [mediaFiles]);
+
+  useEffect(() => {
+    return () => revokeObjectUrls(mediaFilesRef.current);
+  }, []);
+
   // Helper function to close the picker popup safely
   const closePickerPopup = () => {
     if (pickerPopupRef.current) {
@@ -160,6 +175,9 @@ function AddMemoryModal({ isOpen, onClose, onAdd, selectedDraft }) {
   useEffect(() => {
     if (isOpen) {
       if (selectedDraft) {
+        revokeObjectUrls(mediaFilesRef.current);
+        mediaFilesRef.current = [];
+        setMediaFiles([]);
         // Load selected draft
         const loadDraftFiles = async () => {
           setTitle(selectedDraft.title || "");
@@ -195,6 +213,8 @@ function AddMemoryModal({ isOpen, onClose, onAdd, selectedDraft }) {
       } else {
         // Reset for new draft
         setTimeout(() => {
+          revokeObjectUrls(mediaFilesRef.current);
+          mediaFilesRef.current = [];
           setCurrentDraftId(null);
           setTitle("");
           setDescription("");
@@ -212,6 +232,9 @@ function AddMemoryModal({ isOpen, onClose, onAdd, selectedDraft }) {
     } else {
       // Close picker popup when modal closes
       closePickerPopup();
+      revokeObjectUrls(mediaFilesRef.current);
+      mediaFilesRef.current = [];
+      setMediaFiles([]);
     }
   }, [isOpen, selectedDraft]);
 
@@ -305,9 +328,7 @@ function AddMemoryModal({ isOpen, onClose, onAdd, selectedDraft }) {
   const handleRemoveMediaFile = (id) => {
     setMediaFiles(prev => {
       const file = prev.find(f => f.id === id);
-      if (file?.url) {
-        URL.revokeObjectURL(file.url);
-      }
+      revokeObjectUrls(file ? [file] : []);
       return prev.filter(f => f.id !== id);
     });
     setUploadStatus(prev => {
@@ -692,9 +713,7 @@ function AddMemoryModal({ isOpen, onClose, onAdd, selectedDraft }) {
         });
 
         // Cleanup object URLs
-        mediaFiles.forEach(f => {
-          if (f.url) URL.revokeObjectURL(f.url);
-        });
+        revokeObjectUrls(mediaFiles);
 
         setTitle("");
         setDescription("");
@@ -1034,9 +1053,7 @@ function AddMemoryModal({ isOpen, onClose, onAdd, selectedDraft }) {
                 <button
                   type="button"
                   onClick={() => {
-                    mediaFiles.forEach(f => {
-                      if (f.url) URL.revokeObjectURL(f.url);
-                    });
+                    revokeObjectUrls(mediaFiles);
                     setMediaFiles([]);
                     setUploadStatus({});
                   }}
@@ -1362,4 +1379,3 @@ function AddMemoryModal({ isOpen, onClose, onAdd, selectedDraft }) {
 }
 
 export default AddMemoryModal;
-  

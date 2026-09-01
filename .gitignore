@@ -90,6 +90,7 @@ coverage/
 .eslintcache
 huggingface/
 .huggingface/
+**/memory.db/
 
 # ===========================================
 # Uploaded Files
@@ -172,3 +173,8 @@ images/
 *.jpeg
 *.png
 *.webp
+*.pt
+*.pth
+*.model
+!src/assets/*.png
+AI/assets/uniquepics_output.json

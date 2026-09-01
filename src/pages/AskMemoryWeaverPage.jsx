@@ -695,6 +695,9 @@ function AskMemoryWeaverPage() {
               <p style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginTop: "12px", maxWidth: "400px", lineHeight: "1.5" }}>
                 Ask MemoryWeaver to find specific moments, create videos from your favorite memories, or discover patterns you might have forgotten
               </p>
+              <p style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "12px" }}>
+                Preview mode: retrieval and video generation are currently simulated.
+              </p>
             </div>
           )}
 

@@ -5,8 +5,6 @@ import { seedUserData } from "../utils/seeder.js";
 
 dotenv.config();
 
-dotenv.config();
-
 const MONGODB_URI = process.env.MONGODB_URI;
 
 if (!MONGODB_URI) {
@@ -16,7 +14,6 @@ if (!MONGODB_URI) {
 const run = async () => {
   try {
     console.log("Connecting to MongoDB...");
-    console.log(MONGODB_URI);
     await mongoose.connect(MONGODB_URI);
     console.log("Connected successfully.");
 
@@ -24,14 +21,15 @@ const run = async () => {
     // Check if the user specified by the user exists
     let users = await User.find({});
 
-    const targetEmail = "saisaurish9@gmail.com";
+    const targetEmail = process.env.SEED_USER_EMAIL || "demo@memoryweaver.local";
+    const targetPassword = process.env.SEED_USER_PASSWORD || "change-me-development-only";
     let targetUser = users.find(u => u.email === targetEmail);
 
     if (!targetUser) {
       targetUser = await User.create({
         name: "Saisaurish",
         email: targetEmail,
-        password: "Qwertydbot@123"
+        password: targetPassword
       });
 
       users.push(targetUser);

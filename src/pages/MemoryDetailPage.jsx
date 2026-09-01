@@ -28,6 +28,12 @@ const getMediaTypeIcon = (media) => {
   return <FileImage size={20} />;
 };
 
+const revokeObjectUrls = (files) => {
+  files.forEach((file) => {
+    if (file?.url) URL.revokeObjectURL(file.url);
+  });
+};
+
 // ── small helpers ─────────────────────────────────────────────────────────
 function MetaRow({ label, value }) {
   return (
@@ -56,11 +62,20 @@ function MemoryDetailPage() {
   const [currentUserId, setCurrentUserId] = useState(null);
   const [showAddMedia, setShowAddMedia] = useState(false);
   const [addMediaFiles, setAddMediaFiles] = useState([]);
+  const addMediaFilesRef = useRef([]);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [uploadSuccess, setUploadSuccess] = useState("");
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [aiMetadataMap, setAiMetadataMap] = useState({});
+
+  useEffect(() => {
+    addMediaFilesRef.current = addMediaFiles;
+  }, [addMediaFiles]);
+
+  useEffect(() => {
+    return () => revokeObjectUrls(addMediaFilesRef.current);
+  }, []);
 
   useEffect(() => {
     const fetchMemoryData = async () => {
@@ -77,7 +92,8 @@ function MemoryDetailPage() {
           if (activeMemSpaceId) {
             const ppl = await peopleAPI.list(activeMemSpaceId);
             const filteredPeople = ppl.filter((p) =>
-              normalized.peopleIds?.includes(p.key)
+              normalized.peopleIds?.includes(p.key) &&
+              !/^unknown person/i.test((p?.name || "").trim())
             );
             setTaggedPeople(filteredPeople);
           } else {
@@ -151,6 +167,8 @@ function MemoryDetailPage() {
       const updated = await memoriesAPI.addMedia(id, addMediaFiles.map((entry) => entry.file));
       setMemory(normalizeMemoryRecord({ ...updated, id: updated._id || updated.id }));
       success(`${addMediaFiles.length} file${addMediaFiles.length !== 1 ? "s" : ""} added successfully.`);
+      revokeObjectUrls(addMediaFiles);
+      addMediaFilesRef.current = [];
       setAddMediaFiles([]);
       setTimeout(() => { setShowAddMedia(false); setUploadSuccess(""); }, 1500);
     } catch (err) {
@@ -394,7 +412,7 @@ function MemoryDetailPage() {
         <div style={{ background: "var(--bg-card)", border: "1px solid var(--border-color)", borderRadius: "16px", padding: "20px", marginBottom: "20px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
             <h3 style={{ margin: 0, fontSize: "15px", fontWeight: "700", color: "var(--text-primary)" }}>Add Media</h3>
-            <button onClick={() => { setShowAddMedia(false); setAddMediaFiles([]); }} style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer" }}>
+            <button onClick={() => { setShowAddMedia(false); revokeObjectUrls(addMediaFiles); addMediaFilesRef.current = []; setAddMediaFiles([]); }} style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer" }}>
               <X size={16} />
             </button>
           </div>
@@ -414,7 +432,7 @@ function MemoryDetailPage() {
             <div style={{ marginBottom: "12px" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
                 <span style={{ fontSize: "12px", fontWeight: "600", color: "var(--text-secondary)" }}>{addMediaFiles.length} file{addMediaFiles.length !== 1 ? "s" : ""} ready to upload</span>
-                <button onClick={() => setAddMediaFiles([])} style={{ background: "none", border: "none", color: "var(--text-muted)", fontSize: "11px", cursor: "pointer" }}>Clear</button>
+                <button onClick={() => { revokeObjectUrls(addMediaFiles); addMediaFilesRef.current = []; setAddMediaFiles([]); }} style={{ background: "none", border: "none", color: "var(--text-muted)", fontSize: "11px", cursor: "pointer" }}>Clear</button>
               </div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
                 {addMediaFiles.map(f => (

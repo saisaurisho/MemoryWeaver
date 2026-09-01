@@ -526,6 +526,37 @@ export const peopleAPI = {
   }
 };
 
+export const facesAPI = {
+  list: async (memSpaceId) => {
+    const token = getToken();
+    if (!memSpaceId) {
+      throw new Error("memSpaceId is required");
+    }
+
+    const response = await fetch(`${API_URL}/people/faces?memSpaceId=${encodeURIComponent(memSpaceId)}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    return handleResponse(response);
+  },
+
+  identify: async (clusterId, memSpaceId, payload) => {
+    const token = getToken();
+    if (!memSpaceId) {
+      throw new Error("memSpaceId is required");
+    }
+
+    const response = await fetch(`${API_URL}/people/faces/${encodeURIComponent(clusterId)}/identify?memSpaceId=${encodeURIComponent(memSpaceId)}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify(payload)
+    });
+    return handleResponse(response);
+  }
+};
+
 export const placesAPI = {
   list: async (memSpaceId) => {
     const token = getToken();

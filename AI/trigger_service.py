@@ -31,9 +31,21 @@ def trigger_album():
     if not memory_id:
         return jsonify({"message": "memory_id is required"}), 400
 
-    process_album.delay(memory_id)
+    try:
+        task = process_album.delay(memory_id)
+    except Exception as exc:
+        app.logger.error(
+            "Celery dispatch failed for memory_id=%s; error_type=%s",
+            memory_id,
+            type(exc).__name__,
+        )
+        return jsonify({"message": "Pipeline dispatch failed"}), 503
 
-    return jsonify({"message": "Pipeline triggered", "memory_id": memory_id}), 202
+    return jsonify({
+        "message": "Pipeline triggered",
+        "memory_id": memory_id,
+        "task_id": getattr(task, "id", None),
+    }), 202
 
 
 if __name__ == "__main__":
