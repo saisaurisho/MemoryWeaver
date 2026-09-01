@@ -136,4 +136,18 @@ router.put("/memories/:id/status", protectService, async (req, res) => {
   }
 });
 
+// @desc    Get list of existing processed image IDs for a memory
+// @route   GET /api/internal/memories/:id/processed-image-ids
+// @access  Service key required
+router.get("/memories/:id/processed-image-ids", protectService, async (req, res) => {
+  const { id } = req.params;
+  try {
+    const existingDocs = await ImageMetadata.find({ memoryId: id }).select("imageId");
+    const imageIds = existingDocs.map((doc) => doc.imageId);
+    return res.json({ memoryId: id, processedImageIds: imageIds });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
 export default router;

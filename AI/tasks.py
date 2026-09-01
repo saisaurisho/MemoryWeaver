@@ -11,12 +11,12 @@ from celery_app import celery_app
 try:
     from pipelines.cluster import select_best_images
     from extractors.agent import analyze_image
-    from core.mongo_client import fetch_album_media, save_image_metadata, update_memory_status
+    from core.mongo_client import fetch_album_media, save_image_metadata, update_memory_status, fetch_processed_image_ids
     from pipelines.video_tasks import process_video_from_url
 except ImportError:
     from cluster import select_best_images
     from agent import analyze_image
-    from mongo_client import fetch_album_media, save_image_metadata, update_memory_status
+    from mongo_client import fetch_album_media, save_image_metadata, update_memory_status, fetch_processed_image_ids
     from video_tasks import process_video_from_url
 
 
@@ -65,10 +65,20 @@ def process_album(self, memory_id):
         processed_images = 0
         total_images = len(selected_images)
 
+        # Check existing processed image IDs to avoid redundant re-processing
+        existing_processed_ids = fetch_processed_image_ids(memory_id)
+        if len(existing_processed_ids) > 0:
+            print(f"[process_album] Found {len(existing_processed_ids)} already-processed images in MongoDB for {memory_id}.")
+
         # Stage 2: Deep multimodal extraction for selected images
         for idx, item in enumerate(selected_images, start=1):
             image_id = item["id"]
             image_url = item["path"]
+
+            if image_id in existing_processed_ids:
+                print(f"[process_album] Skipping image {idx}/{total_images} ({image_id}) - metadata already saved!")
+                processed_images += 1
+                continue
 
             print(f"[process_album] Analyzing image {idx}/{total_images}: {image_id}")
             try:

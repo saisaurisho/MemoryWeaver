@@ -9,15 +9,15 @@ This directory contains the background AI processing pipeline, machine learning 
 ```
 AI/
 ├── trigger_service.py         # Flask HTTP Webhook Service (Port 6001)
-├── celery_app.py              # Celery broker configuration & tasks registration
+├── celery_app.py              # Celery broker configuration & task registration
 ├── tasks.py                   # Main task orchestrator (process_album)
-├── .env                       # Environment configuration (API_BASE_URL, SERVICE_API_KEY)
 ├── requirements.txt           # Python dependencies
+├── README.md                  # Engine documentation
 │
 ├── core/                      # Core infrastructure & client libraries
 │   ├── mongo_client.py        # Service-to-service REST client for Node.js API
 │   ├── image_loader.py        # In-memory PIL / OpenCV buffer decoders
-│   └── db.py                  # PyMongo and Milvus Lite clients
+│   └── db.py                  # PyMongo and Milvus Lite clients (with fallback & locking)
 │
 ├── extractors/                # Specialized Multimodal Vision Extractors
 │   ├── agent.py               # 7-model master extractor for single images
@@ -30,14 +30,15 @@ AI/
 │   └── aesthetic.py           # LAION aesthetic predictor
 │
 ├── pipelines/                 # Multi-Item Processing & Deduplication Pipelines
-│   ├── cluster.py             # Cosine similarity clustering & top 40% photo selection
+│   ├── cluster.py             # Cosine similarity clustering & photo selection
 │   ├── embed_cluster.py       # OpenCLIP batch embedding & dedup grouping
-│   ├── video_tasks.py         # Transient video stream frame sampling & analysis
-│   └── video_pipeline.py      # Core video frame extraction & aggregation logic
+│   ├── video_tasks.py         # Cloudinary smart frame extraction & URL task runner
+│   └── video_pipeline.py      # Core video timestamp sampling, candidate pre-dedup & face tracking
 │
 ├── models/                    # Model weights and persistent vector storage
 │   ├── yolo11n.pt             # YOLOv11 nano model weights
 │   ├── sa_0_4_vit_b_32_linear.pth # Aesthetic linear predictor weights
+│   ├── florence2-base/        # Local Florence-2 model weights directory
 │   ├── embeddings.npy         # Pre-computed vectors
 │   └── memory.db/             # Milvus Lite vector database
 │
@@ -48,10 +49,11 @@ AI/
 │   ├── metadata_pipeline.py   # Standalone CLI extractor
 │   └── download_florence.py   # Florence-2 local downloader
 │
-└── assets/                    # Sample test media and outputs
-    ├── video1.mp4
-    ├── images/
-    └── uniquepics_output.json
+├── assets/                    # Sample test media and outputs
+│   └── video1.mp4
+│
+└── tests/                     # Automated Test Suites
+    └── test_video_pipeline.py # Unit tests for video face tracking and pre-deduplication
 ```
 
 ---
