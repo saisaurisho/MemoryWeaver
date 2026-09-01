@@ -5,7 +5,7 @@ import { protectService } from "../middleware/auth.js";
 import ImageMetadata from "../models/ImageMetadata.js";
 const router = express.Router();
 
-// @desc    Get {id, url} for every image in a memory/album — service-to-service only
+// @desc    Get {id, url, resourceType, mimeType, caption} for every media item in a memory — service-to-service only
 // @route   GET /api/internal/memories/:id/media-list
 // @access  Service key required
 router.get("/memories/:id/media-list", protectService, async (req, res) => {
@@ -17,17 +17,29 @@ router.get("/memories/:id/media-list", protectService, async (req, res) => {
       return res.status(404).json({ message: "Memory not found" });
     }
 
-    const allMedia = memory.timeline?.flatMap((t) => t.media || []) || [];
+    // Canonical source of uploaded media is memory.media
+    const allMedia = Array.isArray(memory.media) && memory.media.length > 0
+      ? memory.media
+      : (memory.timeline?.flatMap((t) => t.media || []) || []);
 
-    const imageList = allMedia
+    const mediaList = allMedia
       .filter((m) => m.url)
-      .map((m) => ({ id: m.id, url: m.url }));
+      .map((m) => ({
+        id: m.id,
+        url: m.url,
+        thumbnailUrl: m.thumbnailUrl || "",
+        resourceType: m.resourceType || (m.mimeType?.startsWith("video/") ? "video" : "image"),
+        mimeType: m.mimeType || "",
+        caption: m.caption || "",
+        capturedAt: m.capturedAt || m.timestamp || "",
+      }));
 
     return res.json({
       albumName: memory.title,
       userId: memory.userId,
       memSpaceId: memory.memSpaceId,
-      images: imageList,
+      images: mediaList, // Keep property name 'images' for backwards-compatibility with mongo_client.py
+      media: mediaList,
     });
   } catch (error) {
     res.status(500).json({ message: error.message });

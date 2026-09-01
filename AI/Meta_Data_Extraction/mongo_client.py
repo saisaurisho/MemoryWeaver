@@ -1,14 +1,17 @@
 import os
 import requests
+from dotenv import load_dotenv
+
+load_dotenv()
 
 API_BASE_URL = os.environ.get("API_BASE_URL", "http://localhost:5000/api")
-SERVICE_API_KEY = os.environ.get("SERVICE_API_KEY")
 
 
 def _headers():
-    if not SERVICE_API_KEY:
+    service_key = os.environ.get("SERVICE_API_KEY")
+    if not service_key:
         raise RuntimeError("SERVICE_API_KEY is not set in the environment")
-    return {"X-Service-Key": SERVICE_API_KEY}
+    return {"X-Service-Key": service_key}
 
 
 def fetch_album_media(memory_id):

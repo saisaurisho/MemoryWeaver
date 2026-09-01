@@ -418,6 +418,14 @@ export const memoriesAPI = {
       body: JSON.stringify({ restrictedUsers })
     });
     return handleResponse(response);
+  },
+
+  getAIMetadata: async (id) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/memories/${id}/ai-metadata`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    return handleResponse(response);
   }
 };
 

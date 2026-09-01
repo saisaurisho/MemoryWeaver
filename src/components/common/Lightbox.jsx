@@ -17,6 +17,7 @@ function Lightbox({
   totalItems,
   allItems,
   onThumbnailClick,
+  aiMetadataMap = {},
 }) {
   const [deleting, setDeleting] = useState(false);
   const [mediaError, setMediaError] = useState(false);
@@ -1084,49 +1085,129 @@ function Lightbox({
         </div>
 
         {/* â”€â”€ INFO PANEL â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
-        {showInfoPanel && (
-          <div
-            style={{
-              position: "absolute",
-              top: "68px",
-              right: "20px",
-              width: "280px",
-              background: "rgba(8,8,12,0.96)",
-              backdropFilter: "blur(16px)",
-              WebkitBackdropFilter: "blur(16px)",
-              border: "1px solid rgba(255,255,255,0.14)",
-              borderRadius: "12px",
-              padding: "16px",
-              zIndex: 40,
-              boxShadow: "0 12px 40px rgba(0,0,0,0.5)",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "12px" }}>
-              <h4 style={{ margin: 0, fontSize: "13px", fontWeight: "700", color: "#fff" }}>Media Info</h4>
-              <button
-                onClick={() => setShowInfoPanel(false)}
-                style={{ background: "none", border: "none", color: "rgba(255,255,255,0.5)", cursor: "pointer", padding: "2px" }}
-              >
-                <X size={14} />
-              </button>
+        {/* ── INFO PANEL ──────────────────────────────────────────────────────── */}
+        {showInfoPanel && (() => {
+          const itemAIMeta = item?.id ? aiMetadataMap[item.id] : null;
+          const objectsList = itemAIMeta?.objects?.objects || [];
+          const facesList = itemAIMeta?.faces?.faces || [];
+          const emotionsList = itemAIMeta?.emotions?.emotions || [];
+          const ocrList = itemAIMeta?.ocr?.text || [];
+          const aiCaption = itemAIMeta?.caption?.caption || "";
+          const aestheticScore = itemAIMeta?.aesthetic?.score;
+
+          return (
+            <div
+              style={{
+                position: "absolute",
+                top: "68px",
+                right: "20px",
+                width: "320px",
+                maxHeight: "calc(100vh - 160px)",
+                overflowY: "auto",
+                background: "rgba(10,10,16,0.96)",
+                backdropFilter: "blur(16px)",
+                WebkitBackdropFilter: "blur(16px)",
+                border: "1px solid rgba(255,255,255,0.14)",
+                borderRadius: "12px",
+                padding: "16px",
+                zIndex: 40,
+                boxShadow: "0 12px 40px rgba(0,0,0,0.5)",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "12px" }}>
+                <h4 style={{ margin: 0, fontSize: "14px", fontWeight: "700", color: "#fff" }}>Media Information</h4>
+                <button
+                  onClick={() => setShowInfoPanel(false)}
+                  style={{ background: "none", border: "none", color: "rgba(255,255,255,0.5)", cursor: "pointer", padding: "2px" }}
+                >
+                  <X size={14} />
+                </button>
+              </div>
+
+              {/* Standard Properties */}
+              <div style={{ display: "flex", flexDirection: "column", gap: "8px", fontSize: "12px" }}>
+                {[
+                  ["Type",     getMediaTypeLabel(item)],
+                  ["Filename", item.caption || item.originalname],
+                  ["MIME",     item.mimeType],
+                  ["Source",   item.source],
+                  ["Captured", item.capturedAt ? new Date(item.capturedAt).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : null],
+                  ["Camera",   item.cameraMake ? `${item.cameraMake} ${item.cameraModel || ""}`.trim() : null],
+                  ["GPS",      item.gps ? `${item.gps.lat}, ${item.gps.lng}` : null],
+                  ["Duration", kind === "video" && duration > 0 ? formatTime(duration) : null],
+                ].filter(([, v]) => v).map(([label, value]) => (
+                  <div key={label} style={{ display: "flex", justifyContent: "space-between", gap: "8px" }}>
+                    <span style={{ color: "rgba(255,255,255,0.55)", flexShrink: 0 }}>{label}:</span>
+                    <span style={{ color: "#fff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "right" }}>{value}</span>
+                  </div>
+                ))}
+              </div>
+
+              {/* AI Intelligence Section */}
+              <div style={{ marginTop: "16px", paddingTop: "12px", borderTop: "1px solid rgba(255,255,255,0.1)" }}>
+                <h5 style={{ margin: "0 0 8px 0", fontSize: "12px", fontWeight: "700", color: "var(--accent-primary, #a855f7)", textTransform: "uppercase", letterSpacing: "0.5px" }}>
+                  AI Analysis
+                </h5>
+
+                {itemAIMeta ? (
+                  <div style={{ display: "flex", flexDirection: "column", gap: "10px", fontSize: "12px" }}>
+                    {aiCaption && (
+                      <div>
+                        <span style={{ color: "rgba(255,255,255,0.55)", display: "block", marginBottom: "2px" }}>Caption:</span>
+                        <p style={{ margin: 0, color: "#fff", background: "rgba(255,255,255,0.06)", padding: "6px 8px", borderRadius: "6px", fontSize: "11px", lineHeight: "1.4" }}>
+                          {aiCaption}
+                        </p>
+                      </div>
+                    )}
+
+                    {objectsList.length > 0 && (
+                      <div>
+                        <span style={{ color: "rgba(255,255,255,0.55)", display: "block", marginBottom: "4px" }}>Objects Detected:</span>
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>
+                          {Array.from(new Set(objectsList.map(o => o.name))).slice(0, 10).map((obj, i) => (
+                            <span key={i} style={{ background: "rgba(124,58,237,0.2)", border: "1px solid rgba(124,58,237,0.4)", color: "#d8b4fe", padding: "2px 6px", borderRadius: "4px", fontSize: "10px" }}>
+                              {obj}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {(facesList.length > 0 || emotionsList.length > 0) && (
+                      <div style={{ display: "flex", justifyContent: "space-between", gap: "8px" }}>
+                        <span style={{ color: "rgba(255,255,255,0.55)" }}>Faces & Mood:</span>
+                        <span style={{ color: "#fff" }}>
+                          {facesList.length} face{facesList.length !== 1 ? "s" : ""}
+                          {emotionsList[0] ? ` (${emotionsList[0].emotion})` : ""}
+                        </span>
+                      </div>
+                    )}
+
+                    {ocrList.length > 0 && (
+                      <div>
+                        <span style={{ color: "rgba(255,255,255,0.55)", display: "block", marginBottom: "2px" }}>Detected Text (OCR):</span>
+                        <p style={{ margin: 0, color: "rgba(255,255,255,0.85)", fontSize: "11px", fontStyle: "italic" }}>
+                          "{ocrList.map(t => t.text).slice(0, 3).join(", ")}"
+                        </p>
+                      </div>
+                    )}
+
+                    {aestheticScore !== undefined && aestheticScore !== null && (
+                      <div style={{ display: "flex", justifyContent: "space-between", gap: "8px" }}>
+                        <span style={{ color: "rgba(255,255,255,0.55)" }}>Aesthetic Score:</span>
+                        <span style={{ color: "#22c55e", fontWeight: "600" }}>{aestheticScore} / 10</span>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <p style={{ margin: 0, color: "rgba(255,255,255,0.4)", fontSize: "11px", fontStyle: "italic" }}>
+                    AI analysis is processing or not yet generated for this item.
+                  </p>
+                )}
+              </div>
             </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: "8px", fontSize: "12px" }}>
-              {[
-                ["Type",     getMediaTypeLabel(item)],
-                ["Filename", item.caption],
-                ["MIME",     item.mimeType],
-                ["Source",   item.source],
-                ["Added",    item.timestamp ? new Date(item.timestamp).toLocaleDateString() : null],
-                ["Duration", kind === "video" && duration > 0 ? formatTime(duration) : null],
-              ].filter(([, v]) => v).map(([label, value]) => (
-                <div key={label} style={{ display: "flex", justifyContent: "space-between", gap: "8px" }}>
-                  <span style={{ color: "rgba(255,255,255,0.55)", flexShrink: 0 }}>{label}:</span>
-                  <span style={{ color: "#fff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "right" }}>{value}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+          );
+        })()}
 
       </div>
     </div>

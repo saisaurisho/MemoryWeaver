@@ -7,9 +7,24 @@ const MediaItemSchema = new mongoose.Schema({
   publicId: String,
   caption: String,
   source: String,
+  sourceMediaId: String, // Upstream ID (e.g. Google Photos media ID)
   timestamp: String,
+  capturedAt: String, // ISO timestamp of actual capture (from EXIF / creationTime)
+  importedAt: String, // ISO timestamp of ingestion into MemoryWeaver
   mimeType: String, // Store MIME type for media-aware rendering
   resourceType: String, // Store Cloudinary resource type (image, video, raw)
+  locationSource: {
+    type: String,
+    enum: ["exif", "video_metadata", "event_context", "user_confirmed", "unknown"],
+    default: "unknown",
+  },
+  locationName: String,
+  gps: {
+    lat: Number,
+    lng: Number,
+  },
+  cameraMake: String,
+  cameraModel: String,
 });
 
 const TimelineEventSchema = new mongoose.Schema({

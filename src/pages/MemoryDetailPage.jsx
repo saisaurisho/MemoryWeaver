@@ -60,6 +60,7 @@ function MemoryDetailPage() {
   const [uploadError, setUploadError] = useState("");
   const [uploadSuccess, setUploadSuccess] = useState("");
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const [aiMetadataMap, setAiMetadataMap] = useState({});
 
   useEffect(() => {
     const fetchMemoryData = async () => {
@@ -85,6 +86,16 @@ function MemoryDetailPage() {
         } catch (peopleErr) {
           console.error("Failed to fetch tagged people", peopleErr);
           setTaggedPeople([]);
+        }
+
+        try {
+          const aiData = await memoriesAPI.getAIMetadata(id);
+          if (aiData && aiData.byImageId) {
+            setAiMetadataMap(aiData.byImageId);
+          }
+        } catch (aiErr) {
+          // Graceful handling when AI metadata is not yet generated
+          console.log("AI metadata currently unavailable for memory:", id);
         }
 
 
@@ -705,6 +716,7 @@ function MemoryDetailPage() {
         totalItems={allMedia.length}
         allItems={allMedia}
         onThumbnailClick={setSelectedIndex}
+        aiMetadataMap={aiMetadataMap}
       />
 
       {showAccessModal && (

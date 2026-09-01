@@ -1,7 +1,7 @@
 import json
 
 from embed import generate_embedding
-from image_captioning import generate_caption
+from caption import generate_caption
 from yolo import detect_objects
 from facedemo import detect_faces
 from deepFace import detect_emotions

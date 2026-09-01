@@ -567,47 +567,88 @@ function AddMemoryModal({ isOpen, onClose, onAdd, selectedDraft }) {
     setSubmitSuccess(false);
 
     try {
-      const formData = new FormData();
-      formData.append("album", title.trim());
-      formData.append("title", title.trim());
-      formData.append("description", description.trim());
-      formData.append("memSpaceId", activeMemSpaceId);
-
-      mediaFiles.forEach(mf => {
-        formData.append(mf.source === "Google Photos" ? "googleMedia" : "media", mf.file, mf.name);
-      });
-
-      const googleMediaMetadata = mediaFiles
-        .filter(mf => mf.source === "Google Photos")
-        .map(mf => ({
-          filename: mf.name,
-          creationTime: mf.creationTime || null,
-        }));
-      formData.append("googleMediaMetadata", JSON.stringify(googleMediaMetadata));
-
-      // Add tags if any Google Photos
-      const googleCount = mediaFiles.filter(f => f.source === "Google Photos").length;
-      if (googleCount > 0) {
-        formData.append("tags", JSON.stringify(["Google Photos"]));
+      const CHUNK_SIZE = 25;
+      const chunks = [];
+      for (let i = 0; i < mediaFiles.length; i += CHUNK_SIZE) {
+        chunks.push(mediaFiles.slice(i, i + CHUNK_SIZE));
       }
 
       const token = localStorage.getItem("token");
       abortControllerRef.current = new AbortController();
 
-      const response = await fetch(`${API_BASE_URL}/api/memories/upload`, {
-        method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        body: formData,
-        signal: abortControllerRef.current.signal,
-      });
+      let currentMemory = null;
+      const totalChunks = chunks.length;
 
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.message || `Upload failed (${response.status})`);
+      for (let cIdx = 0; cIdx < totalChunks; cIdx++) {
+        const chunk = chunks[cIdx];
+        if (totalChunks > 1) {
+          setSubmitError(`Uploading batch ${cIdx + 1}/${totalChunks}...`);
+        }
+
+        const formData = new FormData();
+
+        if (cIdx === 0) {
+          // First chunk creates the Memory
+          formData.append("album", title.trim());
+          formData.append("title", title.trim());
+          formData.append("description", description.trim());
+          formData.append("memSpaceId", activeMemSpaceId);
+
+          chunk.forEach(mf => {
+            formData.append(mf.source === "Google Photos" ? "googleMedia" : "media", mf.file, mf.name);
+          });
+
+          const googleMediaMetadata = chunk
+            .filter(mf => mf.source === "Google Photos")
+            .map(mf => ({
+              filename: mf.name,
+              creationTime: mf.creationTime || null,
+              sourceMediaId: mf.id?.replace(/^gpicker-/, "") || null,
+            }));
+          formData.append("googleMediaMetadata", JSON.stringify(googleMediaMetadata));
+
+          const googleCount = chunk.filter(f => f.source === "Google Photos").length;
+          if (googleCount > 0) {
+            formData.append("tags", JSON.stringify(["Google Photos"]));
+          }
+
+          const response = await fetch(`${API_BASE_URL}/api/memories/upload`, {
+            method: "POST",
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+            body: formData,
+            signal: abortControllerRef.current.signal,
+          });
+
+          if (!response.ok) {
+            const errorData = await response.json().catch(() => ({}));
+            throw new Error(errorData.message || `Upload failed on batch 1 (${response.status})`);
+          }
+
+          currentMemory = await response.json();
+        } else {
+          // Subsequent chunks append media to the existing Memory
+          chunk.forEach(mf => {
+            formData.append("media", mf.file, mf.name);
+          });
+
+          const response = await fetch(`${API_BASE_URL}/api/memories/${currentMemory._id}/media`, {
+            method: "POST",
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+            body: formData,
+            signal: abortControllerRef.current.signal,
+          });
+
+          if (!response.ok) {
+            const errorData = await response.json().catch(() => ({}));
+            throw new Error(errorData.message || `Upload failed on batch ${cIdx + 1} (${response.status})`);
+          }
+
+          currentMemory = await response.json();
+        }
       }
 
-      const saved = await response.json();
-
+      const saved = currentMemory;
+      setSubmitError("");
       setSubmitSuccess(true);
 
       // Clean up the draft immediately from localStorage and IndexedDB

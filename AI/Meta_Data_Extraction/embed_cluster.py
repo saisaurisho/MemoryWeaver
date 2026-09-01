@@ -48,6 +48,13 @@ def generate_embeddings_for_album(memory_id):
 
         image_id = item["id"]
         image_url = item["url"]
+        resource_type = item.get("resourceType", "")
+        mime_type = item.get("mimeType", "")
+        
+        # Skip video items — they are handled by video_tasks.py
+        if resource_type == "video" or mime_type.startswith("video/") or any(image_url.lower().endswith(ext) for ext in [".mp4", ".mov", ".avi", ".mkv", ".webm"]):
+            print(f"Skipping video item in image clustering: {image_id}")
+            continue
 
         try:
             image = load_image(image_url)
