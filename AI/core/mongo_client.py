@@ -1,4 +1,5 @@
 import os
+
 import requests
 from dotenv import load_dotenv
 
@@ -42,20 +43,28 @@ def save_image_metadata(user_id, memory_id, image_id, url, metadata):
         "url": url,
         "metadata": metadata,
     }
-    response = requests.post(url_endpoint, json=payload, headers=_headers(), timeout=30)
-    response.raise_for_status()
-    return response.json()
+    try:
+        response = requests.post(url_endpoint, json=payload, headers=_headers(), timeout=30)
+        response.raise_for_status()
+        return response.json()
+    except Exception as err:
+        print(f"[mongo_client] Warning: Failed to persist image metadata for {image_id} ({err})")
+        return {"imageId": image_id, "warning": str(err)}
 
 
 def update_memory_status(memory_id, status, error_message=None):
     url_endpoint = f"{API_BASE_URL}/internal/memories/{memory_id}/status"
     payload = {
         "status": status,
-        "errorMessage": error_message
+        "errorMessage": error_message,
     }
-    response = requests.put(url_endpoint, json=payload, headers=_headers(), timeout=15)
-    response.raise_for_status()
-    return response.json()
+    try:
+        response = requests.put(url_endpoint, json=payload, headers=_headers(), timeout=15)
+        response.raise_for_status()
+        return response.json()
+    except Exception as err:
+        print(f"[mongo_client] Warning: Failed to update memory status for {memory_id} ({err})")
+        return {"status": status, "warning": str(err)}
 
 
 def save_uniquepics_result(user_id, mem_space_id, album_name, images):
@@ -70,33 +79,82 @@ def save_uniquepics_result(user_id, mem_space_id, album_name, images):
         "albumName": album_name,
         "images": images,
     }
+    try:
+        response = requests.post(url, json=payload, headers=_headers(), timeout=15)
+        response.raise_for_status()
+        return response.json()
+    except Exception as err:
+        print(f"[mongo_client] Warning: Failed to save uniquepics for {album_name} ({err})")
+        return {"albumName": album_name, "warning": str(err)}
 
-    response = requests.post(url, json=payload, headers=_headers(), timeout=15)
-    response.raise_for_status()
 
-    return response.json()
-
-
-def update_document_status(document_id, status, extraction_status=None, extracted_text=None, page_count=None, pages=None, chunks=None, normalization_status=None, chunking_status=None, ocr_status=None, detected_scanned=None, ocr_pages=None, embedding_status=None, index_status=None, indexed_chunk_count=None, embedding_dimension=None, error_message=None):
+def update_document_status(
+    document_id,
+    status,
+    extraction_status=None,
+    extracted_text=None,
+    page_count=None,
+    pages=None,
+    chunks=None,
+    normalization_status=None,
+    chunking_status=None,
+    ocr_status=None,
+    detected_scanned=None,
+    ocr_pages=None,
+    embedding_status=None,
+    index_status=None,
+    indexed_chunk_count=None,
+    embedding_dimension=None,
+    error_message=None,
+):
     url_endpoint = f"{API_BASE_URL}/internal/documents/{document_id}/status"
     payload = {"status": status, "errorMessage": error_message}
-    optional_fields = {
-        "extractionStatus": extraction_status,
-        "extractedText": extracted_text,
-        "pageCount": page_count,
-        "pages": pages,
-        "chunks": chunks,
-        "normalizationStatus": normalization_status,
-        "chunkingStatus": chunking_status,
-        "ocrStatus": ocr_status,
-        "detectedScanned": detected_scanned,
-        "ocrPages": ocr_pages,
-        "embeddingStatus": embedding_status,
-        "indexStatus": index_status,
-        "indexedChunkCount": indexed_chunk_count,
-        "embeddingDimension": embedding_dimension,
-    }
-    payload.update({key: value for key, value in optional_fields.items() if value is not None})
-    response = requests.put(url_endpoint, json=payload, headers=_headers(), timeout=30)
-    response.raise_for_status()
-    return response.json()
+    if extraction_status is not None:
+        payload["extractionStatus"] = extraction_status
+    if extracted_text is not None:
+        payload["extractedText"] = extracted_text
+    if page_count is not None:
+        payload["pageCount"] = page_count
+    if pages is not None:
+        payload["pages"] = pages
+    if chunks is not None:
+        payload["chunks"] = chunks
+    if normalization_status is not None:
+        payload["normalizationStatus"] = normalization_status
+    if chunking_status is not None:
+        payload["chunkingStatus"] = chunking_status
+    if ocr_status is not None:
+        payload["ocrStatus"] = ocr_status
+    if detected_scanned is not None:
+        payload["detectedScanned"] = detected_scanned
+    if ocr_pages is not None:
+        payload["ocrPages"] = ocr_pages
+    if embedding_status is not None:
+        payload["embeddingStatus"] = embedding_status
+    if index_status is not None:
+        payload["indexStatus"] = index_status
+    if indexed_chunk_count is not None:
+        payload["indexedChunkCount"] = indexed_chunk_count
+    if embedding_dimension is not None:
+        payload["embeddingDimension"] = embedding_dimension
+    try:
+        response = requests.put(url_endpoint, json=payload, headers=_headers(), timeout=30)
+        response.raise_for_status()
+        return response.json()
+    except Exception as err:
+        print(f"[mongo_client] Warning: Failed to update document status for {document_id} ({err})")
+        return {"documentId": document_id, "status": status, "warning": str(err)}
+
+
+def fetch_processed_image_ids(memory_id):
+    """
+    Returns a set of imageIds that already have metadata stored in MongoDB.
+    """
+    url = f"{API_BASE_URL}/internal/memories/{memory_id}/processed-image-ids"
+    try:
+        response = requests.get(url, headers=_headers(), timeout=15)
+        if response.status_code == 200:
+            return set(response.json().get("processedImageIds", []))
+    except Exception as err:
+        print(f"[mongo_client] Warning: Failed to fetch processed image IDs: {err}")
+    return set()

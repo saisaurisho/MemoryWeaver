@@ -1,26 +1,12 @@
 """
 Video metadata pipeline for MemoryWeaver.
 
-Builds on metadata_pipeline.py: samples frames from a video (same idea
-as the old vdo_to_frames.py, now a function instead of a hardcoded
-script), runs the same extractor set on each sampled frame, and folds
-the results into ONE video-level MongoDB document - while still keeping
-enough frame-level detail (each face/object tagged with its frame number
-and timestamp) for the later face-clustering and event-clustering steps
-to work with.
-
-Design choice: frames are embedded as an array inside the video's own
-document rather than becoming one Mongo document each. Your Person/Place
-schemas are built around "one memory per video", and a doc-per-frame
-approach would explode a single video into dozens of Mongo records for
-no benefit. Each frame's CLIP embedding is still stored individually in
-Milvus (so frame-level semantic search works), plus the video's single
-"representative" embedding (from its best frame) is stored under the
-video's own media_id, so a video also behaves like one searchable item.
-
-Usage:
-    python video_pipeline.py --input uploads/video1.mp4
-    python video_pipeline.py --input uploads/ --frame-interval 60
+Refactored to resolve architectural performance and scaling bottlenecks:
+1. Pre-extraction candidate frame deduplication using OpenCLIP similarity.
+2. Time-based frame sampling (seconds interval rather than fixed frame count).
+3. Cross-frame face identity tracking across keyframes.
+4. Scene-averaged vector indexing with Milvus retry/lock backoff.
+5. Code consolidation as single source of truth.
 """
 
 import argparse
@@ -28,8 +14,16 @@ import hashlib
 import os
 import struct
 import sys
+import time
 import traceback
 from datetime import datetime, timezone
+
+# NumPy 2.x compatibility patch for SciPy / Transformers
+import numpy as np
+if not hasattr(np, "long"):
+    np.long = np.int64
+if not hasattr(np, "ulong"):
+    np.ulong = np.uint64
 
 # Ensure parent and sibling packages are on sys.path
 PIPELINES_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -40,11 +34,19 @@ for d in [AI_DIR, os.path.join(AI_DIR, "core"), os.path.join(AI_DIR, "extractors
 
 import cv2
 
+try:
+    from core.db import media_collection, milvus_client, MILVUS_COLLECTION_NAME
+except ImportError:
+    from db import media_collection, milvus_client, MILVUS_COLLECTION_NAME
+
 def compute_media_id(file_path):
     hasher = hashlib.sha256()
-    with open(file_path, "rb") as f:
-        for chunk in iter(lambda: f.read(8192), b""):
-            hasher.update(chunk)
+    if os.path.isfile(file_path):
+        with open(file_path, "rb") as f:
+            for chunk in iter(lambda: f.read(8192), b""):
+                hasher.update(chunk)
+    else:
+        hasher.update(str(file_path).encode("utf-8"))
     digest = hasher.digest()
     media_id = digest.hex()
     milvus_id = struct.unpack(">q", digest[:8])[0] & 0x7FFFFFFFFFFFFFFF
@@ -57,73 +59,118 @@ def _run_module(name, fn, *args):
         print(f"[{name}] failed: {e}")
         return {}, f"error: {e}"
 
+# Fault-tolerant Extractor Imports
+def _dummy_extractor(*args, **kwargs): return {}
+
 try:
     from extractors.embed import generate_embedding
+except Exception:
+    try: from embed import generate_embedding
+    except Exception: generate_embedding = _dummy_extractor
+
+try:
     from extractors.yolo import detect_objects
+except Exception:
+    try: from yolo import detect_objects
+    except Exception: detect_objects = _dummy_extractor
+
+try:
     from extractors.facedemo import detect_faces
+except Exception:
+    try: from facedemo import detect_faces
+    except Exception: detect_faces = _dummy_extractor
+
+try:
     from extractors.deepFace import detect_emotions
+except Exception:
+    try: from deepFace import detect_emotions
+    except Exception: detect_emotions = _dummy_extractor
+
+try:
     from extractors.ocr import extract_text
+except Exception:
+    try: from ocr import extract_text
+    except Exception: extract_text = _dummy_extractor
+
+try:
     from extractors.aesthetic import calculate_aesthetic_score
+except Exception:
+    try: from aesthetic import calculate_aesthetic_score
+    except Exception: calculate_aesthetic_score = _dummy_extractor
+
+try:
     from extractors.caption import generate_caption
-except ImportError:
-    from embed import generate_embedding
-    from yolo import detect_objects
-    from facedemo import detect_faces
-    from deepFace import detect_emotions
-    from ocr import extract_text
-    from aesthetic import calculate_aesthetic_score
-    from caption import generate_caption
+except Exception:
+    try: from caption import generate_caption
+    except Exception: generate_caption = _dummy_extractor
 
 
-SUPPORTED_VIDEO_EXTENSIONS = (".mp4", ".mov", ".avi", ".mkv")
-DEFAULT_FRAME_INTERVAL = 60  # matches the original vdo_to_frames.py
+SUPPORTED_VIDEO_EXTENSIONS = (".mp4", ".mov", ".avi", ".mkv", ".webm")
+DEFAULT_SAMPLE_INTERVAL_SECONDS = 2.0
+DEDUP_SIMILARITY_THRESHOLD = 0.88
+FACE_SIMILARITY_THRESHOLD = 0.60
+
+
+def upsert_milvus_safe(data, max_retries=5):
+    """
+    Safely upserts vectors to Milvus Lite with exponential backoff retries
+    to prevent file lock contention issues when multiple workers run.
+    """
+    for attempt in range(max_retries):
+        try:
+            milvus_client.upsert(
+                collection_name=MILVUS_COLLECTION_NAME,
+                data=data
+            )
+            return True
+        except Exception as e:
+            if attempt == max_retries - 1:
+                print(f"  [Milvus] Upsert failed after {max_retries} retries: {e}")
+                return False
+            time.sleep(0.3 * (2 ** attempt))
 
 
 # =====================================================
-# STEP A: frame sampling (refactored from vdo_to_frames.py)
+# STEP A: Timestamp-based frame sampling
 # =====================================================
 
-def extract_frames(video_path, output_dir, frame_interval=DEFAULT_FRAME_INTERVAL):
+def extract_frames(video_path, output_dir, sample_interval_seconds=DEFAULT_SAMPLE_INTERVAL_SECONDS):
     """
-    Sample every `frame_interval`-th frame from a video and save it to
-    disk. Returns the sampled frame paths plus basic video technical info.
+    Samples frames from a video at fixed time intervals (in seconds)
+    rather than fixed frame counts, ensuring uniform coverage across frame rates.
     """
-
     os.makedirs(output_dir, exist_ok=True)
-
     video = cv2.VideoCapture(video_path)
 
     if not video.isOpened():
         raise IOError(f"Could not open video: {video_path}")
 
-    fps = video.get(cv2.CAP_PROP_FPS) or 0
+    fps = video.get(cv2.CAP_PROP_FPS) or 30.0
     total_frames = int(video.get(cv2.CAP_PROP_FRAME_COUNT))
     width = int(video.get(cv2.CAP_PROP_FRAME_WIDTH))
     height = int(video.get(cv2.CAP_PROP_FRAME_HEIGHT))
     duration_seconds = (total_frames / fps) if fps else None
 
+    frame_step = max(1, int(round(fps * sample_interval_seconds)))
     frame_no = 0
     saved = 0
     sampled_frames = []
 
     while True:
         ret, frame = video.read()
-
         if not ret:
             break
 
-        if frame_no % frame_interval == 0:
+        if frame_no % frame_step == 0:
             filename = os.path.join(output_dir, f"frame_{saved}.jpg")
             cv2.imwrite(filename, frame)
-
-            timestamp_seconds = (frame_no / fps) if fps else None
+            timestamp_seconds = (frame_no / fps) if fps else 0.0
 
             sampled_frames.append({
                 "frame_path": filename,
                 "frame_number": frame_no,
-                "timestamp_seconds": round(timestamp_seconds, 2) if timestamp_seconds is not None else None,
+                "timestamp_seconds": round(timestamp_seconds, 2),
             })
-
             saved += 1
 
         frame_no += 1
@@ -131,32 +178,200 @@ def extract_frames(video_path, output_dir, frame_interval=DEFAULT_FRAME_INTERVAL
     video.release()
 
     video_info = {
-        "fps": fps,
+        "fps": round(fps, 2),
         "total_frames": total_frames,
         "resolution": f"{width} x {height}",
         "duration_seconds": round(duration_seconds, 2) if duration_seconds is not None else None,
     }
 
-    print(f"  Sampled {saved} frame(s) from {total_frames} total frames (every {frame_interval}).")
-
+    print(f"  Sampled {saved} candidate frame(s) from {total_frames} total frames (every {sample_interval_seconds}s).")
     return sampled_frames, video_info
 
 
 # =====================================================
-# STEP B: run the extractor set on one sampled frame
+# STEP B: Pre-Extraction Candidate Deduplication
+# =====================================================
+
+def deduplicate_candidate_frames(sampled_frames, dedup_threshold=DEDUP_SIMILARITY_THRESHOLD):
+    """
+    Calculates OpenCLIP embeddings and aesthetic scores on candidate frames,
+    clusters near-duplicate static frames, and selects the single highest-scoring
+    keyframe per visual scene cluster for heavy model extraction.
+    """
+    if not sampled_frames:
+        return []
+
+    print(f"  [Dedup Pass] Scoring & embedding {len(sampled_frames)} candidate frames...")
+    
+    embeddings = []
+    scores = []
+    valid_indices = []
+
+    for i, frame_info in enumerate(sampled_frames):
+        path = frame_info["frame_path"]
+        emb_res, emb_status = _run_module("CLIP", generate_embedding, path)
+        aes_res, aes_status = _run_module("Aesthetic", calculate_aesthetic_score, path)
+
+        emb = emb_res.get("embedding") if emb_status == "ok" else None
+        score = aes_res.get("score") if aes_status == "ok" else 0.0
+
+        if emb is not None:
+            embeddings.append(np.array(emb))
+            scores.append(score if score is not None else 0.0)
+            valid_indices.append(i)
+            frame_info["_candidate_embedding"] = emb
+            frame_info["_candidate_aesthetic_score"] = score
+        else:
+            frame_info["_candidate_embedding"] = None
+            frame_info["_candidate_aesthetic_score"] = 0.0
+
+    if not embeddings or len(embeddings) == 1:
+        for f in sampled_frames:
+            f["scene_cluster_size"] = 1
+            f["is_keyframe"] = True
+        return sampled_frames
+
+    embeddings_matrix = np.array(embeddings)
+    norms = np.linalg.norm(embeddings_matrix, axis=1, keepdims=True)
+    norms[norms == 0] = 1e-10
+    norm_embeddings = embeddings_matrix / norms
+    sim_matrix = norm_embeddings @ norm_embeddings.T
+
+    n = len(valid_indices)
+    parent = list(range(n))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    def union(i, j):
+        ri, rj = find(i), find(j)
+        if ri != rj:
+            parent[rj] = ri
+
+    for i in range(n):
+        for j in range(i + 1, n):
+            if sim_matrix[i, j] >= dedup_threshold:
+                union(i, j)
+
+    clusters = {}
+    for i in range(n):
+        root = find(i)
+        clusters.setdefault(root, []).append(i)
+
+    keyframes = []
+    for cluster_root, indices in clusters.items():
+        best_local_idx = max(indices, key=lambda idx: scores[idx])
+        original_frame_idx = valid_indices[best_local_idx]
+        kf = sampled_frames[original_frame_idx]
+        kf["scene_cluster_size"] = len(indices)
+        kf["is_keyframe"] = True
+        keyframes.append(kf)
+
+    keyframes.sort(key=lambda k: k["frame_number"])
+    print(f"  [Dedup Pass] Reduced {len(sampled_frames)} candidate frames down to {len(keyframes)} keyframe(s) across distinct scenes.")
+    return keyframes
+
+
+# =====================================================
+# STEP C: In-Video Cross-Frame Face Identity Tracking
+# =====================================================
+
+def track_video_faces(all_faces, face_sim_threshold=FACE_SIMILARITY_THRESHOLD):
+    """
+    Clusters face embeddings across keyframes in a video to establish
+    cross-frame person identities (local_person_id) and track appearance timestamps.
+    """
+    if not all_faces:
+        return all_faces, []
+
+    valid_faces = [f for f in all_faces if f.get("embedding") is not None]
+    if not valid_faces:
+        for idx, f in enumerate(all_faces, start=1):
+            f["local_person_id"] = f"Person_{idx}"
+            f["person_label"] = f"Person_{idx}"
+        return all_faces, []
+
+    embeddings = np.array([f["embedding"] for f in valid_faces])
+    norms = np.linalg.norm(embeddings, axis=1, keepdims=True)
+    norms[norms == 0] = 1e-10
+    norm_embeddings = embeddings / norms
+    sim_matrix = norm_embeddings @ norm_embeddings.T
+
+    n = len(valid_faces)
+    parent = list(range(n))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    def union(i, j):
+        ri, rj = find(i), find(j)
+        if ri != rj:
+            parent[rj] = ri
+
+    for i in range(n):
+        for j in range(i + 1, n):
+            if sim_matrix[i, j] >= face_sim_threshold:
+                union(i, j)
+
+    clusters = {}
+    for i in range(n):
+        root = find(i)
+        clusters.setdefault(root, []).append(i)
+
+    tracked_persons = []
+    for person_idx, (root, indices) in enumerate(clusters.items(), start=1):
+        person_id = f"Person_{person_idx}"
+        timestamps = sorted(list(set(valid_faces[idx]["timestamp_seconds"] for idx in indices)))
+
+        for idx in indices:
+            valid_faces[idx]["local_person_id"] = person_id
+            valid_faces[idx]["person_label"] = person_id
+
+        tracked_persons.append({
+            "local_person_id": person_id,
+            "detection_count": len(indices),
+            "timestamps": timestamps,
+        })
+
+    for f in all_faces:
+        if "local_person_id" not in f:
+            f["local_person_id"] = "Person_Unknown"
+            f["person_label"] = "Person_Unknown"
+
+    print(f"  [Face Tracking] Tracked {len(all_faces)} face instance(s) into {len(tracked_persons)} distinct person cluster(s).")
+    return all_faces, tracked_persons
+
+
+# =====================================================
+# STEP D: Multimodal analysis on keyframe
 # =====================================================
 
 def _process_frame(frame_info, media_id):
-
     frame_path = frame_info["frame_path"]
 
-    embedding_result, emb_status = _run_module("CLIP", generate_embedding, frame_path)
+    if "_candidate_embedding" in frame_info and frame_info["_candidate_embedding"] is not None:
+        embedding_result = {"embedding": frame_info["_candidate_embedding"]}
+        emb_status = "ok"
+    else:
+        embedding_result, emb_status = _run_module("CLIP", generate_embedding, frame_path)
+
+    if "_candidate_aesthetic_score" in frame_info and frame_info["_candidate_aesthetic_score"] is not None:
+        aesthetic_result = {"score": frame_info["_candidate_aesthetic_score"]}
+        aes_status = "ok"
+    else:
+        aesthetic_result, aes_status = _run_module("Aesthetic", calculate_aesthetic_score, frame_path)
+
     caption_result, cap_status = _run_module("Caption", generate_caption, frame_path)
     objects_result, obj_status = _run_module("YOLO", detect_objects, frame_path)
     faces_result, face_status = _run_module("InsightFace", detect_faces, frame_path)
     emotions_result, emo_status = _run_module("DeepFace", detect_emotions, frame_path)
     ocr_result, ocr_status = _run_module("OCR", extract_text, frame_path)
-    aesthetic_result, aes_status = _run_module("Aesthetic", calculate_aesthetic_score, frame_path)
 
     faces_list = []
     if face_status == "ok":
@@ -165,7 +380,6 @@ def _process_frame(frame_info, media_id):
             face_copy["person_id"] = None
             face_copy["frame_number"] = frame_info["frame_number"]
             face_copy["timestamp_seconds"] = frame_info["timestamp_seconds"]
-            # Stable id so face_clustering.py can update this exact face later.
             face_copy["global_face_id"] = f"{media_id}_frame{frame_info['frame_number']}_face_{face['face_id']}"
             faces_list.append(face_copy)
 
@@ -186,6 +400,7 @@ def _process_frame(frame_info, media_id):
     return {
         "frame_number": frame_info["frame_number"],
         "timestamp_seconds": frame_info["timestamp_seconds"],
+        "scene_cluster_size": frame_info.get("scene_cluster_size", 1),
         "caption": caption_result.get("caption", "") if cap_status == "ok" else "",
         "objects": objects_list,
         "faces": faces_list,
@@ -201,40 +416,31 @@ def _process_frame(frame_info, media_id):
 
 
 # =====================================================
-# STEP C: aggregate frame-level results to one video document
+# STEP E: Result Aggregation
 # =====================================================
 
 def _aggregate_objects(frame_analyses):
-    """Dedupe by object name, keep max confidence, count frames it appeared in."""
-
     by_name = {}
-
     for frame in frame_analyses:
         for obj in frame["objects"]:
             name = obj["name"]
             entry = by_name.setdefault(name, {"name": name, "confidence": 0.0, "frame_count": 0})
             entry["confidence"] = max(entry["confidence"], obj["confidence"])
             entry["frame_count"] += 1
-
     return sorted(by_name.values(), key=lambda o: o["confidence"], reverse=True)
 
 
 def _pick_representative_frame(frame_analyses):
-    """Highest aesthetic score wins; falls back to the first frame with a caption."""
-
     scored = [f for f in frame_analyses if f["aesthetic_score"] is not None]
-
     if scored:
         return max(scored, key=lambda f: f["aesthetic_score"])
-
     captioned = [f for f in frame_analyses if f["caption"]]
-
     return captioned[0] if captioned else (frame_analyses[0] if frame_analyses else None)
 
 
 def aggregate_video_metadata(video_path, frame_analyses, video_info, uploaded_by, source):
-
-    all_faces = [face for frame in frame_analyses for face in frame["faces"]]
+    raw_faces = [face for frame in frame_analyses for face in frame["faces"]]
+    tracked_faces, tracked_persons = track_video_faces(raw_faces)
     all_emotions = [emo for frame in frame_analyses for emo in frame["emotions"]]
 
     ocr_seen = []
@@ -248,19 +454,30 @@ def aggregate_video_metadata(video_path, frame_analyses, video_info, uploaded_by
 
     representative_frame = _pick_representative_frame(frame_analyses)
 
+    valid_embeddings = [f["embedding"] for f in frame_analyses if f.get("embedding") is not None]
+    if valid_embeddings:
+        avg_vec = np.mean(valid_embeddings, axis=0)
+        norm = np.linalg.norm(avg_vec)
+        if norm > 0:
+            avg_vec = avg_vec / norm
+        scene_averaged_embedding = avg_vec.tolist()
+    else:
+        scene_averaged_embedding = representative_frame.get("embedding") if representative_frame else None
+
     now = datetime.now(timezone.utc).isoformat()
+    file_size = os.path.getsize(video_path) if os.path.exists(video_path) else 0
+    captured_at = (
+        datetime.fromtimestamp(os.path.getmtime(video_path), tz=timezone.utc).isoformat()
+        if os.path.exists(video_path)
+        else now
+    )
 
     document = {
         "file_name": os.path.basename(video_path),
-        "file_path": os.path.abspath(video_path),
-        "file_size": os.path.getsize(video_path),
+        "file_path": os.path.abspath(video_path) if os.path.exists(video_path) else video_path,
+        "file_size": file_size,
         "media_type": "Video",
-        # No reliable embedded creation-date parsing wired up yet (would need
-        # ffprobe/mediainfo for that) - file mtime is a reasonable stand-in
-        # for now so videos can still be placed on the event timeline.
-        "captured_at": datetime.fromtimestamp(
-            os.path.getmtime(video_path), tz=timezone.utc
-        ).isoformat(),
+        "captured_at": captured_at,
         "resolution": video_info["resolution"],
         "fps": video_info["fps"],
         "duration_seconds": video_info["duration_seconds"],
@@ -272,8 +489,9 @@ def aggregate_video_metadata(video_path, frame_analyses, video_info, uploaded_by
         "caption": representative_frame["caption"] if representative_frame else "",
         "representative_frame_number": representative_frame["frame_number"] if representative_frame else None,
         "objects": _aggregate_objects(frame_analyses),
-        "faces": all_faces,
-        "face_count": len(all_faces),
+        "faces": tracked_faces,
+        "tracked_persons": tracked_persons,
+        "face_count": len(tracked_faces),
         "emotions": all_emotions,
         "ocr_text": ocr_seen,
         "aesthetic_score": avg_aesthetic,
@@ -282,6 +500,7 @@ def aggregate_video_metadata(video_path, frame_analyses, video_info, uploaded_by
             {
                 "frame_number": f["frame_number"],
                 "timestamp_seconds": f["timestamp_seconds"],
+                "scene_cluster_size": f.get("scene_cluster_size", 1),
                 "caption": f["caption"],
                 "object_names": [o["name"] for o in f["objects"]],
                 "face_count": len(f["faces"]),
@@ -290,43 +509,40 @@ def aggregate_video_metadata(video_path, frame_analyses, video_info, uploaded_by
             }
             for f in frame_analyses
         ],
-        # Filled in by later pipeline steps:
         "event_id": None,
         "updated_at": now,
     }
 
-    return document, representative_frame
+    return document, representative_frame, scene_averaged_embedding
 
 
 # =====================================================
-# STEP D: orchestrate one video end-to-end
+# STEP F: End-to-End Orchestration
 # =====================================================
 
 def process_video(video_path, uploaded_by="Spoorthy", source="Local Upload",
-                   frame_interval=DEFAULT_FRAME_INTERVAL, frames_output_dir=None, keep_frames=False):
-
+                   sample_interval_seconds=DEFAULT_SAMPLE_INTERVAL_SECONDS, frames_output_dir=None, keep_frames=False):
     print(f"\n=== Processing video {video_path} ===")
 
     media_id, milvus_id = compute_media_id(video_path)
-
     output_dir = frames_output_dir or os.path.join(
         "frames", os.path.splitext(os.path.basename(video_path))[0]
     )
 
-    sampled_frames, video_info = extract_frames(video_path, output_dir, frame_interval)
+    sampled_frames, video_info = extract_frames(video_path, output_dir, sample_interval_seconds)
 
     if not sampled_frames:
         print("  No frames could be sampled from this video, skipping.")
         return None
 
+    keyframes = deduplicate_candidate_frames(sampled_frames, DEDUP_SIMILARITY_THRESHOLD)
+
     frame_analyses = []
+    for kf in keyframes:
+        print(f"  Analyzing keyframe #{kf['frame_number']} (t={kf['timestamp_seconds']}s)...")
+        frame_analyses.append(_process_frame(kf, media_id))
 
-    for frame_info in sampled_frames:
-        print(f"  Analyzing frame {frame_info['frame_number']} "
-              f"(t={frame_info['timestamp_seconds']}s)...")
-        frame_analyses.append(_process_frame(frame_info, media_id))
-
-    document, representative_frame = aggregate_video_metadata(
+    document, representative_frame, scene_averaged_embedding = aggregate_video_metadata(
         video_path, frame_analyses, video_info, uploaded_by, source
     )
     document["media_id"] = media_id
@@ -339,49 +555,30 @@ def process_video(video_path, uploaded_by="Spoorthy", source="Local Upload",
         {"$set": document},
         upsert=True
     )
-    print(f"  Stored Mongo doc for {document['file_name']} "
-          f"(media_id={media_id[:12]}..., {len(frame_analyses)} frames)")
+    print(f"  Stored Mongo doc for {document['file_name']} (media_id={media_id[:12]}..., {len(frame_analyses)} keyframes)")
 
-    # Per-frame embeddings, keyed off the video's media_id + frame number,
-    # so frame-level semantic search is possible later.
-    for frame in frame_analyses:
+    for idx, frame in enumerate(frame_analyses, start=1):
         if frame["embedding"] is None:
             continue
 
-        # Derive a distinct int64 id per frame from media_id + frame_number,
-        # the same way compute_media_id() derives one from file bytes.
-        frame_digest = hashlib.sha256(f"{media_id}_frame_{frame['frame_number']}".encode()).digest()
+        frame_digest = hashlib.sha256(f"{media_id}_scene_{frame['frame_number']}".encode()).digest()
         frame_milvus_id = struct.unpack(">q", frame_digest[:8])[0] & 0x7FFFFFFFFFFFFFFF
 
-        try:
-            milvus_client.upsert(
-                collection_name=MILVUS_COLLECTION_NAME,
-                data=[{
-                    "id": frame_milvus_id,
-                    "vector": frame["embedding"],
-                    "media_id": media_id,
-                    "file_name": f"{document['file_name']}#frame{frame['frame_number']}",
-                }]
-            )
-        except Exception as e:
-            print(f"  Milvus write failed for frame {frame['frame_number']}: {e}")
+        upsert_milvus_safe([{
+            "id": frame_milvus_id,
+            "vector": frame["embedding"],
+            "media_id": media_id,
+            "file_name": f"{document['file_name']}#scene{idx}_t{frame['timestamp_seconds']}s",
+        }])
 
-    # One representative embedding under the video's own id, so the video
-    # itself is directly searchable like an image would be.
-    if representative_frame and representative_frame["embedding"] is not None:
-        try:
-            milvus_client.upsert(
-                collection_name=MILVUS_COLLECTION_NAME,
-                data=[{
-                    "id": milvus_id,
-                    "vector": representative_frame["embedding"],
-                    "media_id": media_id,
-                    "file_name": document["file_name"],
-                }]
-            )
-            print(f"  Stored representative embedding in Milvus (id={milvus_id})")
-        except Exception as e:
-            print(f"  Milvus write failed for representative frame: {e}")
+    if scene_averaged_embedding is not None:
+        upsert_milvus_safe([{
+            "id": milvus_id,
+            "vector": scene_averaged_embedding,
+            "media_id": media_id,
+            "file_name": document["file_name"],
+        }])
+        print(f"  Stored representative video embedding in Milvus (id={milvus_id})")
 
     if not keep_frames:
         for frame_info in sampled_frames:
@@ -393,43 +590,32 @@ def process_video(video_path, uploaded_by="Spoorthy", source="Local Upload",
     return document
 
 
-# =====================================================
-# BATCH DRIVER + CLI
-# =====================================================
-
-def process_path(input_path, uploaded_by="Spoorthy", frame_interval=DEFAULT_FRAME_INTERVAL, keep_frames=False):
-
+def process_path(input_path, uploaded_by="Spoorthy", sample_interval_seconds=DEFAULT_SAMPLE_INTERVAL_SECONDS, keep_frames=False):
     results = []
-
     if os.path.isdir(input_path):
         files = sorted(os.listdir(input_path))
-
         for file_name in files:
             if not file_name.lower().endswith(SUPPORTED_VIDEO_EXTENSIONS):
                 continue
-
             full_path = os.path.join(input_path, file_name)
-
             try:
                 doc = process_video(
                     full_path, uploaded_by=uploaded_by,
-                    frame_interval=frame_interval, keep_frames=keep_frames
+                    sample_interval_seconds=sample_interval_seconds, keep_frames=keep_frames
                 )
                 if doc:
                     results.append(doc)
-
             except Exception:
-                print(f"Skipping {full_path} due to unexpected error:")
+                print(f"Skipping {full_path} due to error:")
                 traceback.print_exc()
 
     elif os.path.isfile(input_path):
         doc = process_video(
             input_path, uploaded_by=uploaded_by,
-            frame_interval=frame_interval, keep_frames=keep_frames
+            sample_interval_seconds=sample_interval_seconds, keep_frames=keep_frames
         )
         if doc:
             results.append(doc)
-
     else:
         raise FileNotFoundError(f"No such file or directory: {input_path}")
 
@@ -437,22 +623,16 @@ def process_path(input_path, uploaded_by="Spoorthy", frame_interval=DEFAULT_FRAM
 
 
 if __name__ == "__main__":
-
-    parser = argparse.ArgumentParser(
-        description="Run the video metadata pipeline on a video or a folder of videos."
-    )
-    parser.add_argument("--input", required=True, help="Path to a video file or a folder of videos")
-    parser.add_argument("--uploaded-by", default="Spoorthy", help="Value to store in uploaded_by / owner")
-    parser.add_argument("--frame-interval", type=int, default=DEFAULT_FRAME_INTERVAL,
-                         help="Sample every Nth frame (default: 60)")
-    parser.add_argument("--keep-frames", action="store_true",
-                         help="Don't delete sampled frame images after processing")
+    parser = argparse.ArgumentParser(description="Run optimized video metadata pipeline.")
+    parser.add_argument("--input", required=True, help="Path to video file or folder")
+    parser.add_argument("--uploaded-by", default="Spoorthy", help="Owner/Uploader username")
+    parser.add_argument("--sample-interval", type=float, default=DEFAULT_SAMPLE_INTERVAL_SECONDS,
+                        help="Sample frame interval in seconds (default: 2.0)")
+    parser.add_argument("--keep-frames", action="store_true", help="Keep extracted frame images")
 
     args = parser.parse_args()
-
     docs = process_path(
         args.input, uploaded_by=args.uploaded_by,
-        frame_interval=args.frame_interval, keep_frames=args.keep_frames
+        sample_interval_seconds=args.sample_interval, keep_frames=args.keep_frames
     )
-
     print(f"\nDone. Processed {len(docs)} video(s).")

@@ -1,4 +1,4 @@
-python-dotenv 
+python-dotenv
 PyPDF2
 PyMuPDF
 python-docx
@@ -20,6 +20,7 @@ opencv-python
 torch
 transformers
 open_clip_torch
+einops
 
 ultralytics
 insightface
@@ -28,9 +29,9 @@ tf-keras
 
 accelerate
 
-fastapi 
-uvicorn 
-hdbscan 
+fastapi
+uvicorn
+hdbscan
 neo4j
 
 paddleocr==3.7.0

@@ -1,6 +1,12 @@
 import os
 import sys
 
+import numpy as np
+if not hasattr(np, "long"):
+    np.long = np.int64
+if not hasattr(np, "ulong"):
+    np.ulong = np.uint64
+
 # Ensure root AI directory and its subdirectories are on sys.path
 AI_DIR = os.path.dirname(os.path.abspath(__file__))
 subdirs = [

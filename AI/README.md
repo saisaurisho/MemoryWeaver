@@ -8,48 +8,69 @@ The AI subsystem processes photos, videos, and persistent documents for MemoryWe
 
 ```text
 AI/
-├── services/
-│   └── trigger_service.py       # Flask trigger and retrieval microservice (port 6001)
-├── celery_app.py                # Celery broker & worker configuration
-├── tasks/
-│   ├── album_tasks.py           # Photo/video memory processing task (process_album)
-│   └── document_tasks.py        # Document ingestion and indexing task (process_document)
-├── extractors/
-│   ├── aesthetic.py             # LAION aesthetic predictor scoring
-│   ├── agent.py                 # Multi-extractor image orchestrator
-│   ├── caption.py               # Florence-2 base image captioning
-│   ├── face.py                  # InsightFace detection & embeddings
-│   ├── emotion.py               # DeepFace facial expression classifier
-│   ├── ocr.py                   # PaddleOCR text extraction
-│   ├── yolo.py                  # Ultralytics YOLO11n object detector
-│   └── document/
-│       └── document_extractors.py # Native PDF/Office extraction & PyMuPDF OCR fallback
-├── pipelines/
-│   ├── cluster.py               # OpenCLIP image deduplication & best selection
-│   ├── video_tasks.py           # In-worker video frame sampling and feature extraction
-│   ├── video_pipeline.py        # Standalone video pipeline utility
-│   └── document/
-│       └── document_pipeline.py # Text normalization, page-aware chunking (max_chars=1800, overlap=200), and orchestration
-├── embeddings/
+├── trigger_service.py         # Legacy Flask trigger wrapper
+├── celery_app.py              # Celery broker & worker configuration
+├── tasks.py                   # Legacy compatibility entry point (process_album)
+├── requirements.txt           # Python dependencies
+├── README.md                  # Engine documentation
+│
+├── core/                      # Core infrastructure & client libraries
+│   ├── mongo_client.py        # Service-to-service REST client for Node.js API
+│   ├── image_loader.py        # In-memory PIL / OpenCV buffer decoders
+│   └── db.py                  # PyMongo and Milvus Lite clients (with fallback & locking)
+│
+├── extractors/                # Specialized Multimodal Vision Extractors
+│   ├── agent.py               # 7-model master extractor for single images
+│   ├── caption.py             # Microsoft Florence-2 dense scene captioning
+│   ├── yolo.py                # Ultralytics YOLOv11 object detection
+│   ├── facedemo.py            # InsightFace face detection & embeddings
+│   ├── deepFace.py            # DeepFace facial expression & emotion detection
+│   ├── ocr.py                 # PaddleOCR on-screen text extraction
+│   ├── embed.py               # OpenCLIP ViT-B-32 vector embeddings
+│   └── aesthetic.py           # LAION aesthetic predictor
+│
+├── pipelines/                 # Multi-Item Processing & Deduplication Pipelines
+│   ├── cluster.py             # Cosine similarity clustering & photo selection
+│   ├── embed_cluster.py       # OpenCLIP batch embedding & dedup grouping
+│   ├── video_tasks.py         # Cloudinary smart frame extraction & URL task runner
+│   └── video_pipeline.py      # Core video timestamp sampling, candidate pre-dedup & face tracking
+│
+├── tasks/                     # Celery task package
+│   ├── album_tasks.py         # Photo/video memory processing task (process_album)
+│   └── document_tasks.py      # Document ingestion and indexing task (process_document)
+│
+├── services/                  # HTTP microservices
+│   └── trigger_service.py      # Flask trigger and retrieval microservice (port 6001)
+│
+├── embeddings/                # Dense embedding helpers
 │   └── text/
 │       └── text_embeddings.py  # all-MiniLM-L6-v2 dense embeddings (384d)
 ├── vector_store/
-│   └── milvus_store.py          # Milvus Lite document_chunks collection manager
+│   └── milvus_store.py        # Milvus Lite document_chunks collection manager
 ├── retrieval/
 │   └── document/
 │       └── document_retrieval.py # Scoped dense vector retrieval from Milvus Lite
-├── core/                        # Database clients, API helpers, and image loading
-├── models/
-│   ├── model_manifest.json      # Authoritative model inventory and check metadata
-│   ├── yolo11n.pt               # YOLO11n checkpoint (tracked)
-│   └── sa_0_4_vit_b_32_linear.pth # LAION aesthetic predictor weights (tracked)
-├── florence2-base/              # Florence-2 base local model directory (tracked)
-├── standalone/                  # Offline / exploratory scripts (see below)
-│   ├── face_clustering.py       # [IMPLEMENTED BUT STANDALONE]
-│   ├── memory_event_clustering.py # [IMPLEMENTED BUT STANDALONE]
-│   └── kg_ingest.py             # [IMPLEMENTED BUT STANDALONE]
+├── models/                    # Model weights and persistent vector storage
+│   ├── yolo11n.pt             # YOLOv11 nano model weights
+│   ├── sa_0_4_vit_b_32_linear.pth # Aesthetic linear predictor weights
+│   ├── florence2-base/        # Local Florence-2 model weights directory
+│   ├── embeddings.npy         # Pre-computed vectors
+│   └── memory.db/             # Milvus Lite vector database
+│
+├── standalone/                # Standalone Batch Scripts & Offline Graph Tools
+│   ├── face_clustering.py     # Offline HDBSCAN face clustering
+│   ├── memory_event_clustering.py # Offline timeline event clustering
+│   ├── kg_ingest.py           # Neo4j Knowledge Graph builder
+│   ├── metadata_pipeline.py   # Standalone CLI extractor
+│   └── download_florence.py   # Florence-2 local downloader
+│
+├── assets/                    # Sample test media and outputs
+│   └── video1.mp4
+│
+├── tests/                     # Automated Test Suites
+│   └── test_video_pipeline.py # Unit tests for video face tracking and pre-deduplication
 └── scripts/
-    └── download.py              # Zero-download model checker & bootstrap script
+    └── download.py            # Zero-download model checker & bootstrap script
 ```
 
 ---

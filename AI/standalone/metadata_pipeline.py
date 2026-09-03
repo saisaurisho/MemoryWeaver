@@ -31,20 +31,32 @@ from pymongo.errors import PyMongoError
 from geopy.geocoders import Nominatim
 from geopy.exc import GeopyError
 
-# Extraction modules already built and working individually
-from embed import generate_embedding
-from yolo import detect_objects
-from facedemo import detect_faces
-from deepFace import detect_emotions
-from ocr import extract_text
-from aesthetic import calculate_aesthetic_score
-from caption import generate_caption
-
-from db import (
-    db, media_collection, milvus_client,
-    MONGO_DB_NAME, MONGO_COLLECTION_NAME,
-    MILVUS_DB_PATH, MILVUS_COLLECTION_NAME, EMBEDDING_DIM,
-)
+try:
+    from extractors.embed import generate_embedding
+    from extractors.yolo import detect_objects
+    from extractors.facedemo import detect_faces
+    from extractors.deepFace import detect_emotions
+    from extractors.ocr import extract_text
+    from extractors.aesthetic import calculate_aesthetic_score
+    from extractors.caption import generate_caption
+    from core.db import (
+        db, media_collection, milvus_client,
+        MONGO_DB_NAME, MONGO_COLLECTION_NAME,
+        MILVUS_DB_PATH, MILVUS_COLLECTION_NAME, EMBEDDING_DIM,
+    )
+except ImportError:
+    from embed import generate_embedding
+    from yolo import detect_objects
+    from facedemo import detect_faces
+    from deepFace import detect_emotions
+    from ocr import extract_text
+    from aesthetic import calculate_aesthetic_score
+    from caption import generate_caption
+    from db import (
+        db, media_collection, milvus_client,
+        MONGO_DB_NAME, MONGO_COLLECTION_NAME,
+        MILVUS_DB_PATH, MILVUS_COLLECTION_NAME, EMBEDDING_DIM,
+    )
 
 
 # =====================================================
