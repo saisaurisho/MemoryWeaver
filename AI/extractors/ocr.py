@@ -12,13 +12,18 @@ os.environ["FLAGS_enable_pir_api"] = "0"
 
 _ocr = None
 
+PADDLEOCR_DETECTION_MODEL = "PP-OCRv5_server_det"
+PADDLEOCR_RECOGNITION_MODEL = "en_PP-OCRv5_mobile_rec"
+
+
 def _get_ocr():
     global _ocr
     if _ocr is None:
         try:
             from paddleocr import PaddleOCR
             _ocr = PaddleOCR(
-                lang="en",
+                text_detection_model_name=PADDLEOCR_DETECTION_MODEL,
+                text_recognition_model_name=PADDLEOCR_RECOGNITION_MODEL,
                 enable_mkldnn=False,
                 cpu_threads=4,
                 use_doc_orientation_classify=False,
@@ -45,11 +50,92 @@ def resize_for_ocr(img, max_side=1600):
 
 
 # -------------------------------
-# Extract Text
+# Parse and Extract Text
 # -------------------------------
 
-def extract_text(image):
+def parse_ocr_payload(result):
+    """
+    Safely unpack text and confidence from any supported PaddleOCR / PaddleX result shape.
+    Handles:
+    - PaddleX / predict() results with res.json (attribute or method)
+    - Dict responses with 'res': {'rec_texts': [...], 'rec_scores': [...]} or {'rec_texts': [...]}
+    - Standard PaddleOCR ocr() results: list of lines [[[box, (text, score)], ...]] or [[box, (text, score)], ...]
+    - Single line entries: [box, (text, score)]
+    """
+    texts = []
+    if not result:
+        return texts
 
+    for res in result:
+        if res is None:
+            continue
+
+        # 1. Check for predictor result object with .json attribute/method
+        data = getattr(res, "json", None)
+        if callable(data):
+            try:
+                data = data()
+            except Exception as e:
+                print(f"[OCR] Error calling res.json(): {e}")
+                data = None
+
+        if isinstance(data, dict):
+            res_data = data.get("res", data)
+            rec_texts = res_data.get("rec_texts", [])
+            rec_scores = res_data.get("rec_scores", [])
+            for i, text in enumerate(rec_texts):
+                if not text:
+                    continue
+                score = (
+                    float(rec_scores[i])
+                    if i < len(rec_scores) and rec_scores[i] is not None
+                    else None
+                )
+                texts.append({"text": str(text), "confidence": score})
+            continue
+
+        # 2. Check if res is a dict directly
+        if isinstance(res, dict):
+            if "rec_texts" in res:
+                rec_texts = res.get("rec_texts", [])
+                rec_scores = res.get("rec_scores", [])
+                for i, text in enumerate(rec_texts):
+                    if not text:
+                        continue
+                    score = (
+                        float(rec_scores[i])
+                        if i < len(rec_scores) and rec_scores[i] is not None
+                        else None
+                    )
+                    texts.append({"text": str(text), "confidence": score})
+            elif "text" in res:
+                score = float(res["confidence"]) if res.get("confidence") is not None else None
+                texts.append({"text": str(res["text"]), "confidence": score})
+            continue
+
+        # 3. Standard PaddleOCR format: res is a list of detected lines:
+        # e.g. [ [ [points], (text, score) ], ... ]
+        if isinstance(res, (list, tuple)):
+            for line in res:
+                if not line:
+                    continue
+                # Line format: [box, (text, score)] or (box, (text, score))
+                if isinstance(line, (list, tuple)) and len(line) == 2:
+                    text_info = line[1]
+                    if isinstance(text_info, (list, tuple)) and len(text_info) >= 1:
+                        txt = str(text_info[0]).strip()
+                        if txt:
+                            conf = float(text_info[1]) if len(text_info) >= 2 and text_info[1] is not None else None
+                            texts.append({"text": txt, "confidence": conf})
+                    elif isinstance(text_info, str) and text_info.strip():
+                        texts.append({"text": text_info.strip(), "confidence": None})
+                elif isinstance(line, str) and line.strip():
+                    texts.append({"text": line.strip(), "confidence": None})
+
+    return texts
+
+
+def extract_text(image):
     print("Running OCR...")
 
     image_path = image
@@ -70,45 +156,7 @@ def extract_text(image):
         print(f"PaddleOCR execution error: {e}")
         return {"text": [], "text_count": 0}
 
-    texts = []
-
-    for res in result:
-
-        # Get OCR result dictionary
-        data = res.json
-
-        # Depending on PaddleOCR version,
-        # the result may be returned as a dictionary
-        if callable(data):
-            data = data()
-
-        # Extract recognized text
-        if isinstance(data, dict):
-
-            res_data = data.get("res", data)
-
-            recognized_texts = res_data.get(
-                "rec_texts",
-                []
-            )
-
-            recognized_scores = res_data.get(
-                "rec_scores",
-                []
-            )
-
-            for i, text in enumerate(recognized_texts):
-
-                score = (
-                    float(recognized_scores[i])
-                    if i < len(recognized_scores)
-                    else None
-                )
-
-                texts.append({
-                    "text": text,
-                    "confidence": score
-                })
+    texts = parse_ocr_payload(result)
 
     print("Text detected:", len(texts))
 

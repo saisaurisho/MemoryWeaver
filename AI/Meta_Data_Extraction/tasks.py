@@ -25,17 +25,20 @@ def process_album(self, memory_id):
         
         image_items = []
         video_items = []
+        document_items = []
 
         for item in all_media:
             res_type = item.get("resourceType", "")
             mime_type = item.get("mimeType", "")
             url = item.get("url", "")
-            if res_type == "video" or mime_type.startswith("video/") or any(url.lower().endswith(ext) for ext in [".mp4", ".mov", ".avi", ".mkv", ".webm"]):
+            if mime_type.startswith("application/") or mime_type.startswith("text/") or res_type == "raw":
+                document_items.append(item)
+            elif res_type == "video" or mime_type.startswith("video/") or any(url.lower().endswith(ext) for ext in [".mp4", ".mov", ".avi", ".mkv", ".webm"]):
                 video_items.append(item)
             else:
                 image_items.append(item)
 
-        print(f"[process_album] Media split: {len(image_items)} image(s), {len(video_items)} video(s)")
+        print(f"[process_album] Media split: {len(image_items)} image(s), {len(video_items)} video(s), {len(document_items)} document(s) deferred to document pipeline")
 
         # 3. Stage 1: Deduplication and best image selection
         selected_images = []

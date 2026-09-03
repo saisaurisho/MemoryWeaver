@@ -1,13 +1,15 @@
 import { useState, useEffect, useRef } from "react";
-import { useParams, useNavigate, Link } from "react-router-dom";
+import { useParams, useNavigate, Link, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Sparkles, Clock3, UsersRound, Image, Trash2, Lock, Loader2, X, Upload, AlertCircle, Check, Info, Plus, MapPin, ShieldOff, FileImage, Video, Music, FileText, Archive, Play } from "lucide-react";
 import AppLayout from "../components/layout/AppLayout";
 import TimelineEvent from "../components/memory/TimelineEvent";
 import Lightbox from "../components/common/Lightbox";
 import ManageAccessModal from "../components/memory/ManageAccessModal";
-import { memoriesAPI, peopleAPI, authAPI } from "../services/api";
+import { memoriesAPI, peopleAPI, authAPI, documentsAPI } from "../services/api";
 import { useMemSpace } from "../context/MemSpaceContext";
 import { useToast } from "../context/ToastContext";
+import DocumentImportModal from "../components/documents/DocumentImportModal";
+import { formatFileSize, getDocumentStatus } from "../utils/documents";
 import {
   getMediaKind,
   getMediaTypeLabel,
@@ -47,6 +49,7 @@ function MetaRow({ label, value }) {
 function MemoryDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const addMediaInputRef = useRef(null);
   const { activeMemSpaceId } = useMemSpace();
   const { success, error: toastError } = useToast();
@@ -68,10 +71,27 @@ function MemoryDetailPage() {
   const [uploadSuccess, setUploadSuccess] = useState("");
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [aiMetadataMap, setAiMetadataMap] = useState({});
+  const [showDocumentImport, setShowDocumentImport] = useState(false);
+  const [documentDetail, setDocumentDetail] = useState(null);
+  const [isRetryingDocument, setIsRetryingDocument] = useState(false);
 
   useEffect(() => {
     addMediaFilesRef.current = addMediaFiles;
   }, [addMediaFiles]);
+
+  useEffect(() => {
+    const documentId = searchParams.get("document");
+    const status = documentDetail?.status;
+    if (!documentId || !["uploaded", "processing"].includes(status)) return undefined;
+    const interval = setInterval(async () => {
+      try {
+        setDocumentDetail(await documentsAPI.get(documentId));
+      } catch (documentError) {
+        console.warn("Document status refresh unavailable.", documentError);
+      }
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [documentDetail?.status, searchParams]);
 
   useEffect(() => {
     return () => revokeObjectUrls(addMediaFilesRef.current);
@@ -87,6 +107,17 @@ function MemoryDetailPage() {
         const data = await memoriesAPI.get(id);
         const normalized = normalizeMemoryRecord({ ...data, id: data._id });
         setMemory(normalized);
+        const documentId = searchParams.get("document");
+        if (documentId) {
+          try {
+            setDocumentDetail(await documentsAPI.get(documentId));
+          } catch (documentError) {
+            console.warn("Dedicated document detail unavailable; using memory media fallback.", documentError);
+            setDocumentDetail(null);
+          }
+        } else {
+          setDocumentDetail(null);
+        }
 
         try {
           if (activeMemSpaceId) {
@@ -109,7 +140,7 @@ function MemoryDetailPage() {
           if (aiData && aiData.byImageId) {
             setAiMetadataMap(aiData.byImageId);
           }
-        } catch (aiErr) {
+        } catch {
           // Graceful handling when AI metadata is not yet generated
           console.log("AI metadata currently unavailable for memory:", id);
         }
@@ -123,7 +154,7 @@ function MemoryDetailPage() {
       }
     };
     fetchMemoryData();
-  }, [id, activeMemSpaceId]);
+  }, [id, activeMemSpaceId, searchParams]);
 
   // ── derived ─────────────────────────────────────────────────────────────
   // Combine flat media array and timeline media, removing duplicates by ID
@@ -131,6 +162,23 @@ function MemoryDetailPage() {
   const coverMedia = selectMemoryCoverMedia(memory || {});
   const heroKind = coverMedia ? getMediaKind(coverMedia) : "other";
   const mediaCount = allMedia.length;
+  const selectedDocument = allMedia.find((media) => media.id === searchParams.get("document") && getMediaKind(media) === "document");
+  const documentView = documentDetail || selectedDocument;
+
+  const handleRetryDocument = async () => {
+    const documentId = documentDetail?._id || selectedDocument?.documentId;
+    if (!documentId) return;
+    setIsRetryingDocument(true);
+    try {
+      await documentsAPI.retry(documentId);
+      setDocumentDetail((current) => current ? { ...current, status: "uploaded", processingError: undefined } : current);
+      success("Document retry started.");
+    } catch (err) {
+      toastError(err.message || "Couldn't retry this document.");
+    } finally {
+      setIsRetryingDocument(false);
+    }
+  };
 
   // Check if current user is the owner (support multiple field names)
   const memoryOwnerId = memory?.userId || memory?.user?.id || memory?.createdBy || memory?.ownerId;
@@ -428,6 +476,7 @@ function MemoryDetailPage() {
               Drag &amp; drop or <span style={{ color: "var(--accent-primary)", textDecoration: "underline" }}>browse</span> to add files
             </p>
           </div>
+          <button type="button" className="secondary-button" onClick={() => setShowDocumentImport(true)} style={{ display: "inline-flex", alignItems: "center", gap: "7px", marginBottom: "12px" }}><FileText size={15} /> Add Document</button>
           {addMediaFiles.length > 0 && (
             <div style={{ marginBottom: "12px" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
@@ -469,6 +518,23 @@ function MemoryDetailPage() {
           </button>
         </div>
       )}
+
+      {documentView && (
+        <div style={{ background: "var(--bg-card)", border: "1px solid var(--border-color)", borderRadius: "16px", padding: "20px", marginBottom: "20px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "14px" }}><FileText size={26} color="var(--accent-primary)" /><div><h3 style={{ margin: 0, color: "var(--text-primary)" }}>{documentView.name || documentView.caption || documentView.filename || "Document"}</h3><span style={{ color: "var(--text-muted)", fontSize: "12px" }}>Document detail</span></div></div>
+          <MetaRow label="Type" value={documentView.mimeType || "Document"} />
+          {formatFileSize(documentView.size) && <MetaRow label="Size" value={formatFileSize(documentView.size)} />}
+          {documentView.pageCount != null && <MetaRow label="Pages" value={String(documentView.pageCount)} />}
+          {documentView.source && <MetaRow label="Source" value={documentView.source === "google_drive" ? "Google Drive" : "Device upload"} />}
+          <MetaRow label="Status" value={getDocumentStatus(documentView.status || documentView.processingStatus)} />
+          {documentView.processingError && <p style={{ color: "#b42318", fontSize: "13px", margin: "14px 0 0" }}>{documentView.processingError}</p>}
+          <p style={{ color: "var(--text-muted)", fontSize: "13px", margin: "14px 0" }}>Preview and extracted content will appear here when the document backend provides them.</p>
+          {documentView.status === "failed" && documentDetail && <button type="button" className="secondary-button compact" onClick={handleRetryDocument} disabled={isRetryingDocument}><Loader2 size={14} className={isRetryingDocument ? "spin" : ""} /> {isRetryingDocument ? "Retrying…" : "Retry processing"}</button>}
+          <button type="button" className="primary-button compact" onClick={() => navigate(`/ask-memoryweaver?document=${documentView._id || documentView.id}`)}><Sparkles size={14} /> Ask MemoryWeaver</button>
+      </div>
+      )}
+
+      <DocumentImportModal isOpen={showDocumentImport} onClose={() => setShowDocumentImport(false)} memoryId={id} onSaved={async (updated) => setMemory(normalizeMemoryRecord({ ...updated, id: updated._id || updated.id }))} />
 
       {/* ── AI SUMMARY ────────────────────────────────────────────────────── */}
       {memory.aiSummary && (

@@ -3,7 +3,55 @@ import Memory from "../models/Memory.js";
 import UniquePics from "../models/UniquePics.js";
 import { protectService } from "../middleware/auth.js";
 import ImageMetadata from "../models/ImageMetadata.js";
+import Document from "../models/Document.js";
 const router = express.Router();
+
+router.get("/documents/:id", protectService, async (req, res) => {
+  try {
+    const document = await Document.findById(req.params.id).lean();
+    if (!document) return res.status(404).json({ message: "Document not found" });
+    return res.json(document);
+  } catch (error) {
+    return res.status(400).json({ message: "Invalid document id" });
+  }
+});
+
+// Document workers can update lifecycle state without exposing worker details
+// to the client. Indexing remains a separate future stage.
+router.put("/documents/:id/status", protectService, async (req, res) => {
+  const { status, errorMessage, extractionStatus, extractedText, pageCount, pages, chunks, normalizationStatus, chunkingStatus, ocrStatus, detectedScanned, ocrPages, embeddingStatus, indexStatus, indexedChunkCount, embeddingDimension } = req.body;
+  const allowedStatuses = ["uploaded", "processing", "ready", "failed"];
+  if (!allowedStatuses.includes(status)) {
+    return res.status(400).json({ message: "A valid document status is required" });
+  }
+  try {
+    const update = { status, processingError: errorMessage || undefined };
+    if (extractionStatus) update.extractionStatus = extractionStatus;
+    if (typeof extractedText === "string") update.extractedText = extractedText;
+    if (typeof pageCount === "number") update.pageCount = pageCount;
+    if (Array.isArray(pages)) update.pages = pages;
+    if (Array.isArray(chunks)) update.chunks = chunks;
+    if (normalizationStatus) update.normalizationStatus = normalizationStatus;
+    if (chunkingStatus) update.chunkingStatus = chunkingStatus;
+    if (ocrStatus) update.ocrStatus = ocrStatus;
+    if (typeof detectedScanned === "boolean") update.detectedScanned = detectedScanned;
+    if (Array.isArray(ocrPages)) update.ocrPages = ocrPages;
+    if (embeddingStatus) update.embeddingStatus = embeddingStatus;
+    if (indexStatus) update.indexStatus = indexStatus;
+    if (typeof indexedChunkCount === "number") update.indexedChunkCount = indexedChunkCount;
+    if (typeof embeddingDimension === "number") update.embeddingDimension = embeddingDimension;
+    if (extractionStatus === "complete") update.extractedAt = new Date();
+    const document = await Document.findByIdAndUpdate(
+      req.params.id,
+      update,
+      { new: true, runValidators: true }
+    );
+    if (!document) return res.status(404).json({ message: "Document not found" });
+    return res.json(document);
+  } catch (error) {
+    return res.status(400).json({ message: error.message });
+  }
+});
 
 // @desc    Get {id, url, resourceType, mimeType, caption} for every media item in a memory — service-to-service only
 // @route   GET /api/internal/memories/:id/media-list

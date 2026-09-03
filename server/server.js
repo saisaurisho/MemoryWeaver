@@ -18,6 +18,9 @@ import friendsRoutes from "./routes/friends.js";
 import voiceRoutes from "./routes/voice.js";
 import internalRoutes from "./routes/internal.js";
 import eventsRoutes from "./routes/events.js";
+import documentsRoutes from "./routes/documents.js";
+import askRoutes from "./routes/ask.js";
+import systemRoutes from "./routes/system.js";
 
 
 const __filename = fileURLToPath(import.meta.url);
@@ -34,7 +37,7 @@ app.use(cors({
   origin: CORS_ORIGINS,
   credentials: true,
 }));
-app.use(express.json());
+app.use(express.json({ limit: "25mb" }));
 
 // Serve uploaded photos/videos statically, e.g. GET /uploads/memories/<userId>/<filename>
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
@@ -53,6 +56,9 @@ app.use("/api/users", usersRoutes);
 app.use("/api/friends", friendsRoutes);
 app.use("/api/voice", voiceRoutes);
 app.use("/api/events", eventsRoutes);
+app.use("/api/documents", documentsRoutes);
+app.use("/api/ask", askRoutes);
+app.use("/api/system", systemRoutes);
 
 // Health check endpoint
 app.get("/api/health", (req, res) => {

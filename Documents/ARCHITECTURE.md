@@ -262,3 +262,32 @@ When uncertain where code belongs:
 **One-off local interaction → Local component state**
 
 Keep responsibilities clear.
+# Document Pipeline UI
+
+Documents are surfaced inside the existing Memories experience. A persistent local document is currently represented by a document media item on a `Memory` and uses the existing `/api/memories/upload` or `/api/memories/:id/media` upload path. This keeps local uploads on the same backend ingestion path as other memory media.
+
+Entry points:
+
+- Memories -> Documents filter -> Add Document creates a persistent memory containing the uploaded document.
+- Memory Detail -> Add More Media -> Add Document attaches a persistent document to that memory.
+- Ask MemoryWeaver -> Attach Document provides the shared source picker. Saving uses the persistent memory upload path; temporary processing remains deferred because no temporary document/RAG contract exists.
+
+The reusable `DocumentSourcePicker` distinguishes device upload from Google Drive. When `VITE_GOOGLE_CLIENT_ID` is configured, it requests Drive read consent, lists only supported document types, exports native Google Docs/Sheets/Slides to supported formats, and sends the resulting file through the same upload endpoint with Drive provenance. Google Photos remains a photo/video source.
+
+The current UI prefers dedicated document records and merges legacy media-derived records until migration is complete. Documents have a separate Celery entry point (`tasks.document_tasks.process_document`) and a service-authenticated status callback (`PUT /api/internal/documents/:id/status`).
+
+Implementation status across the document architecture:
+- Text extraction (PyPDF2, python-docx, python-pptx, openpyxl, txt, csv) `[IMPLEMENTED + CONNECTED]`
+- Scanned PDF detection, PyMuPDF page rendering, and PaddleOCR text extraction `[IMPLEMENTED + CONNECTED]`
+- Normalization and page-aware chunking `[IMPLEMENTED + CONNECTED]`
+- Dense text embeddings via `all-MiniLM-L6-v2` (384d) `[IMPLEMENTED + CONNECTED]`
+- Idempotent Milvus Lite vector store (`document_chunks` collection) with pre-upsert vector deletion `[IMPLEMENTED + CONNECTED]`
+- Vector lifecycle synchronization (automatic Milvus vector cleanup on document/memory deletion) `[IMPLEMENTED + CONNECTED]`
+- Internal AI semantic retrieval endpoint (`POST /retrieve/documents`) with pushed-down `document_id` filter `[IMPLEMENTED + CONNECTED]`
+- Document-grounded Ask MemoryWeaver flow (`POST /api/ask`) with verified ownership and honest no_context responses `[IMPLEMENTED + CONNECTED]`
+- Stale-processing recovery on `POST /api/documents/:id/retry` with 5-minute atomic lock window `[IMPLEMENTED + CONNECTED]`
+- Cloudinary raw document asset lifecycle cleanup (`resource_type: "raw"`) `[IMPLEMENTED + CONNECTED]`
+- Swappable LLM provider abstraction (`server/services/llmProvider.js`) supporting OpenAI and local Ollama `[IMPLEMENTED + CONNECTED]`
+- Temporary/ephemeral Ask document ingestion and cleanup without saving to a memory `[PLANNED / FUTURE]`
+- In-model synthetic citation generation (citation metadata is currently generated authoritatively by the application from retrieved chunks) `[PLANNED / FUTURE]`
+- In-browser document visual rendering previews `[PLANNED / FUTURE]`

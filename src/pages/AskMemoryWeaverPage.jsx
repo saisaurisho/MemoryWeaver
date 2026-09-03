@@ -1,17 +1,21 @@
 import { useState, useRef, useEffect, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Sparkles, Send, Loader2, Play, Download, X,
-  ChevronDown, ChevronUp, Mic, Square
+  ChevronDown, ChevronUp, Mic, Square, Paperclip, FileText
 } from "lucide-react";
 import AppLayout from "../components/layout/AppLayout";
 import { useMemSpace } from "../context/MemSpaceContext";
 import { useToast } from "../context/ToastContext";
-import { memoriesAPI, authAPI, voiceAPI } from "../services/api";
+import { memoriesAPI, authAPI, voiceAPI, documentsAPI, askAPI } from "../services/api";
+import { DOCUMENT_ACCEPT } from "../utils/documents";
+import DocumentSourcePicker from "../components/documents/DocumentSourcePicker";
+import DocumentImportModal from "../components/documents/DocumentImportModal";
 import MemoryContextBar from "../components/ai/MemoryContextBar";
 import MemoryPickerModal from "../components/ai/MemoryPickerModal";
 import VideoConfigPanel from "../components/ai/VideoConfigPanel";
 import VideoGenerationProgress from "../components/ai/VideoGenerationProgress";
+
 
 // ─── Constants ─────────────────────────────────────────────────────────────────
 const TEXTAREA_MIN_HEIGHT = 72;
@@ -138,9 +142,30 @@ function LiveWaveform({ analyserRef }) {
 // ─── Main Page ─────────────────────────────────────────────────────────────────
 function AskMemoryWeaverPage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const scopedDocumentId = searchParams.get("document");
+  const [scopedDocument, setScopedDocument] = useState(null);
   const { resolvedActiveMemSpaceId } = useMemSpace();
   const { warning, success } = useToast();
   const [currentUserId, setCurrentUserId] = useState(null);
+
+  // Scoped document resolution from ?document= query param
+  useEffect(() => {
+    if (!scopedDocumentId) {
+      setScopedDocument(null);
+      return;
+    }
+    let isMounted = true;
+    documentsAPI.get(scopedDocumentId)
+      .then((doc) => {
+        if (isMounted) setScopedDocument(doc);
+      })
+      .catch((err) => {
+        console.warn("[Ask] Could not load scoped document:", err.message);
+        if (isMounted) setScopedDocument(null);
+      });
+    return () => { isMounted = false; };
+  }, [scopedDocumentId]);
 
   // ── Chat state ────────────────────────────────────────────────────────────
   const [messages,           setMessages]           = useState([]);
@@ -152,6 +177,11 @@ function AskMemoryWeaverPage() {
   const [selectedMemories,   setSelectedMemories]   = useState([]);
   const [showMemoryPicker,   setShowMemoryPicker]   = useState(false);
   const [searchScope,        setSearchScope]        = useState("auto");
+  const [attachedDocument,   setAttachedDocument]   = useState(null);
+  const [attachedDocumentSource, setAttachedDocumentSource] = useState(null);
+  const [showDocumentSources, setShowDocumentSources] = useState(false);
+  const [showDocumentSave,   setShowDocumentSave]   = useState(false);
+  const documentInputRef = useRef(null);
 
   // ── Video generation state ─────────────────────────────────────────────────
   const [showVideoConfig,       setShowVideoConfig]       = useState(false);
@@ -274,6 +304,11 @@ function AskMemoryWeaverPage() {
     if (!trimmed) return;
     if (isProcessing) return;
 
+    if (attachedDocument) {
+      warning("Attached documents must be saved to your vault before querying. Click 'Save to Vault' to save and index it.");
+      return;
+    }
+
     setInputValue("");
     resetTextareaHeight();
 
@@ -281,17 +316,55 @@ function AskMemoryWeaverPage() {
     setIsProcessing(true);
 
     try {
+      const isDocumentScoped = Boolean(scopedDocumentId);
       const memoriesToUse = selectedMemories.length > 0
         ? selectedMemories
-        : await simulateRAGRetrieval(trimmed);
+        : (isDocumentScoped ? [] : await simulateRAGRetrieval(trimmed));
 
-      setRetrievedMemories(memoriesToUse);
-      const response = generateAIResponse(trimmed, memoriesToUse);
+      let groundedAnswer = null;
+      let documentSources = [];
+      let isGrounded = false;
+
+      if (resolvedActiveMemSpaceId) {
+        try {
+          const targetDocId = scopedDocument?._id || (scopedDocumentId && scopedDocumentId.length === 24 ? scopedDocumentId : null);
+          const grounded = await askAPI.groundedQuery(trimmed, resolvedActiveMemSpaceId, 8, targetDocId);
+          if (grounded?.status === "grounded") {
+            groundedAnswer = grounded.answer;
+            isGrounded = true;
+            documentSources = (grounded.sources || []).map((source) => ({
+              document_id: source.documentId,
+              document_name: source.documentName,
+              page_start: source.pageStart,
+              page_end: source.pageEnd,
+              chunk_index: source.chunkIndex,
+              source: source.source,
+            }));
+          } else if (grounded?.status === "no_context" && isDocumentScoped) {
+            groundedAnswer = grounded.answer || "I couldn't find enough information in your documents to answer that.";
+            isGrounded = true;
+          }
+        } catch (askError) {
+          console.warn("[Ask] Grounded document query unavailable:", askError.message || askError);
+          if (isDocumentScoped) {
+            groundedAnswer = `Document-grounded answer unavailable: ${askError.message || "Provider offline"}`;
+            isGrounded = true;
+          }
+        }
+      }
+
+      const response = isGrounded
+        ? { intent: "document", content: groundedAnswer, actions: [] }
+        : generateAIResponse(trimmed, memoriesToUse);
+
+      setRetrievedMemories(isGrounded ? [] : memoriesToUse);
 
       setMessages(prev => [...prev, {
         role: "assistant",
-        content: response.content,
-        retrievedMemories: memoriesToUse,
+        content: groundedAnswer || response.content,
+        retrievedMemories: isGrounded ? [] : memoriesToUse,
+        retrievedDocuments: documentSources,
+        isGroundedDocumentAnswer: isGrounded,
         intent: response.intent,
         actions: response.actions
       }]);
@@ -724,6 +797,23 @@ function AskMemoryWeaverPage() {
 
                   <div className="ai-message-bubble">{message.content}</div>
 
+                  {message.retrievedDocuments?.length > 0 && (
+                    <div style={{ width: "100%", padding: "12px", background: "var(--bg-tertiary)", border: "1px solid var(--border-color)", borderRadius: "10px" }}>
+                      <p style={{ margin: "0 0 8px", fontSize: "0.8rem", color: "var(--text-muted)", fontWeight: "600" }}>
+                        Sources from your documents
+                      </p>
+                      {message.retrievedDocuments.map((document) => (
+                        <div key={`${document.document_id}-${document.chunk_index}`} style={{ padding: "8px 0", borderTop: "1px solid var(--border-color-subtle)", display: "flex", gap: "8px", alignItems: "flex-start" }}>
+                          <FileText size={15} color="var(--accent-primary)" style={{ flexShrink: 0, marginTop: "2px" }} />
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontSize: "0.85rem", color: "var(--text-primary)", fontWeight: "500" }}>{document.document_name}</div>
+                            <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Page {document.page_start}{document.page_end !== document.page_start ? `–${document.page_end}` : ""} (chunk {document.chunk_index})</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
                   {/* Retrieved Memories */}
                   {message.retrievedMemories?.length > 0 && (
                     <div className="ai-retrieved-memories">
@@ -856,6 +946,36 @@ function AskMemoryWeaverPage() {
         {/* ── Chat Composer ── */}
         <div className="ai-chat-composer">
           <div className="ai-composer-inner">
+            {scopedDocument && (
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "8px 12px", marginBottom: "8px", background: "rgba(124, 58, 237, 0.08)", border: "1px solid rgba(124, 58, 237, 0.3)", borderRadius: "10px", fontSize: "12px", color: "var(--text-primary)" }}>
+                <Sparkles size={14} color="#7C3AED" />
+                <span>Scoped to document: <strong>{scopedDocument.name || scopedDocument.title || "Selected Document"}</strong></span>
+                <button type="button" className="icon-button" style={{ marginLeft: "auto" }} onClick={() => { setSearchParams({}); setScopedDocument(null); }} aria-label="Clear document scope" title="Clear document scope">
+                  <X size={14} />
+                </button>
+              </div>
+            )}
+
+            {attachedDocument && (
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "8px 12px", marginBottom: "8px", background: "var(--accent-transparent)", border: "1px solid var(--accent-border)", borderRadius: "10px", fontSize: "12px", color: "var(--text-primary)" }}>
+                <FileText size={15} color="var(--accent-primary)" />
+                <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{attachedDocument.name}</span>
+                <span style={{ color: "var(--text-muted)", fontSize: "11px" }}>Save to vault before querying</span>
+                <button type="button" className="secondary-button compact" style={{ padding: "4px 8px", fontSize: "11px" }} onClick={() => setShowDocumentSave(true)}>Save to Vault</button>
+                <button type="button" className="icon-button" onClick={() => { setAttachedDocument(null); setAttachedDocumentSource(null); }} aria-label="Remove document"><X size={14} /></button>
+              </div>
+            )}
+
+            {showDocumentSources && (
+              <div style={{ padding: "12px", marginBottom: "8px", background: "var(--bg-tertiary)", borderRadius: "12px" }}>
+                <DocumentSourcePicker
+                  onLocal={() => { setAttachedDocumentSource(null); documentInputRef.current?.click(); }}
+                  onDrive={(selection) => { setAttachedDocument(selection.file); setAttachedDocumentSource(selection); setShowDocumentSources(false); }}
+                />
+                <input ref={documentInputRef} type="file" accept={DOCUMENT_ACCEPT} style={{ display: "none" }} onChange={(event) => { const file = event.target.files?.[0]; if (file) setAttachedDocument(file); setShowDocumentSources(false); }} />
+              </div>
+            )}
+
 
             {/* ── RECORDING STATE: waveform + timer ── */}
             {voiceState === VOICE.RECORDING && (
@@ -905,7 +1025,9 @@ function AskMemoryWeaverPage() {
                 onChange={handleInputChange}
                 onKeyDown={handleKeyDown}
                 placeholder={
-                  selectedMemories.length > 0
+                  scopedDocument
+                    ? `Ask about ${scopedDocument.name || "this document"}...`
+                    : selectedMemories.length > 0
                     ? "Ask MemoryWeaver about these memories..."
                     : "Ask MemoryWeaver about a moment, person, place, or story..."
                 }
@@ -927,6 +1049,18 @@ function AskMemoryWeaverPage() {
 
             {/* ── Bottom action row ── */}
             <div className="ai-composer-actions">
+              {/* Attach document button */}
+              <button
+                type="button"
+                className="ai-composer-mic-btn"
+                onClick={() => setShowDocumentSources((value) => !value)}
+                disabled={isLoading}
+                aria-label="Attach document"
+                title="Attach document"
+              >
+                <Paperclip size={17} />
+              </button>
+
               {/* Clear text button (only when idle + text present) */}
               {voiceState === VOICE.IDLE && inputValue && (
                 <button
@@ -998,6 +1132,21 @@ function AskMemoryWeaverPage() {
         currentMemSpaceId={resolvedActiveMemSpaceId}
         currentUserId={currentUserId}
       />
+
+      {/* ── Document Import Modal ── */}
+      <DocumentImportModal
+        isOpen={showDocumentSave}
+        onClose={() => setShowDocumentSave(false)}
+        memSpaceId={resolvedActiveMemSpaceId}
+        initialFile={attachedDocument}
+        initialSourceInfo={attachedDocumentSource}
+        onSaved={() => {
+          setAttachedDocument(null);
+          setAttachedDocumentSource(null);
+          success("Document saved to your MemoryWeaver vault and queued for processing.");
+        }}
+      />
+
 
       {/* ── Video Confirmation Modal ── */}
       {showVideoConfirmation && pendingVideoConfig && (

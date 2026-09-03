@@ -188,3 +188,34 @@ Do not use blank content while data is unavailable.
 - Existing navigation
 
 Before changing any of these, inspect the current implementation first.
+---
+
+## 13. Documents & Document RAG
+
+Documents belong to the Memories experience rather than a separate Sources page. The frontend includes a Documents filter, honest empty state, document cards, persistent local upload, Memory Detail attachment, and document metadata/status view.
+
+### Feature Status Inventory
+- **Document Ingestion**: `[IMPLEMENTED + CONNECTED]` (Persistent upload via `/api/memories/upload`, Google Drive import via Google Picker).
+- **Text Extraction**: `[IMPLEMENTED + CONNECTED]` (PyPDF2 for native PDFs, python-docx for Word, python-pptx for Slides, openpyxl for Sheets, TXT, CSV).
+- **OCR Engine**: `[IMPLEMENTED + CONNECTED]` (PyMuPDF 2x rasterization of scanned PDF pages and images + PaddleOCR 3.7.0 English text detection/recognition).
+- **Text Normalization**: `[IMPLEMENTED + CONNECTED]` (Whitespace stripping, character cleanup, page boundary preservation).
+- **Page-Aware Chunking**: `[IMPLEMENTED + CONNECTED]` (Bounded chunks with word-boundary snapping, max 1,800 characters, 200 characters overlap, tracking start/end pages and chunk index).
+- **Dense Text Embeddings**: `[IMPLEMENTED + CONNECTED]` (`all-MiniLM-L6-v2` generating 384-dimensional dense vectors).
+- **Milvus Document Storage**: `[IMPLEMENTED + CONNECTED]` (Milvus Lite `document_chunks` collection).
+- **Document-Scoped Semantic Retrieval**: `[IMPLEMENTED + CONNECTED]` (Internal `POST /retrieve/documents` scoped by user, MemSpace, and optional documentId).
+- **Document-Grounded Ask MemoryWeaver**: `[IMPLEMENTED + CONNECTED]` (`POST /api/ask` with bounded context, authoritative citations, and zero hallucination on failure).
+- **General Memory / Photo / Video RAG**: `[IN PROGRESS]` (Natural language query for visual memories currently uses client-side simulated retrieval; not yet connected to Milvus vector store).
+- **Temporary / Ephemeral Document RAG**: `[PLANNED / FUTURE]` (Documents attached in Ask must be saved to a persistent Memory to be indexed).
+- **Google Drive Import**: `[IMPLEMENTED + CONNECTED]` (When `VITE_GOOGLE_CLIENT_ID` is configured; reports honest configuration requirement if missing).
+
+---
+
+## 14. AI Media Processing & Standalone Capabilities
+
+- **Automated Image Multimodal Analysis**: `[IMPLEMENTED + CONNECTED]` (OpenCLIP embeddings/clustering, Florence-2 captions, YOLO11n object detection, InsightFace face detection/vectors, DeepFace emotion analysis, PaddleOCR text, LAION aesthetic score).
+- **Video Frame Extraction & Analysis**: `[IMPLEMENTED + CONNECTED]` (Triggered within Celery worker via `pipelines.video_tasks.process_video_from_url`; samples frames every ~1.5s, executes vision extractors, aggregates metadata to MongoDB).
+- **Standalone Video Pipeline CLI**: `[IMPLEMENTED BUT STANDALONE]` (`AI/pipelines/video_pipeline.py` provides offline CLI execution).
+- **Face Clustering**: `[IMPLEMENTED BUT STANDALONE]` (`AI/standalone/face_clustering.py` DBSCAN offline clustering script for face vectors).
+- **Memory Event Clustering**: `[IMPLEMENTED BUT STANDALONE]` (`AI/standalone/memory_event_clustering.py` spatio-temporal clustering script).
+- **Knowledge Graph Ingestion**: `[IMPLEMENTED BUT STANDALONE]` (`AI/standalone/kg_ingest.py` Neo4j ingestion script).
+- **AI Story / Video Generation**: `[IN PROGRESS]` (Story generation and progress UI states exist; automated video rendering remains in progress).

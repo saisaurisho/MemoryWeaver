@@ -38,14 +38,20 @@ const ALLOWED_EXTENSIONS = [
   // Audio
   '.mp3', '.wav', '.m4a', '.aac', '.ogg', '.flac',
   // Documents
-  '.pdf', '.doc', '.docx', '.ppt', '.pptx', '.xls', '.xlsx', '.txt', '.csv',
+  '.pdf', '.docx', '.pptx', '.xlsx', '.txt', '.csv',
   // Archives
   '.zip', '.rar'
 ];
 
+const LEGACY_DOCUMENT_EXTENSIONS = ['.doc', '.ppt', '.xls'];
+
 function fileFilter(req, file, cb) {
+  const ext = file.originalname?.toLowerCase().match(/\.[^.]+$/)?.[0];
+  if (ext && LEGACY_DOCUMENT_EXTENSIONS.includes(ext)) {
+    return cb(new Error(`Legacy Office format (${ext}) is not supported. Please convert to modern OpenXML (.docx, .pptx, .xlsx) or PDF before uploading.`));
+  }
+
   const mimeAllowed = ALLOWED_MIME.test(file.mimetype);
-  const ext = file.originalname.toLowerCase().match(/\.[^.]+$/)?.[0];
   const extAllowed = ext && ALLOWED_EXTENSIONS.includes(ext);
 
   if (mimeAllowed || extAllowed) {

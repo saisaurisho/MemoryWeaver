@@ -1,4 +1,10 @@
 python-dotenv 
+PyPDF2
+PyMuPDF
+python-docx
+openpyxl
+python-pptx
+sentence-transformers
 requests
 flask
 celery
@@ -6,6 +12,7 @@ celery
 pymongo
 geopy
 pymilvus
+milvus-lite
 
 Pillow
 opencv-python
@@ -16,7 +23,7 @@ open_clip_torch
 
 ultralytics
 insightface
-deepface
+deepface==0.0.100
 tf-keras
 
 accelerate
@@ -26,6 +33,5 @@ uvicorn
 hdbscan 
 neo4j
 
-paddleocr
-paddlepaddle
-
+paddleocr==3.7.0
+paddlepaddle==3.3.1

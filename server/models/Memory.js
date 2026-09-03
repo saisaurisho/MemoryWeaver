@@ -12,6 +12,8 @@ const MediaItemSchema = new mongoose.Schema({
   capturedAt: String, // ISO timestamp of actual capture (from EXIF / creationTime)
   importedAt: String, // ISO timestamp of ingestion into MemoryWeaver
   mimeType: String, // Store MIME type for media-aware rendering
+  size: Number, // Original uploaded file size, when provided
+  documentId: String, // Linked Document record for document media
   resourceType: String, // Store Cloudinary resource type (image, video, raw)
   locationSource: {
     type: String,
