@@ -585,7 +585,54 @@ Never merely change the displayed MemSpace name while keeping data from the prev
 
 ---
 
-## 23. Final Design Principle
+## 24. Document, Citation & RAG Surfaces
+
+The Ask MemoryWeaver workspace introduces document cards and citation chips:
+
+### Citations
+- **Style**: Compact pills with subtle lavender or gray background.
+- **Icon**: Small document icon (`FileText`) for document sources; bookmark icon (`Bookmark`) for memory sources.
+- **Typography**: Small sans-serif (`0.8rem`), semi-bold title, muted page/date indicators.
+- **Interaction**: Clickable jump or highlight where applicable; subtle border color change on hover.
+
+### Document Cards & Status Badges
+- **Status Badges**:
+  - `Ready`: Soft green background (`#E6F4EA`), dark green text (`#137333`).
+  - `Processing`: Soft lavender background (`#F3E8FF`), purple text (`#7C3AED`) with subtle pulse animation.
+  - `Failed`: Soft amber/rose background (`#FCE8E6`), red text (`#C5221F`).
+- **Retry Action**: Compact button alongside failed documents; never blocks other interactions.
+
+---
+
+## 25. Face Clusters & People Surfaces
+
+- **Face Crop Avatars**: Circular frames showing the InsightFace bounding-box crop with a subtle border.
+- **Cluster Badges**: Show total face occurrences (e.g. `12 photos`).
+- **Unidentified Indicator**: Subtle dashed border or neutral pill (`Unidentified`) prompting user action.
+- **Hover**: Lifts the card slightly, showing an "Identify" quick action.
+
+---
+
+## 26. Social & Friendship Interaction States
+
+Bilateral social buttons must reflect consistent states:
+- `Add Friend`: Filled purple primary button.
+- `Pending Request`: Outlined button with neutral text and clock icon; hover reveals "Cancel Request".
+- `Incoming Request`: Paired "Accept" (primary) and "Decline" (ghost/danger) buttons.
+- `Friends`: Subtle soft green/purple outlined chip; hover allows access to unfriend options.
+
+---
+
+## 27. Voice Recording & Dictation States
+
+- **Default**: Circular microphone icon in input actions bar.
+- **Recording**: Pulsing red glow (`#EF4444`) with elapsed recording timer (`0:04`).
+- **Processing**: Rotating subtle spinner with "Transcribing..." micro-copy.
+- **Transition**: Smoothly populates transcription into the text area without page jump.
+
+---
+
+## 28. Final Design Principle
 
 When deciding between two UI options, choose the one that makes the user think:
 
@@ -596,3 +643,4 @@ not:
 > **"This is another AI dashboard."**
 
 Memory content always wins over decorative UI.
+

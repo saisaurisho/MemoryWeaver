@@ -268,7 +268,41 @@ The source code is authoritative for implementation details.
 
 ---
 
-## 18. Documentation Rule
+## 19. Unified Retrieval & Provider Architecture
+
+When adding or modifying search, query answering, or RAG functionality:
+- **Extend the Orchestrator**: Do not write independent one-off retrieval scripts in controllers. Add or extend providers in `server/services/providers/` conforming to `UnifiedRetrievalOrchestrator`.
+- **Preserve Provenance**: Every retrieved candidate item MUST supply a canonical `id`, `matchType` (`entity_match`, `semantic_vector`, `temporal_filter`, `text_keyword`), and numerical `score`.
+- **Maintain Deterministic Priority**: Entity relationships and verified vector embeddings take precedence over generic text heuristics.
+
+---
+
+## 20. Vector Store & Lifecycle Synchronization
+
+Vector embeddings in Milvus Lite (`document_chunks` collection) must remain synchronized with MongoDB and Cloudinary:
+- **Pre-Upsert Vector Deletion**: Re-indexing an asset must delete old vectors before upserting new ones to prevent duplicate vector entries.
+- **Cascading Deletion**: Any route deleting a `Memory` or `Document` MUST invoke vector purge (`POST /delete/document` on AI service port 6001) and delete raw assets from Cloudinary.
+- **Zero Orphan Vectors**: Never delete a database record while leaving orphan vectors in Milvus Lite.
+
+---
+
+## 21. AI Workers, Idempotency & Recovery
+
+- **Client Idempotency**: All creation routes handling file ingestion must accept and enforce a unique `requestId` to prevent duplicate record insertion during network retries.
+- **Stale Processing Recovery**: Long-running background worker tasks must implement an atomic locking threshold (5-minute window) so that failed or interrupted tasks can be retried safely via `/api/documents/:id/retry`.
+- **Non-Blocking Execution**: Heavy perception models (OCR, Florence-2, InsightFace, MiniLM) must always run asynchronously in Celery workers, never blocking the Express event loop.
+
+---
+
+## 22. LLM Provider Integrity & Zero Hallucination
+
+- **Strict Grounding**: Prompt templates must instruct the LLM to answer solely using the bounded evidence context provided by `buildUnifiedContext`.
+- **Honest No-Context**: When retrieval returns no context, the backend must immediately return `{ "status": "no_context" }` without invoking the LLM.
+- **Safe Provider Failover**: If the configured provider (OpenAI or Local Ollama) is unreachable, return a structured `503 Service Unavailable` error; never fabricate or simulate an answer.
+
+---
+
+## 23. Documentation Rule
 
 When a meaningful architectural or UX decision changes:
 
@@ -281,5 +315,7 @@ Update the relevant documentation:
 - API change → `API_REFERENCE.md`
 - Data-model change → `DATA_MODEL.md`
 - Coding/process rule → `DEVELOPMENT_RULES.md`
+- Future milestones → `RoadMap_Future.md`
 
 Keep documentation aligned with the actual implementation.
+
