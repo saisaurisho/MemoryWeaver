@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useRef, useCallback } from "react";
-import { X, Trash2, ChevronLeft, ChevronRight, Music, FileText, Archive, AlertCircle, ZoomIn, ZoomOut, RotateCw, Download, Maximize2, Info, Play, Pause, Volume2, VolumeX, RefreshCw } from "lucide-react";
+import { X, Trash2, ChevronLeft, ChevronRight, Music, FileText, Archive, AlertCircle, ZoomIn, ZoomOut, RotateCw, Download, Maximize2, Info, Play, Pause, Volume2, VolumeX, RefreshCw, Eye } from "lucide-react";
 import { memoriesAPI } from "../../services/api";
 import { getMediaKind, getMediaTypeLabel, getVideoPosterUrl } from "../../utils/media";
 
@@ -18,6 +18,7 @@ function Lightbox({
   allItems,
   onThumbnailClick,
   aiMetadataMap = {},
+  onOpenDocumentPreview,
 }) {
   const [deleting, setDeleting] = useState(false);
   const [mediaError, setMediaError] = useState(false);
@@ -49,6 +50,13 @@ function Lightbox({
   const [prevItem, setPrevItem] = useState(null);
 
   const kind = useMemo(() => (item ? getMediaKind(item) : "other"), [item]);
+
+  // Auto-delegate document items to DocumentPreviewModal if encountered in Lightbox
+  useEffect(() => {
+    if (item && getMediaKind(item) === "document" && onOpenDocumentPreview) {
+      onOpenDocumentPreview(item);
+    }
+  }, [item, onOpenDocumentPreview]);
 
   if (item && prevItem !== item) {
     setPrevItem(item);
@@ -688,27 +696,43 @@ function Lightbox({
       );
     }
 
-    if (kind === "document" && (item.mimeType || item.resourceType || "").includes("pdf")) {
+    if (kind === "document") {
       return (
-        <object
-          data={item.url}
-          type={item.mimeType || "application/pdf"}
-          aria-label={title}
-          style={{ width: "min(92vw, 1000px)", height: "min(85vh, 900px)", border: "none", borderRadius: "12px", background: "#111" }}
-          onLoad={() => setIsLoading(false)}
-          onError={() => {
-            setMediaError(true);
-            setIsLoading(false);
-          }}
-        >
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "16px", padding: "40px" }}>
-            <FileText size={56} style={{ color: "var(--accent-primary)" }} />
-            <h3 style={{ margin: 0, color: "var(--text-primary)" }}>{title}</h3>
-            <a href={item.url} target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent-primary)", textDecoration: "none" }}>
-              Open PDF
-            </a>
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "18px", padding: "40px", color: "var(--text-secondary)", textAlign: "center" }}>
+          <FileText size={64} style={{ color: "var(--accent-primary)" }} />
+          <div>
+            <h3 style={{ margin: "0 0 6px 0", color: "var(--text-primary)", fontSize: "18px" }}>{title}</h3>
+            <span style={{ fontSize: "13px", color: "var(--text-muted)" }}>{getMediaTypeLabel(item)}</span>
           </div>
-        </object>
+          {onOpenDocumentPreview && (
+            <button
+              type="button"
+              onClick={() => onOpenDocumentPreview(item)}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "8px",
+                padding: "10px 22px",
+                background: "var(--accent-primary)",
+                border: "none",
+                borderRadius: "8px",
+                color: "#fff",
+                cursor: "pointer",
+                fontSize: "14px",
+                fontWeight: "600",
+                boxShadow: "0 4px 14px rgba(124, 58, 237, 0.35)",
+                transition: "all 0.2s ease",
+              }}
+            >
+              <Eye size={16} /> Open Document
+            </button>
+          )}
+          {item.url && (
+            <a href={item.url} target="_blank" rel="noopener noreferrer" style={{ color: "var(--text-secondary)", textDecoration: "underline", fontSize: "13px" }}>
+              Download original file
+            </a>
+          )}
+        </div>
       );
     }
 
@@ -716,12 +740,11 @@ function Lightbox({
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "16px", padding: "40px", color: "var(--text-secondary)" }}>
         {kind === "archive" ? <Archive size={60} style={{ color: "var(--accent-primary)" }} /> : <FileText size={60} style={{ color: "var(--accent-primary)" }} />}
         <h3 style={{ margin: 0, color: "var(--text-primary)" }}>{title}</h3>
-        <p style={{ margin: 0, maxWidth: "420px", textAlign: "center" }}>
-          {getMediaTypeLabel(item)} preview is not available in the browser.
-        </p>
-        <a href={item.url} target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent-primary)", textDecoration: "none" }}>
-          Open in new tab
-        </a>
+        {item.url && (
+          <a href={item.url} target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent-primary)", textDecoration: "none" }}>
+            Download file
+          </a>
+        )}
       </div>
     );
   };
@@ -898,7 +921,13 @@ function Lightbox({
                   <button
                     key={mediaItem.id || idx}
                     className={`lightbox-thumb-btn${isActive ? " active" : ""}`}
-                    onClick={() => onThumbnailClick?.(idx)}
+                    onClick={() => {
+                      if (itemKind === "document" && onOpenDocumentPreview) {
+                        onOpenDocumentPreview(mediaItem);
+                      } else {
+                        onThumbnailClick?.(idx);
+                      }
+                    }}
                     title={mediaItem.caption || getMediaTypeLabel(mediaItem)}
                     aria-label={`View ${mediaItem.caption || getMediaTypeLabel(mediaItem)}`}
                   >

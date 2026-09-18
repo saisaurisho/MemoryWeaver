@@ -7,8 +7,8 @@ const router = express.Router();
 router.get("/llm", protect, (req, res) => {
   try {
     return res.json(getLLMStatus());
-  } catch {
-    return res.status(503).json({ message: "LLM provider is not configured" });
+  } catch (err) {
+    return res.status(503).json({ message: err.message || "LLM provider is not configured" });
   }
 });
 

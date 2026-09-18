@@ -1,18 +1,29 @@
 import os
-from ultralytics import YOLO
-from image_loader import load_image_cv2
+try:
+    from core.image_loader import load_image_cv2
+except ImportError:
+    from image_loader import load_image_cv2
 
 # -------------------------------
-# Load YOLO Model
+# Load YOLO Model (lazy singleton)
 # -------------------------------
 
-EXTRACTORS_DIR = os.path.dirname(os.path.abspath(__file__))
-AI_DIR = os.path.dirname(EXTRACTORS_DIR)
-MODEL_PATH = os.path.join(AI_DIR, "models", "yolo11n.pt")
-if not os.path.exists(MODEL_PATH):
-    MODEL_PATH = "yolo11n.pt"
+_yolo_model = None
 
-model = YOLO(MODEL_PATH)
+
+def _get_yolo_model():
+    global _yolo_model
+    if _yolo_model is None:
+        from ultralytics import YOLO
+        EXTRACTORS_DIR = os.path.dirname(os.path.abspath(__file__))
+        AI_DIR = os.path.dirname(EXTRACTORS_DIR)
+        model_path = os.path.join(AI_DIR, "models", "yolo11n.pt")
+        if not os.path.exists(model_path):
+            model_path = "yolo11n.pt"
+        print(f"Loading YOLO model from '{model_path}' (lazy)...")
+        _yolo_model = YOLO(model_path)
+        print("YOLO model loaded successfully!")
+    return _yolo_model
 
 
 # -------------------------------
@@ -22,6 +33,7 @@ model = YOLO(MODEL_PATH)
 def detect_objects(image):
 
     print("Running YOLO...")
+    model = _get_yolo_model()
 
     # Run detection
     img = load_image_cv2(image)
@@ -61,6 +73,12 @@ def detect_objects(image):
         "objects": objects,
         "count": len(objects)
     }
+
+
+def __getattr__(name):
+    if name == "model":
+        return _get_yolo_model()
+    raise AttributeError(f"module '{__name__}' has no attribute '{name}'")
 
 
 # -------------------------------

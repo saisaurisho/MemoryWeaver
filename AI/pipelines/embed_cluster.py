@@ -21,19 +21,25 @@ except ImportError:
 load_dotenv()
 
 # --------------------------------------------------
-# 1. LOAD OPENCLIP MODEL (loaded once, reused across calls)
+# 1. LOAD OPENCLIP MODEL (lazy singleton, reused across calls)
 # --------------------------------------------------
 
-print("Loading OpenCLIP Model...")
+_cluster_model = None
+_cluster_preprocess = None
 
-model, _, preprocess = open_clip.create_model_and_transforms(
-    "ViT-B-32",
-    pretrained="laion2b_s34b_b79k"
-)
 
-model.eval()
-
-print("Model loaded successfully!")
+def _get_cluster_clip_model():
+    global _cluster_model, _cluster_preprocess
+    if _cluster_model is None:
+        import open_clip
+        print("Loading OpenCLIP Model for clustering (lazy)...")
+        _cluster_model, _, _cluster_preprocess = open_clip.create_model_and_transforms(
+            "ViT-B-32",
+            pretrained="laion2b_s34b_b79k"
+        )
+        _cluster_model.eval()
+        print("OpenCLIP Model for clustering loaded successfully!")
+    return _cluster_model, _cluster_preprocess
 
 
 # --------------------------------------------------
@@ -46,7 +52,7 @@ def generate_embeddings_for_album(memory_id):
     downloads each one into memory from Cloudinary, and returns its CLIP
     embedding. No local disk writes.
     """
-
+    model, preprocess = _get_cluster_clip_model()
     album_name, user_id, mem_space_id, images = fetch_album_media(memory_id)
 
     print(f"Fetched {len(images)} images for album '{album_name}'")
@@ -95,6 +101,14 @@ def generate_embeddings_for_album(memory_id):
     print("Embedding shape:", embeddings.shape)
 
     return album_name, user_id, mem_space_id, ids, urls, embeddings
+
+
+def __getattr__(name):
+    if name == "model":
+        return _get_cluster_clip_model()[0]
+    if name == "preprocess":
+        return _get_cluster_clip_model()[1]
+    raise AttributeError(f"module '{__name__}' has no attribute '{name}'")
 
 
 # --------------------------------------------------

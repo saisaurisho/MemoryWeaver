@@ -53,6 +53,40 @@
   --sidebar-bg:            rgba(18, 18, 22, 0.85);
 }
 
+[data-theme="cinema"] .toast-notification-item {
+  background: #141419 !important;
+  color: #EAEAEA !important;
+  border-color: rgba(212, 175, 55, 0.35) !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(212, 175, 55, 0.2) !important;
+}
+[data-theme="cinema"] .toast-notification-item.toast-success {
+  border-color: rgba(16, 185, 129, 0.45) !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(16, 185, 129, 0.25) !important;
+}
+[data-theme="cinema"] .toast-notification-item.toast-error {
+  border-color: rgba(239, 68, 68, 0.45) !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(239, 68, 68, 0.25) !important;
+}
+[data-theme="cinema"] .toast-notification-item.toast-warning {
+  border-color: rgba(245, 158, 11, 0.45) !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(245, 158, 11, 0.25) !important;
+}
+[data-theme="cinema"] .toast-notification-item.toast-info {
+  border-color: rgba(212, 175, 55, 0.45) !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(212, 175, 55, 0.25) !important;
+}
+[data-theme="cinema"] .toast-notification-item span {
+  color: #EAEAEA !important;
+}
+[data-theme="cinema"] .toast-notification-item button {
+  color: #A0A0A8 !important;
+}
+[data-theme="cinema"] .toast-notification-item button:hover {
+  background: rgba(212, 175, 55, 0.15) !important;
+  color: #D4AF37 !important;
+}
+
+
 /* Journal */
 [data-theme="journal"] {
   --bg-primary:          #FAF6EE;

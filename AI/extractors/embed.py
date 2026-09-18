@@ -5,17 +5,25 @@ from image_loader import load_image
 
 
 # -------------------------------
-# Load OpenCLIP Model (once)
+# Load OpenCLIP Model (lazy singleton)
 # -------------------------------
 
-print("Loading OpenCLIP Model...")
+_model = None
+_preprocess = None
 
-_model, _, _preprocess = open_clip.create_model_and_transforms(
-    "ViT-B-32",
-    pretrained="laion2b_s34b_b79k"
-)
 
-_model.eval()
+def _get_clip_model():
+    global _model, _preprocess
+    if _model is None:
+        import open_clip
+        print("Loading OpenCLIP Model (lazy)...")
+        _model, _, _preprocess = open_clip.create_model_and_transforms(
+            "ViT-B-32",
+            pretrained="laion2b_s34b_b79k"
+        )
+        _model.eval()
+        print("OpenCLIP Model loaded successfully!")
+    return _model, _preprocess
 
 
 # -------------------------------
@@ -25,8 +33,9 @@ _model.eval()
 def generate_embedding(image):
 
     image_path = image
+    model, preprocess = _get_clip_model()
 
-    image = _preprocess(
+    image = preprocess(
         load_image(image_path)
     ).unsqueeze(0)
 
@@ -35,7 +44,7 @@ def generate_embedding(image):
     # -------------------------------
 
     with torch.no_grad():
-        embedding = _model.encode_image(image)
+        embedding = model.encode_image(image)
 
     # Normalize embedding
     embedding = embedding / embedding.norm(
@@ -56,6 +65,14 @@ def generate_embedding(image):
         "embedding": vector,
         "dimension": len(vector)
     }
+
+
+def __getattr__(name):
+    if name in ("_model", "model"):
+        return _get_clip_model()[0]
+    if name in ("_preprocess", "preprocess"):
+        return _get_clip_model()[1]
+    raise AttributeError(f"module '{__name__}' has no attribute '{name}'")
 
 
 # -------------------------------

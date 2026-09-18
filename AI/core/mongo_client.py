@@ -34,7 +34,7 @@ def fetch_document(document_id):
     return response.json()
 
 
-def save_image_metadata(user_id, memory_id, image_id, url, metadata):
+def save_image_metadata(user_id, memory_id, image_id, url, metadata, mem_space_id=None):
     url_endpoint = f"{API_BASE_URL}/internal/image-metadata"
     payload = {
         "userId": user_id,
@@ -43,6 +43,8 @@ def save_image_metadata(user_id, memory_id, image_id, url, metadata):
         "url": url,
         "metadata": metadata,
     }
+    if mem_space_id:
+        payload["memSpaceId"] = mem_space_id
     try:
         response = requests.post(url_endpoint, json=payload, headers=_headers(), timeout=30)
         response.raise_for_status()
@@ -52,12 +54,16 @@ def save_image_metadata(user_id, memory_id, image_id, url, metadata):
         return {"imageId": image_id, "warning": str(err)}
 
 
-def update_memory_status(memory_id, status, error_message=None):
+def update_memory_status(memory_id, status, error_message=None, cover_image=None, pipeline_progress=None):
     url_endpoint = f"{API_BASE_URL}/internal/memories/{memory_id}/status"
     payload = {
         "status": status,
         "errorMessage": error_message,
     }
+    if cover_image:
+        payload["coverImage"] = cover_image
+    if pipeline_progress:
+        payload["pipelineProgress"] = pipeline_progress
     try:
         response = requests.put(url_endpoint, json=payload, headers=_headers(), timeout=15)
         response.raise_for_status()

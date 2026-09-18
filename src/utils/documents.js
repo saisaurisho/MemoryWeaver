@@ -8,7 +8,7 @@ export const isGoogleDriveAvailable = () => Boolean(
 );
 
 export const formatFileSize = (bytes) => {
-  if (typeof bytes !== "number" || bytes < 0) return null;
+  if (typeof bytes !== "number" || bytes <= 0) return null;
   if (bytes < 1024) return `${bytes} B`;
   const units = ["KB", "MB", "GB"];
   let value = bytes / 1024;
@@ -18,6 +18,31 @@ export const formatFileSize = (bytes) => {
     unit = units[i];
   }
   return `${value.toFixed(value >= 10 ? 0 : 1)} ${unit}`;
+};
+
+export const getDocumentFormatInfo = (item = {}) => {
+  const name = (item.name || item.filename || item.caption || item.originalname || "").toLowerCase();
+  const mime = (item.mimeType || item.resourceType || "").toLowerCase();
+
+  if (mime.includes("pdf") || name.endsWith(".pdf")) {
+    return { label: "PDF Document", extension: "PDF", iconType: "pdf", fullBadge: "PDF Document · PDF" };
+  }
+  if (mime.includes("word") || mime.includes("document") || name.endsWith(".docx") || name.endsWith(".doc")) {
+    return { label: "Microsoft Word", extension: "DOCX", iconType: "docx", fullBadge: "Microsoft Word · DOCX" };
+  }
+  if (mime.includes("presentation") || mime.includes("powerpoint") || name.endsWith(".pptx") || name.endsWith(".ppt")) {
+    return { label: "PowerPoint", extension: "PPTX", iconType: "pptx", fullBadge: "PowerPoint · PPTX" };
+  }
+  if (mime.includes("sheet") || mime.includes("excel") || name.endsWith(".xlsx") || name.endsWith(".xls")) {
+    return { label: "Excel Spreadsheet", extension: "XLSX", iconType: "xlsx", fullBadge: "Excel Spreadsheet · XLSX" };
+  }
+  if (mime.includes("csv") || name.endsWith(".csv")) {
+    return { label: "CSV Spreadsheet", extension: "CSV", iconType: "csv", fullBadge: "CSV Spreadsheet · CSV" };
+  }
+  if (mime.includes("text/plain") || name.endsWith(".txt")) {
+    return { label: "Text Document", extension: "TXT", iconType: "txt", fullBadge: "Text Document · TXT" };
+  }
+  return { label: "Document", extension: "DOC", iconType: "doc", fullBadge: "Document · DOC" };
 };
 
 export const getDocumentItems = (memories = []) => memories.flatMap((memory) =>

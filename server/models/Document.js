@@ -14,6 +14,17 @@ const DocumentChunkSchema = new mongoose.Schema({
   characterCount: Number,
 }, { _id: false });
 
+// This is deliberately separate from extraction/pages/chunks.  Those fields are
+// the AI representation of a document; preview is a derived, human-facing PDF.
+const DocumentPreviewSchema = new mongoose.Schema({
+  status: { type: String, enum: ["ready", "failed"], default: undefined },
+  format: { type: String, enum: ["pdf"], default: undefined },
+  path: String,
+  generatedAt: Date,
+  sourceVersion: String,
+  error: String,
+}, { _id: false });
+
 const DocumentSchema = new mongoose.Schema(
   {
     userId: { type: String, required: true, index: true },
@@ -44,11 +55,15 @@ const DocumentSchema = new mongoose.Schema(
     indexStatus: { type: String, enum: ["pending", "processing", "complete", "failed"], default: "pending" },
     indexedChunkCount: Number,
     embeddingDimension: Number,
+    preview: DocumentPreviewSchema,
   },
   { timestamps: true }
 );
 
 DocumentSchema.index({ memoryId: 1, mediaId: 1 }, { unique: true });
+DocumentSchema.index({ userId: 1, memSpaceId: 1, createdAt: -1 });
+DocumentSchema.index({ memSpaceId: 1, status: 1 });
+DocumentSchema.index({ userId: 1, status: 1 });
 
 const Document = mongoose.model("Document", DocumentSchema);
 export default Document;

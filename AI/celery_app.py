@@ -6,7 +6,9 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "amqp://guest:guest@localhost:5672//")
+# Default to local Redis for current Windows development environment;
+# production deployments can override CELERY_BROKER_URL via environment variables.
+CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "redis://localhost:6379/0")
 
 celery_app = Celery(
     "memoryweaver_pipeline",
@@ -20,4 +22,6 @@ celery_app.conf.update(
     result_serializer="json",
     timezone="UTC",
     enable_utc=True,
+    # Redis broker transport options for compatibility with Redis 5.x RESP2
+    broker_transport_options={"visibility_timeout": 3600},
 )

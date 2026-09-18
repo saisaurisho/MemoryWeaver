@@ -1,4 +1,4 @@
-﻿/* =========================================================
+/* =========================================================
    MEMORYWEAVER — GLOBAL STYLESHEET ENTRY POINT
    Import-only. All rules live in their respective modules.
    ========================================================= */
@@ -65,6 +65,13 @@
 
 /* 21. Lightbox — image lightbox modal styles */
 @import './lightbox.css';
-
-/* 22. AI Workspace — chat interface, memory context, RAG retrieval */
-@import './ai-workspace.css';
+/* Authenticated document viewer: its workspace is intentionally neutral so the
+   rendered PDF page, not an application card, is the visual focus. */
+.document-viewer-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: clamp(0px, 2vw, 24px); background: rgba(8, 10, 14, .82); backdrop-filter: blur(5px); }
+.document-viewer { width: min(94vw, 1600px); height: min(92vh, 1100px); display: flex; flex-direction: column; overflow: hidden; background: #202124; border: 1px solid rgba(255,255,255,.13); border-radius: 14px; box-shadow: 0 28px 80px rgba(0,0,0,.65); }
+.document-viewer-header { min-height: 64px; padding: 10px 18px; display: flex; align-items: center; justify-content: space-between; gap: 16px; color: #f6f7f9; background: var(--bg-card, #18191d); border-bottom: 1px solid rgba(255,255,255,.1); }
+.document-viewer-title { min-width: 0; display: flex; align-items: center; gap: 11px; }.document-viewer-title > svg { color: #8ab4f8; flex: 0 0 auto; }.document-viewer-title h2 { max-width: min(56vw, 900px); margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }.document-viewer-title span { display: block; margin-top: 2px; color: #b8bec9; font-size: 12px; }.document-viewer-actions { display: flex; align-items: center; gap: 8px; }
+.document-viewer-toolbar { min-height: 44px; padding: 6px 12px; display: flex; justify-content: center; align-items: center; gap: 8px; color: #e8eaed; background: #303134; border-bottom: 1px solid rgba(255,255,255,.08); font-size: 13px; }.document-viewer-toolbar i { height: 22px; width: 1px; margin: 0 4px; background: rgba(255,255,255,.25); }.document-viewer-toolbar .icon-button { width: 30px; height: 30px; padding: 0; display: grid; place-items: center; border-radius: 50%; }.document-viewer-toolbar button:disabled { opacity: .35; cursor: not-allowed; }
+.document-viewer-workspace { flex: 1; overflow: auto; overscroll-behavior: contain; background: #4a4d52; }.pdf-pages { width: max-content; min-width: 100%; padding: 28px 36px 64px; display: flex; flex-direction: column; align-items: center; gap: 22px; box-sizing: border-box; }.pdf-pages canvas { display: block; background: #fff; box-shadow: 0 2px 9px rgba(0,0,0,.52); }
+.preview-loading, .preview-unavailable { min-height: 100%; padding: 32px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; text-align: center; color: #eef0f4; }.preview-unavailable p { color: #c3c8d1; margin: 0; }.preview-unavailable details { max-width: 760px; text-align: left; color: #fff; }.preview-unavailable pre { max-height: 300px; overflow: auto; padding: 14px; background: #26282c; white-space: pre-wrap; }.document-plain-text { min-height: 100%; box-sizing: border-box; margin: 0; padding: 28px; color: #f5f5f5; background: #25272b; font: 14px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre-wrap; }.document-table-wrap { padding: 24px; overflow: auto; }.document-table-wrap table { border-collapse: collapse; min-width: 100%; background: #fff; color: #202124; }.document-table-wrap th, .document-table-wrap td { padding: 9px 12px; border: 1px solid #d3d7dc; text-align: left; white-space: nowrap; }.document-table-wrap th { background: #eef1f5; }
+@media (max-width: 640px) { .document-viewer { width: 100vw; height: 100vh; border-radius: 0; }.document-viewer-header { padding: 8px 10px; }.document-viewer-actions .secondary-button span { display: none; }.document-viewer-title h2 { max-width: 54vw; }.pdf-pages { padding: 14px 12px 40px; gap: 14px; }.document-viewer-toolbar { justify-content: flex-start; overflow-x: auto; } }

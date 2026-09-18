@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 const ImageMetadataSchema = new mongoose.Schema(
   {
     userId: { type: String, required: true },
+    memSpaceId: { type: String, index: true },
     memoryId: { type: String, required: true },
     imageId: { type: String, required: true },
     url: { type: String },
@@ -18,6 +19,7 @@ const ImageMetadataSchema = new mongoose.Schema(
 );
 
 ImageMetadataSchema.index({ memoryId: 1, imageId: 1 }, { unique: true });
+ImageMetadataSchema.index({ userId: 1, memSpaceId: 1 });
 
 const ImageMetadata = mongoose.model("ImageMetadata", ImageMetadataSchema);
 export default ImageMetadata;
