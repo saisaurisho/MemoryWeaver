@@ -10,11 +10,144 @@ import {
   getAlbumUrlPath,
   uploadBufferToCloudinary,
 } from "../middleware/upload.js";
-import { getMediaItems, selectBestCoverMedia, countUniqueMediaItems } from "../utils/media.js";
+import Document from "../models/Document.js";
+import { getMediaItems, selectBestCoverMedia, countUniqueMediaItems, getMediaKind } from "../utils/media.js";
 import { extractMediaMetadata } from "../utils/exif.js";
 import { buildTimelineEvents } from "../utils/timeline.js";
 
 const router = express.Router();
+
+async function createDocumentRecords(memory, mediaItems, userId) {
+  const documentMedia = (mediaItems || []).filter((item) => getMediaKind(item) === "document");
+  if (documentMedia.length === 0) return [];
+
+  const operations = documentMedia.map((item) => ({
+    updateOne: {
+      filter: { memoryId: memory._id, mediaId: item.id },
+      update: {
+        $setOnInsert: {
+          userId,
+          memSpaceId: memory.memSpaceId,
+          memoryId: memory._id,
+          mediaId: item.id,
+          name: item.originalname || item.caption || "Document",
+          mimeType: item.mimeType || "application/octet-stream",
+          size: item.size || 0,
+          url: item.url,
+          publicId: item.publicId,
+          source: item.source === "Google Drive" ? "google_drive" : "local",
+          externalFileId: item.sourceMediaId,
+          status: "uploaded",
+        },
+      },
+      upsert: true,
+    },
+  }));
+
+  await Document.bulkWrite(operations, { ordered: false });
+
+  const mediaIds = documentMedia.map((item) => item.id);
+  const createdDocs = await Document.find({
+    memoryId: memory._id,
+    mediaId: { $in: mediaIds },
+  }).select("_id mediaId").lean();
+
+  // Populate media.documentId back onto memory.media
+  const docMap = new Map(createdDocs.map((doc) => [doc.mediaId, doc._id.toString()]));
+  let memoryNeedsSave = false;
+  for (const item of memory.media || []) {
+    if (item.id && docMap.has(item.id) && !item.documentId) {
+      item.documentId = docMap.get(item.id);
+      memoryNeedsSave = true;
+    }
+  }
+  if (memoryNeedsSave) {
+    await memory.save();
+  }
+
+  return createdDocs;
+}
+
+async function triggerDocumentPipeline(documentId) {
+  const triggerUrl = process.env.PYTHON_TRIGGER_URL || "http://127.0.0.1:6001";
+  const serviceKey = process.env.SERVICE_API_KEY;
+  const response = await fetch(`${triggerUrl}/trigger/document`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(serviceKey ? { "X-Service-Key": serviceKey } : {}) },
+    body: JSON.stringify({ document_id: documentId.toString() }),
+  });
+  if (!response.ok) throw new Error(`Document pipeline trigger failed with HTTP ${response.status}`);
+}
+
+async function deleteDocumentVectors(documentId) {
+  if (!documentId) return false;
+  const triggerUrl = process.env.PYTHON_TRIGGER_URL || "http://127.0.0.1:6001";
+  const serviceKey = process.env.SERVICE_API_KEY;
+  try {
+    const response = await fetch(`${triggerUrl}/delete/document`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(serviceKey ? { "X-Service-Key": serviceKey } : {}),
+      },
+      body: JSON.stringify({ document_id: documentId.toString() }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) {
+      console.warn(`[Document Vectors] Deletion returned HTTP ${response.status} for document ${documentId}`);
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.warn(`[Document Vectors] Vector deletion unavailable for document ${documentId}:`, error.message);
+    return false;
+  }
+}
+
+async function triggerAiPipeline(memoryId) {
+  const triggerUrl = process.env.PYTHON_TRIGGER_URL || "http://127.0.0.1:6001";
+  const serviceKey = process.env.SERVICE_API_KEY;
+  const response = await fetch(`${triggerUrl}/trigger/album`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(serviceKey ? { "X-Service-Key": serviceKey } : {}),
+    },
+    body: JSON.stringify({ memory_id: memoryId.toString() }),
+  });
+
+  const responseText = await response.text();
+  if (!response.ok) {
+    let detail = responseText.trim();
+    try {
+      const payload = JSON.parse(responseText);
+      detail = payload?.message || payload?.error || detail;
+    } catch {
+      // Keep the plain response text when Flask did not return JSON.
+    }
+    throw new Error(
+      `AI trigger returned HTTP ${response.status}${detail ? `: ${detail.slice(0, 500)}` : ""}`
+    );
+  }
+
+  let payload;
+  try {
+    payload = JSON.parse(responseText);
+  } catch {
+    throw new Error("AI trigger returned an invalid acknowledgement");
+  }
+  if (!payload || payload.memory_id !== memoryId.toString()) {
+    throw new Error("AI trigger returned an unexpected acknowledgement");
+  }
+
+  return payload;
+}
+
+async function cleanupUploadedAssets(assets) {
+  await Promise.all(
+    assets.map(({ publicId, url }) => deleteFromCloudinary(publicId, url))
+  );
+}
 
 /**
  * Helper to extract Cloudinary public_id from a MediaItem object or URL string.
@@ -52,19 +185,27 @@ function extractCloudinaryPublicId(urlOrItem) {
 }
 
 /**
- * Helper to safely destroy a file from Cloudinary (trying image, then video/raw if needed)
+ * Helper to safely destroy a file from Cloudinary (handling image, video, and raw document types)
  */
 async function deleteFromCloudinary(publicId, url = "") {
   if (!publicId) return;
 
   const isVideo = url && (/\.(mp4|mov|avi|mkv|webm)$/i.test(url) || url.includes("/video/upload/"));
-  const primaryType = isVideo ? "video" : "image";
-  const secondaryType = isVideo ? "image" : "video";
+  const isRaw = url && (/\.(pdf|docx|pptx|xlsx|txt|csv|doc|ppt|xls)$/i.test(url) || url.includes("/raw/upload/"));
+
+  let primaryType = "image";
+  if (isVideo) primaryType = "video";
+  else if (isRaw) primaryType = "raw";
+
+  const fallbackTypes = ["image", "video", "raw"].filter((t) => t !== primaryType);
 
   try {
     const res = await cloudinary.uploader.destroy(publicId, { resource_type: primaryType });
     if (res && res.result === "not found") {
-      await cloudinary.uploader.destroy(publicId, { resource_type: secondaryType });
+      for (const fallback of fallbackTypes) {
+        const fallbackRes = await cloudinary.uploader.destroy(publicId, { resource_type: fallback });
+        if (fallbackRes && fallbackRes.result === "ok") break;
+      }
     }
   } catch (err) {
     console.error(`Failed to delete Cloudinary file (${publicId}):`, err.message);
@@ -78,18 +219,12 @@ async function deleteFromCloudinary(publicId, url = "") {
 async function deleteCloudinaryFolder(folder) {
   if (!folder) return;
 
-  try {
-    // Remove any remaining image assets (and their derived/transformed versions) under this prefix
-    await cloudinary.api.delete_resources_by_prefix(folder, { resource_type: "image" });
-  } catch (err) {
-    console.error(`Failed to delete image resources under (${folder}):`, err.message);
-  }
-
-  try {
-    // Remove any remaining video assets under this prefix
-    await cloudinary.api.delete_resources_by_prefix(folder, { resource_type: "video" });
-  } catch (err) {
-    console.error(`Failed to delete video resources under (${folder}):`, err.message);
+  for (const rType of ["image", "video", "raw"]) {
+    try {
+      await cloudinary.api.delete_resources_by_prefix(folder, { resource_type: rType });
+    } catch (err) {
+      console.error(`Failed to delete ${rType} resources under (${folder}):`, err.message);
+    }
   }
 
   try {
@@ -266,6 +401,7 @@ router.post(
       return res.status(400).json({ message: "memSpaceId is required" });
     }
 
+    const uploadedAssets = [];
     try {
       // --- Idempotency check -------------------------------------------------
       if (requestId) {
@@ -298,6 +434,9 @@ router.post(
 
         // 2. Upload buffer stream to Cloudinary
         const result = await uploadBufferToCloudinary(file, folder);
+        if (result.public_id) {
+          uploadedAssets.push({ publicId: result.public_id, url: result.secure_url || "" });
+        }
         const resourceType = result.resource_type || "auto";
         const isVideo = resourceType === "video" || (file.mimetype || "").startsWith("video/");
         
@@ -455,31 +594,31 @@ router.post(
         throw err;
       }
 
-      // Fire off the dedup + metadata pipeline via Celery on port 6001
-      const triggerUrl = process.env.PYTHON_TRIGGER_URL || "http://127.0.0.1:6001";
-      const serviceKey = process.env.SERVICE_API_KEY;
+      // Trigger the dedup + metadata pipeline via Celery on port 6001.
+      // The upload is already persisted, so a trigger failure is represented
+      // as a terminal Failed memory rather than an apparently active job.
+      try {
+        await triggerAiPipeline(memory._id);
+        memory.status = "Processing";
+        memory.processingError = undefined;
+        await memory.save();
+        console.info(`[AI Pipeline] Trigger accepted for memory ${memory._id}`);
+      } catch (err) {
+        console.error(`[AI Pipeline] Trigger failed for memory ${memory._id}:`, err.message || err);
+        memory.status = "Failed";
+        memory.processingError = `AI trigger failed: ${(err.message || "Unknown trigger error").slice(0, 500)}`;
+        await memory.save();
+      }
 
-      fetch(`${triggerUrl}/trigger/album`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(serviceKey ? { "X-Service-Key": serviceKey } : {}),
-        },
-        body: JSON.stringify({ memory_id: memory._id.toString() }),
-      }).catch(async (err) => {
-        console.warn(`[AI Pipeline] Trigger notification at ${triggerUrl}:`, err.message || err);
-        // Do NOT mark as Ready on trigger failure — keep as Processing with error note
-        try {
-          memory.status = "Processing";
-          memory.processingError = `AI trigger queued/waiting: ${err.message}`;
-          await memory.save();
-        } catch (saveErr) {
-          console.error("Failed to update status on trigger issue:", saveErr);
-        }
-      });
-      
+      const documentRecords = await createDocumentRecords(memory, allMediaItems, userId);
+      await Promise.all(documentRecords.map(async (document) => {
+        try { await triggerDocumentPipeline(document._id); }
+        catch (error) { console.warn(`[Document Pipeline] Trigger deferred for ${document._id}:`, error.message); }
+      }));
+
       return res.status(201).json(memory);
     } catch (error) {
+      await cleanupUploadedAssets(uploadedAssets);
       console.error("Memory upload failed:", error);
       res.status(400).json({ message: error.message });
     }
@@ -497,6 +636,7 @@ router.post(
     const userId = req.user._id.toString();
     const { id } = req.params;
 
+    const uploadedAssets = [];
     try {
       const memory = await Memory.findOne({ _id: id, userId });
       if (!memory) {
@@ -512,6 +652,9 @@ router.post(
       const uploadAndBuildItem = async (file, idx) => {
         const exifData = await extractMediaMetadata(file.buffer, file.mimetype, file.originalname);
         const result = await uploadBufferToCloudinary(file, folder);
+        if (result.public_id) {
+          uploadedAssets.push({ publicId: result.public_id, url: result.secure_url || "" });
+        }
         const resourceType = result.resource_type || "auto";
         const isVideo = resourceType === "video" || (file.mimetype || "").startsWith("video/");
         
@@ -578,22 +721,28 @@ router.post(
       await memory.save();
 
       // Trigger AI pipeline for new media
-      const triggerUrl = process.env.PYTHON_TRIGGER_URL || "http://127.0.0.1:6001";
-      const serviceKey = process.env.SERVICE_API_KEY;
+      try {
+        await triggerAiPipeline(memory._id);
+        memory.status = "Processing";
+        memory.processingError = undefined;
+        await memory.save();
+        console.info(`[AI Pipeline] Trigger accepted after adding media to ${memory._id}`);
+      } catch (err) {
+        console.error(`[AI Pipeline] Trigger failed after adding media to ${memory._id}:`, err.message || err);
+        memory.status = "Failed";
+        memory.processingError = `AI trigger failed: ${(err.message || "Unknown trigger error").slice(0, 500)}`;
+        await memory.save();
+      }
 
-      fetch(`${triggerUrl}/trigger/album`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(serviceKey ? { "X-Service-Key": serviceKey } : {}),
-        },
-        body: JSON.stringify({ memory_id: memory._id.toString() }),
-      }).catch((err) => {
-        console.warn(`[AI Pipeline] Trigger notification on added media:`, err.message);
-      });
+      const documentRecords = await createDocumentRecords(memory, uploadedMedia, userId);
+      await Promise.all(documentRecords.map(async (document) => {
+        try { await triggerDocumentPipeline(document._id); }
+        catch (error) { console.warn(`[Document Pipeline] Trigger deferred for ${document._id}:`, error.message); }
+      }));
 
       return res.json(memory);
     } catch (error) {
+      await cleanupUploadedAssets(uploadedAssets);
       console.error("Memory media upload failed:", error);
       return res.status(400).json({ message: error.message });
     }
@@ -722,6 +871,16 @@ router.delete("/:id/media/:mediaId", protect, async (req, res) => {
     // Clean up ImageMetadata record for this single image
     await ImageMetadata.deleteMany({ memoryId: id, imageId: mediaId });
 
+    // Clean up Document record and Milvus vectors if this was a document
+    try {
+      const docToDelete = await Document.findOneAndDelete({ memoryId: id, mediaId, userId });
+      if (docToDelete) {
+        await deleteDocumentVectors(docToDelete._id);
+      }
+    } catch (docErr) {
+      console.warn(`[Document Cleanup] Failed to cleanup document for media ${mediaId}:`, docErr.message);
+    }
+
     return res.json({ message: "Media deleted", memory });
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -767,6 +926,19 @@ router.delete("/:id", protect, async (req, res) => {
 
     // 1. Delete Memory document from Atlas MongoDB
     await Memory.findByIdAndDelete(id);
+
+    // Clean up associated Document records and Milvus vectors
+    try {
+      const docsToDelete = await Document.find({ memoryId: id, userId }).select("_id").lean();
+      if (docsToDelete.length > 0) {
+        await Document.deleteMany({ memoryId: id, userId });
+        for (const doc of docsToDelete) {
+          await deleteDocumentVectors(doc._id);
+        }
+      }
+    } catch (docErr) {
+      console.warn(`[Document Cleanup] Failed to cleanup documents for memory ${id}:`, docErr.message);
+    }
 
     // 2. Delete associated documents from Atlas MongoDB collections
     await ImageMetadata.deleteMany({ memoryId: id });

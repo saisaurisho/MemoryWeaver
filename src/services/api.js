@@ -385,12 +385,14 @@ export const memoriesAPI = {
     return handleResponse(response);
   },
 
-  addMedia: async (id, files) => {
+  addMedia: async (id, files, sourceInfo = null) => {
     const token = getToken();
     const formData = new FormData();
     for (const f of files) {
       formData.append("media", f);
     }
+    if (sourceInfo?.source) formData.append("documentSource", sourceInfo.source);
+    if (sourceInfo?.externalFileId) formData.append("documentSourceId", sourceInfo.externalFileId);
     const response = await fetch(`${API_URL}/memories/${id}/media`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}` },
@@ -521,6 +523,90 @@ export const peopleAPI = {
     const url = `${API_URL}/people/${key}?memSpaceId=${memSpaceId}`;
     const response = await fetch(url, {
       headers: { Authorization: `Bearer ${token}` }
+    });
+    return handleResponse(response);
+  }
+};
+
+// Documents use dedicated metadata endpoints while local files continue through
+// the existing Memory upload pipeline until document storage is fully separated.
+export const documentsAPI = {
+  list: async (memSpaceId) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/documents?memSpaceId=${encodeURIComponent(memSpaceId)}`, { headers: { Authorization: `Bearer ${token}` } });
+    return handleResponse(response);
+  },
+  get: async (id) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/documents/${id}`, { headers: { Authorization: `Bearer ${token}` } });
+    return handleResponse(response);
+  },
+  retrieve: async (query, memSpaceId, limit = 8) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/documents/retrieve`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ query, memSpaceId, limit }) });
+    return handleResponse(response);
+  },
+  retry: async (id) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/documents/${id}/retry`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+    return handleResponse(response);
+  },
+  createDocumentMemory: async (file, memSpaceId, sourceInfo = null) => {
+    const token = getToken();
+    const formData = new FormData();
+    formData.append("media", file);
+    formData.append("album", file.name);
+    formData.append("title", file.name);
+    formData.append("description", "");
+    formData.append("memSpaceId", memSpaceId || "");
+    if (sourceInfo?.source) formData.append("documentSource", sourceInfo.source);
+    if (sourceInfo?.externalFileId) formData.append("documentSourceId", sourceInfo.externalFileId);
+    const response = await fetch(`${API_URL}/memories/upload`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: formData });
+    return handleResponse(response);
+  },
+  attachToMemory: async (memoryId, file, sourceInfo = null) => memoriesAPI.addMedia(memoryId, [file], sourceInfo),
+};
+
+export const askAPI = {
+  groundedQuery: async (question, memSpaceId, limit = 8, documentId = null) => {
+    const token = getToken();
+    const payload = { question, memSpaceId, limit };
+    if (documentId) payload.documentId = documentId;
+    const response = await fetch(`${API_URL}/ask`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload),
+    });
+    return handleResponse(response);
+  },
+};
+
+export const facesAPI = {
+  list: async (memSpaceId) => {
+    const token = getToken();
+    if (!memSpaceId) {
+      throw new Error("memSpaceId is required");
+    }
+
+    const response = await fetch(`${API_URL}/people/faces?memSpaceId=${encodeURIComponent(memSpaceId)}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    return handleResponse(response);
+  },
+
+  identify: async (clusterId, memSpaceId, payload) => {
+    const token = getToken();
+    if (!memSpaceId) {
+      throw new Error("memSpaceId is required");
+    }
+
+    const response = await fetch(`${API_URL}/people/faces/${encodeURIComponent(clusterId)}/identify?memSpaceId=${encodeURIComponent(memSpaceId)}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify(payload)
     });
     return handleResponse(response);
   }

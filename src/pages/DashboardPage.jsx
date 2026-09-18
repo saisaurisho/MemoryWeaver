@@ -8,6 +8,7 @@ import { normalizeMemoryRecord, isMemoryReady } from "../utils/media";
 import { useMemSpace } from "../context/MemSpaceContext";
 import { useToast } from "../context/ToastContext";
 import { memoriesAPI, authAPI } from "../services/api";
+import ctaBackground from "../assets/CTA_Background.png";
 
 // IndexedDB helpers for draft file deletion
 const DB_NAME = "MemoryWeaverDrafts";
@@ -192,7 +193,10 @@ function DashboardPage() {
 
   // Poll in-progress memories until they complete processing and become ready
   useEffect(() => {
-    if (backendInProgress.length === 0 || !resolvedActiveMemSpaceId) return;
+    const hasActiveProcessing = backendInProgress.some(
+      (memory) => !["Ready", "Failed"].includes(memory.status)
+    );
+    if (!hasActiveProcessing || !resolvedActiveMemSpaceId) return;
 
     const interval = setInterval(async () => {
       try {
@@ -209,7 +213,7 @@ function DashboardPage() {
     }, 3000);
 
     return () => clearInterval(interval);
-  }, [backendInProgress.length, resolvedActiveMemSpaceId]);
+  }, [backendInProgress, resolvedActiveMemSpaceId]);
 
   const handleAddMemory = (newMemory) => {
     const normalized = normalizeMemoryRecord({ ...newMemory, id: newMemory._id || newMemory.id });
@@ -394,7 +398,7 @@ function DashboardPage() {
               <div style={{
                 position: "absolute",
                 inset: 0,
-                backgroundImage: "url('/CTA_Background.png')",
+                backgroundImage: `url('${ctaBackground}')`,
                 backgroundSize: "cover",
                 backgroundPosition: "center right",
                 backgroundRepeat: "no-repeat",

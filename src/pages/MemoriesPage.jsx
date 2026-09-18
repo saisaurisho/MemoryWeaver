@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
-import { Plus, Image as ImageIcon, Folder, HardDrive, Cloud, ChevronDown, ChevronUp } from "lucide-react";
+import { Plus, Image as ImageIcon, Folder, HardDrive, Cloud, ChevronDown, ChevronUp, FileText } from "lucide-react";
 import AppLayout from "../components/layout/AppLayout";
 import MemoryCard from "../components/memory/MemoryCard";
 import SourceCard from "../components/memory/SourceCard";
@@ -8,8 +8,11 @@ import Lightbox from "../components/common/Lightbox";
 import { useMemSpace } from "../context/MemSpaceContext";
 import { useToast } from "../context/ToastContext";
 import { getMockAnswer } from "../data/askData";
-import { memoriesAPI, peopleAPI, placesAPI } from "../services/api";
+import { memoriesAPI, documentsAPI, peopleAPI, placesAPI } from "../services/api";
 import { normalizeMemoryRecord, getMediaKind } from "../utils/media";
+import { getDocumentItems } from "../utils/documents";
+import DocumentCard from "../components/documents/DocumentCard";
+import DocumentImportModal from "../components/documents/DocumentImportModal";
 
 const loadingMessages = [
   "Gathering Memories...",
@@ -33,6 +36,7 @@ function MemoriesPage() {
   const [mediaTypeFilter, setMediaTypeFilter] = useState("all"); // all | image | video | audio | document | archive
   const [memoryFilter, setMemoryFilter] = useState("all"); // all | favorites | archived
   const [importsExpanded, setImportsExpanded] = useState(false);
+  const [showDocumentImport, setShowDocumentImport] = useState(false);
 
   // AI Assistant States
   const [inputQuery, setInputQuery] = useState(initialQuery);
@@ -58,6 +62,7 @@ function MemoriesPage() {
   const [places, setPlaces] = useState([]);
   const [isLoadingMemories, setIsLoadingMemories] = useState(false);
   const [memoriesError, setMemoriesError] = useState("");
+  const [documentRecords, setDocumentRecords] = useState([]);
 
   const loadMemories = useCallback(async () => {
     await Promise.resolve();
@@ -85,6 +90,16 @@ function MemoriesPage() {
     }
   }, [activeMemSpaceId]);
 
+  const loadDocuments = useCallback(async () => {
+    if (!activeMemSpaceId) { setDocumentRecords([]); return; }
+    try {
+      setDocumentRecords(await documentsAPI.list(activeMemSpaceId));
+    } catch (err) {
+      console.warn("Dedicated document records unavailable; using memory media fallback.", err);
+      setDocumentRecords([]);
+    }
+  }, [activeMemSpaceId]);
+
   const loadPeopleAndPlaces = useCallback(async () => {
     await Promise.resolve();
     if (!activeMemSpaceId) {
@@ -109,8 +124,16 @@ function MemoriesPage() {
 
   useEffect(() => {
     setTimeout(() => loadMemories(), 0);
+    setTimeout(() => loadDocuments(), 0);
     setTimeout(() => loadPeopleAndPlaces(), 0);
-  }, [activeMemSpaceId, loadMemories, loadPeopleAndPlaces]);
+  }, [activeMemSpaceId, loadMemories, loadDocuments, loadPeopleAndPlaces]);
+
+  useEffect(() => {
+    const hasActiveDocuments = documentRecords.some((document) => ["uploaded", "processing"].includes(document.status));
+    if (!activeMemSpaceId || !hasActiveDocuments) return undefined;
+    const interval = setInterval(() => loadDocuments(), 5000);
+    return () => clearInterval(interval);
+  }, [activeMemSpaceId, documentRecords, loadDocuments]);
 
   const dynamicChips = useMemo(() => {
     const memoriesInSpace = memoriesList.filter(filterMemory);
@@ -405,6 +428,24 @@ function MemoriesPage() {
         return dateA - dateB;
       }
     });
+
+  const legacyDocuments = useMemo(() => getDocumentItems(memoriesList.filter(filterMemory)), [filterMemory, memoriesList]);
+  const documents = useMemo(() => {
+    const records = documentRecords
+      .map((document) => ({ ...document, id: document._id || document.id, name: document.name || "Document", processingStatus: document.status === "ready" ? "Ready" : document.status === "failed" ? "Failed" : "Processing" }));
+    const known = new Set(records.map((document) => `${document.memoryId}-${document.mediaId || document.id}`));
+    return [...records, ...legacyDocuments.filter((document) => !known.has(`${document.memoryId}-${document.id}`))];
+  }, [documentRecords, legacyDocuments]);
+  const filteredDocuments = documents.filter((document) => document.name.toLowerCase().includes(searchTerm.toLowerCase()));
+  const handleRetryDocument = async (document) => {
+    try {
+      await documentsAPI.retry(document.id);
+      info("Document retry started.");
+      await loadDocuments();
+    } catch (err) {
+      error(err.message || "Couldn't retry this document.");
+    }
+  };
 
   return (
     <AppLayout
@@ -799,9 +840,9 @@ function MemoriesPage() {
           <div className="memories-library-heading">
             <div>
               <div className="memories-library-title-row">
-                <span className="memories-library-title">Total memories in  this MemSpace </span>
+                <span className="memories-library-title">{mediaTypeFilter === "document" ? "Documents in this MemSpace" : "Total memories in this MemSpace"} </span>
                 <span className="memories-library-count" aria-label={`${filteredMemories.length} memories`}>
-                  {filteredMemories.length}
+                  {mediaTypeFilter === "document" ? filteredDocuments.length : filteredMemories.length}
                 </span>
               </div>
               
@@ -844,6 +885,8 @@ function MemoriesPage() {
               <button className="secondary-button compact" onClick={loadMemories}>Retry</button>
             </div>
           </div>
+        ) : mediaTypeFilter === "document" ? (
+                  filteredDocuments.length > 0 ? <div className="memories-container memory-library-grid">{filteredDocuments.map((document) => <DocumentCard key={`${document.memoryId}-${document.id}`} document={document} onRetry={handleRetryDocument} onOpen={(item) => navigate(`/memories/${item.memoryId}?document=${item.id}`)} />)}</div> : <div className="empty-state-container" style={{ padding: "80px 40px", textAlign: "center" }}><FileText size={42} style={{ color: "var(--accent-primary)", marginBottom: "16px" }} /><h3 className="empty-state-title">No documents yet</h3><p className="empty-state-body">Add a document from your device or Google Drive.</p><button className="primary-button compact" onClick={() => setShowDocumentImport(true)}><Plus size={14} /> Add Document</button></div>
         ) : filteredMemories.length > 0 ? (
           <div className={`memories-container memory-library-grid ${layout === "list" ? "memory-library-list" : ""}`}>
             {filteredMemories.map((mem) => (
@@ -926,6 +969,8 @@ function MemoriesPage() {
 
       </div>
       </div>
+
+      <DocumentImportModal isOpen={showDocumentImport} onClose={() => setShowDocumentImport(false)} memSpaceId={activeMemSpaceId} onSaved={() => { loadMemories(); loadDocuments(); }} />
 
       {/* 5. AI STORY GENERATOR (LAYERED CARD) */}
       <div 

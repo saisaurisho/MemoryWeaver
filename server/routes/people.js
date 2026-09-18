@@ -1,6 +1,10 @@
 import express from "express";
 import Person from "../models/Person.js";
 import { protect } from "../middleware/auth.js";
+import {
+  buildFaceClustersForMemSpace,
+  identifyFaceCluster,
+} from "../utils/faceClusters.js";
 
 const router = express.Router();
 
@@ -20,6 +24,61 @@ router.get("/", protect, async (req, res) => {
     return res.json(people);
   } catch (error) {
     res.status(500).json({ message: error.message });
+  }
+});
+
+// @desc    Get AI-derived face clusters for a memspace
+// @route   GET /api/people/faces
+// @access  Private
+router.get("/faces", protect, async (req, res) => {
+  const userId = req.user._id.toString();
+  const { memSpaceId } = req.query;
+
+  if (!memSpaceId) {
+    return res.status(400).json({ message: "memSpaceId is required" });
+  }
+
+  try {
+    const clusters = await buildFaceClustersForMemSpace({ userId, memSpaceId });
+    return res.json({
+      clusters,
+      counts: {
+        total: clusters.length,
+        identified: clusters.filter((cluster) => cluster.personId).length,
+        unidentified: clusters.filter((cluster) => !cluster.personId).length,
+      },
+    });
+  } catch (error) {
+    return res.status(error.status || 500).json({ message: error.message });
+  }
+});
+
+// @desc    Identify a face cluster as a person
+// @route   POST /api/people/faces/:clusterId/identify
+// @access  Private
+router.post("/faces/:clusterId/identify", protect, async (req, res) => {
+  const userId = req.user._id.toString();
+  const { clusterId } = req.params;
+  const { memSpaceId } = req.query;
+  const { name, relationship, notes } = req.body || {};
+
+  if (!memSpaceId) {
+    return res.status(400).json({ message: "memSpaceId is required" });
+  }
+
+  try {
+    const result = await identifyFaceCluster({
+      userId,
+      memSpaceId,
+      clusterId,
+      name,
+      relationship,
+      notes,
+    });
+
+    return res.json(result);
+  } catch (error) {
+    return res.status(error.status || 500).json({ message: error.message });
   }
 });
 
