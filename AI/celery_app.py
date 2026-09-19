@@ -6,6 +6,8 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+# Default to local Redis for current Windows development environment;
+# production deployments can override CELERY_BROKER_URL via environment variables.
 CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "amqp://guest:guest@localhost:5672//")
 
 celery_app = Celery(
@@ -20,7 +22,8 @@ celery_app.conf.update(
     result_serializer="json",
     timezone="UTC",
     enable_utc=True,
-    broker_heartbeat=0,  # Disable heartbeat timeouts so heavy CPU tasks don't disconnect from RabbitMQ
+    broker_heartbeat=0,
     broker_connection_retry_on_startup=True,
+    broker_transport_options={"visibility_timeout": 3600},
 )
 

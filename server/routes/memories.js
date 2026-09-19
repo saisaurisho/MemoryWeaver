@@ -352,7 +352,7 @@ router.patch("/:id/restrictions", protect, async (req, res) => {
     res.status(400).json({ message: error.message });
   }
 });
-// @desc    Create a new memory (no media - JSON body only)
+// @desc    Create a new memory (JSON body)
 // @route   POST /api/memories
 // @access  Private
 router.post("/", protect, async (req, res) => {
@@ -363,13 +363,77 @@ router.post("/", protect, async (req, res) => {
     return res.status(400).json({ message: "memSpaceId is required" });
   }
 
-  const memoryData = { ...rest, userId, memSpaceId };
+  const memoryData = {
+    ...rest,
+    userId,
+    memSpaceId,
+    status: (rest.media && rest.media.length > 0) ? "Processing" : (rest.status || "Ready"),
+  };
 
   try {
     const memory = await Memory.create(memoryData);
+
+    if (memory.media && memory.media.length > 0) {
+      try {
+        await triggerAiPipeline(memory._id);
+        memory.status = "Processing";
+        memory.pipelineProgress = {
+          stage: "processing",
+          stageProgress: 10,
+          overallProgress: 20,
+          message: "Media detected. AI pipeline dispatched.",
+          updatedAt: new Date(),
+        };
+        await memory.save();
+      } catch (err) {
+        console.error(`[AI Pipeline] Trigger failed for memory ${memory._id}:`, err.message || err);
+        memory.status = "Failed";
+        memory.processingError = `AI trigger failed: ${(err.message || "Unknown trigger error").slice(0, 500)}`;
+        memory.pipelineProgress = {
+          stage: "failed",
+          failedStage: "processing",
+          overallProgress: 20,
+          message: `AI service dispatch failed: ${(err.message || "trigger unavailable").slice(0, 200)}`,
+          updatedAt: new Date(),
+        };
+        await memory.save();
+      }
+    }
+
     return res.status(201).json(memory);
   } catch (error) {
     res.status(400).json({ message: error.message });
+  }
+});
+
+// @desc    Manually trigger or retry AI pipeline for a memory
+// @route   POST /api/memories/:id/trigger
+// @access  Private
+router.post("/:id/trigger", protect, async (req, res) => {
+  const userId = req.user._id.toString();
+  const { id } = req.params;
+
+  try {
+    const memory = await Memory.findOne({ _id: id, userId });
+    if (!memory) {
+      return res.status(404).json({ message: "Memory not found" });
+    }
+
+    await triggerAiPipeline(memory._id);
+    memory.status = "Processing";
+    memory.processingError = undefined;
+    memory.pipelineProgress = {
+      stage: "processing",
+      stageProgress: 10,
+      overallProgress: 20,
+      message: "AI pipeline dispatched.",
+      updatedAt: new Date(),
+    };
+    await memory.save();
+
+    return res.json({ message: "AI pipeline triggered", memory });
+  } catch (err) {
+    return res.status(500).json({ message: err.message || "Failed to trigger pipeline" });
   }
 });
 
@@ -601,6 +665,13 @@ router.post(
       console.log(`Triggered Celery of memory "${memory.album}"`);
       memory.status = "Processing";
       memory.processingError = undefined;
+      memory.pipelineProgress = {
+        stage: "processing",
+        stageProgress: 10,
+        overallProgress: 20,
+        message: "Upload complete. Processing pipeline dispatched.",
+        updatedAt: new Date(),
+      };
       await memory.save();
 
       triggerCeleryTask("process_album", [memory._id.toString()]).catch(async (err) => {
@@ -726,6 +797,13 @@ router.post(
       console.log(`Triggered Celery of memory "${memory.album}"`);
       memory.status = "Processing";
       memory.processingError = undefined;
+      memory.pipelineProgress = {
+        stage: "processing",
+        stageProgress: 10,
+        overallProgress: 20,
+        message: "Media upload complete. Processing pipeline dispatched.",
+        updatedAt: new Date(),
+      };
       await memory.save();
 
       triggerCeleryTask("process_album", [memory._id.toString()]).catch((err) => {

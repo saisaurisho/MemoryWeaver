@@ -94,6 +94,17 @@ const MemorySchema = new mongoose.Schema(
       enum: ["Creating", "Processing", "GeneratingPreviews", "BuildingTimeline", "Ready", "Failed"],
     },
     processingError: String,
+    pipelineProgress: {
+      stage: {
+        type: String,
+        enum: ["uploading", "processing", "ai_analysis", "memory_creation", "rag_indexing", "completed", "failed"],
+      },
+      stageProgress: { type: Number, default: 0 },
+      overallProgress: { type: Number, default: 0 },
+      message: { type: String, default: "" },
+      failedStage: { type: String },
+      updatedAt: { type: Date, default: Date.now },
+    },
     // Idempotency key: the client generates one UUID per "import attempt"
     // and resends the SAME value on retries/double-submits. The unique+sparse
     // index below means a second insert with the same (requestId) will throw
@@ -111,6 +122,9 @@ const MemorySchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+MemorySchema.index({ userId: 1, memSpaceId: 1, createdAt: -1 });
+MemorySchema.index({ memSpaceId: 1, status: 1 });
 
 const Memory = mongoose.model("Memory", MemorySchema);
 export default Memory;

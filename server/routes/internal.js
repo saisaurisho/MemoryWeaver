@@ -72,8 +72,8 @@ router.get("/memories/:id/media-list", protectService, async (req, res) => {
 
     const mediaList = allMedia
       .filter((m) => m.url)
-      .map((m) => ({
-        id: m.id,
+      .map((m, idx) => ({
+        id: m.id || m._id?.toString() || `media-${Date.now()}-${idx}`,
         url: m.url,
         thumbnailUrl: m.thumbnailUrl || "",
         resourceType: m.resourceType || (m.mimeType?.startsWith("video/") ? "video" : "image"),
@@ -125,7 +125,7 @@ router.post("/uniquepics", protectService, async (req, res) => {
 // @route   POST /api/internal/image-metadata
 // @access  Service key required
 router.post("/image-metadata", protectService, async (req, res) => {
-  const { userId, memoryId, imageId, url, metadata } = req.body;
+  const { userId, memSpaceId, memoryId, imageId, url, metadata } = req.body;
 
   if (!userId || !memoryId || !imageId || !metadata) {
     return res.status(400).json({
@@ -134,21 +134,24 @@ router.post("/image-metadata", protectService, async (req, res) => {
   }
 
   try {
+    const update = {
+      userId,
+      memoryId,
+      imageId,
+      url,
+      caption: metadata.caption,
+      clip: metadata.clip,
+      objects: metadata.objects,
+      faces: metadata.faces,
+      emotions: metadata.emotions,
+      ocr: metadata.ocr,
+      aesthetic: metadata.aesthetic,
+    };
+    if (memSpaceId) update.memSpaceId = memSpaceId;
+
     const result = await ImageMetadata.findOneAndUpdate(
       { memoryId, imageId },
-      {
-        userId,
-        memoryId,
-        imageId,
-        url,
-        caption: metadata.caption,
-        clip: metadata.clip,
-        objects: metadata.objects,
-        faces: metadata.faces,
-        emotions: metadata.emotions,
-        ocr: metadata.ocr,
-        aesthetic: metadata.aesthetic,
-      },
+      update,
       { new: true, upsert: true, runValidators: true }
     );
 
@@ -163,16 +166,30 @@ router.post("/image-metadata", protectService, async (req, res) => {
 // @access  Service key required
 router.put("/memories/:id/status", protectService, async (req, res) => {
   const { id } = req.params;
-  const { status, errorMessage } = req.body;
+  const { status, errorMessage, coverImage, pipelineProgress } = req.body;
 
   if (!status) {
     return res.status(400).json({ message: "status is required" });
   }
 
   try {
+    const updateData = {
+      status,
+      processingError: errorMessage !== undefined ? errorMessage : undefined,
+    };
+    if (coverImage) {
+      updateData.coverImage = coverImage;
+    }
+    if (pipelineProgress && typeof pipelineProgress === "object") {
+      updateData.pipelineProgress = {
+        ...pipelineProgress,
+        updatedAt: new Date(),
+      };
+    }
+
     const memory = await Memory.findByIdAndUpdate(
       id,
-      { status, processingError: errorMessage || undefined },
+      updateData,
       { new: true }
     );
     if (!memory) {

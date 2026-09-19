@@ -4,7 +4,13 @@ import sys
 
 EXTRACTORS_DIR = os.path.dirname(os.path.abspath(__file__))
 AI_DIR = os.path.dirname(EXTRACTORS_DIR)
-for d in [AI_DIR, os.path.join(AI_DIR, "core"), os.path.join(AI_DIR, "extractors"), os.path.join(AI_DIR, "pipelines"), os.path.join(AI_DIR, "models")]:
+for d in [
+    AI_DIR,
+    os.path.join(AI_DIR, "core"),
+    os.path.join(AI_DIR, "extractors"),
+    os.path.join(AI_DIR, "pipelines"),
+    os.path.join(AI_DIR, "models"),
+]:
     if d not in sys.path and os.path.isdir(d):
         sys.path.insert(0, d)
 
@@ -53,7 +59,10 @@ preload_all_models()
 
 
 def analyze_image(image_path):
-
+    """
+    Run every AI extractor on a single image (URL or local path).
+    Returns a dict mapping directly onto ImageMetadata fields.
+    """
     print("\n==============================")
     print("       AI IMAGE AGENT")
     print("==============================")
@@ -66,121 +75,72 @@ def analyze_image(image_path):
         "faces": None,
         "emotions": None,
         "ocr": None,
-        "aesthetic": None
+        "aesthetic": None,
     }
 
-    # ------------------------------------------------
     # 1. CLIP
-    # ------------------------------------------------
-
     print("\n[1/7] Running CLIP...")
-
     try:
         result["clip"] = generate_embedding(image_path)
     except Exception as e:
-        result["clip"] = {
-            "error": str(e)
-        }
+        print(f"[agent] CLIP failed: {e}")
+        result["clip"] = {"error": str(e)}
 
-    # ------------------------------------------------
     # 2. CAPTIONING (Florence-2)
-    # ------------------------------------------------
-
     print("\n[2/7] Running Captioning...")
-
     try:
         result["caption"] = generate_caption(image_path)
     except Exception as e:
-        result["caption"] = {
-            "error": str(e)
-        }
+        print(f"[agent] Caption failed: {e}")
+        result["caption"] = {"error": str(e)}
 
-    # ------------------------------------------------
     # 3. YOLO
-    # ------------------------------------------------
-
     print("\n[3/7] Running YOLO...")
-
     try:
         result["objects"] = detect_objects(image_path)
     except Exception as e:
-        result["objects"] = {
-            "error": str(e)
-        }
+        print(f"[agent] YOLO failed: {e}")
+        result["objects"] = {"error": str(e)}
 
-    # ------------------------------------------------
     # 4. INSIGHTFACE
-    # ------------------------------------------------
-
     print("\n[4/7] Running InsightFace...")
-
     try:
         result["faces"] = detect_faces(image_path)
     except Exception as e:
-        result["faces"] = {
-            "error": str(e)
-        }
+        print(f"[agent] InsightFace failed: {e}")
+        result["faces"] = {"error": str(e)}
 
-    # ------------------------------------------------
     # 5. DEEPFACE
-    # ------------------------------------------------
-
     print("\n[5/7] Running DeepFace...")
-
     try:
         result["emotions"] = detect_emotions(image_path)
     except Exception as e:
-        result["emotions"] = {
-            "error": str(e)
-        }
+        print(f"[agent] DeepFace failed: {e}")
+        result["emotions"] = {"error": str(e)}
 
-    # ------------------------------------------------
     # 6. OCR
-    # ------------------------------------------------
-
     print("\n[6/7] Running OCR...")
-
     try:
         result["ocr"] = extract_text(image_path)
     except Exception as e:
-        result["ocr"] = {
-            "error": str(e)
-        }
+        print(f"[agent] OCR failed: {e}")
+        result["ocr"] = {"error": str(e)}
 
-    # ------------------------------------------------
     # 7. AESTHETIC
-    # ------------------------------------------------
-
     print("\n[7/7] Running Aesthetic Scoring...")
-
     try:
         result["aesthetic"] = calculate_aesthetic_score(image_path)
     except Exception as e:
-        result["aesthetic"] = {
-            "error": str(e)
-        }
+        print(f"[agent] Aesthetic failed: {e}")
+        result["aesthetic"] = {"error": str(e)}
 
     return result
 
 
-# ====================================================
-# MAIN
-# ====================================================
-
 if __name__ == "__main__":
-
-    image_path = r"images\pic1.jpeg"
-
-    result = analyze_image(image_path)
-
+    image_path = input("Enter image path or URL: ").strip() or r"images\pic1.jpeg"
+    res = analyze_image(image_path)
     print("\n==============================")
     print("       FINAL JSON")
     print("==============================")
-
-    print(
-        json.dumps(
-            result,
-            indent=4,
-            default=str
-        )
-    )
+    print(json.dumps(res, indent=4, default=str))

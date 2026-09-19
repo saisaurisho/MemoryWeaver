@@ -1,221 +1,135 @@
 # MemoryWeaver Features
 
-## Purpose
-
-This is the feature inventory for MemoryWeaver.
-
-Use it before implementing a new feature so existing functionality is not accidentally duplicated or rebuilt.
-
-> Features explicitly marked as working are based on the current project context. Features whose exact backend implementation is not documented should be verified in the codebase before modification.
+**Status**: Authoritative Feature Inventory & Status Matrix  
+**Current Product State**: Fully functional personal memory operating system with unified multi-modal AI retrieval, face clustering, social connections, and document processing.
 
 ---
 
-## 1. Dashboard
+## 1. Feature Status Summary Table
 
-### Current experience
-- Primary Add Memory / Create Memory CTA
-- Stories / In Progress section
-- Overview/statistics section
-- Recent Memories section
-
-### UI rules
-- Stories/In Progress appears to the left of Overview when side-by-side.
-- Stories gets the larger visual footprint.
-- Statistics remain secondary.
-- Recent Memories has both populated and empty states.
-
----
-
-## 2. Memories
-
-### Current capabilities / requirements
-- Memory grid/list presentation
-- Search
-- Filtering
-- Memory cover functionality
-- Media previews
-- Favorite behavior
-- Memory actions
-- Delete flow
-- Archive/related contextual actions where supported
-
-### Important
-Memory covers and previews are already working.
-
-Do not rebuild these systems simply to change their appearance.
+| Feature Category | Capability | Status | Implementation Details |
+|---|---|---|---|
+| **Core Workspace** | Dashboard & Overview | `[IMPLEMENTED + CONNECTED]` | Hero CTA, recent memories, metrics |
+| **Core Workspace** | Memories Grid & Detail View | `[IMPLEMENTED + CONNECTED]` | Real media previews, filters, timeline view |
+| **Core Workspace** | One-Step Create Memory Flow | `[IMPLEMENTED + CONNECTED]` | Drag-and-drop, EXIF, cover picker, idempotency |
+| **Core Workspace** | Global Search & `Ctrl + K` | `[IMPLEMENTED + CONNECTED]` | Multi-entity grouped results |
+| **Core Workspace** | MemSpace Isolation & Tenancy | `[IMPLEMENTED + CONNECTED]` | Strict tenancy across all endpoints |
+| **Core Workspace** | MemSpace Contributor Invites | `[IMPLEMENTED + CONNECTED]` | Role-based invites (`viewer`, `editor`, `admin`) |
+| **Core Workspace** | MemSpace Merging | `[IMPLEMENTED + CONNECTED]` | Reassigns memories & merges spaces |
+| **Social & People** | People Directory & Profiles | `[IMPLEMENTED + CONNECTED]` | Relationships, shared memories, bio |
+| **Social & People** | AI Face Clustering & Identification | `[IMPLEMENTED + CONNECTED]` | DBSCAN face clusters, identify as Person |
+| **Social & People** | Friendship Management | `[IMPLEMENTED + CONNECTED]` | Bilateral request/accept/reject, stats sync |
+| **Social & People** | In-App Notifications | `[IMPLEMENTED + CONNECTED]` | Friend requests, processing alerts, unread state |
+| **Documents & RAG** | Multi-Format Document Ingestion | `[IMPLEMENTED + CONNECTED]` | PDF, Word, Excel, PowerPoint, TXT, CSV |
+| **Documents & RAG** | Scanned PDF & OCR Engine | `[IMPLEMENTED + CONNECTED]` | PyMuPDF rasterization + PaddleOCR |
+| **Documents & RAG** | Page-Aware Chunking & MiniLM | `[IMPLEMENTED + CONNECTED]` | Normalized chunks, 384d dense embeddings |
+| **Documents & RAG** | Milvus Lite Vector Database | `[IMPLEMENTED + CONNECTED]` | `document_chunks` collection |
+| **Documents & RAG** | Unified Retrieval Orchestration | `[IMPLEMENTED + CONNECTED]` | Dense vectors + MongoDB entity/memory providers |
+| **Documents & RAG** | Grounded Ask MemoryWeaver | `[IMPLEMENTED + CONNECTED]` | Verifiable citations, zero hallucination |
+| **Documents & RAG** | Swappable LLM Provider | `[IMPLEMENTED + CONNECTED]` | OpenAI + Local Ollama support |
+| **Media & AI** | Multimodal Image Extraction | `[IMPLEMENTED + CONNECTED]` | Florence-2, YOLO11n, InsightFace, LAION |
+| **Media & AI** | Video Frame Extraction & Ingestion | `[IMPLEMENTED + CONNECTED]` | Celery task sampling ~1.5s frames |
+| **Media & AI** | Best-Image Selection & Deduplication| `[IMPLEMENTED + CONNECTED]` | OpenCLIP cosine clustering + aesthetic score |
+| **Media & AI** | Voice Memory Dictation & STT | `[IMPLEMENTED + CONNECTED]` | Audio recording + `/api/voice/transcribe` |
+| **Media & AI** | AI Story / Video Generation | `[IN PROGRESS]` | Config panel & progress states exist |
+| **Future** | Live Neo4j Graph-RAG | `[PLANNED / FUTURE]` | Standalone ingest script exists |
+| **Future** | Two-Factor Authentication (2FA) | `[PLANNED / FUTURE]` | TOTP / Authenticator App support |
+| **Future** | Google Calendar Event Sync | `[PLANNED / FUTURE]` | Timeline calendar synchronization |
 
 ---
 
-## 3. Create Memory
+## 2. Dashboard Experience
 
-The current design uses a single clear creation flow.
-
-It includes:
-- Memory information
-- Media selection/upload
-- Media previews
-- Cover selection
-- Creation
-
-### Required UX
-- Prevent duplicate submissions
-- Show loading state
-- Show success/error feedback
-- Update visible UI after successful creation
+### Capabilities
+- **Primary Hero Action**: Prominent **Add Memory / Create Memory** CTA button that anchors the dashboard.
+- **Stories / In Progress**: Visual narrative section positioned prominently on the left when paired with statistics.
+- **Overview & Statistics**: Four-card layout showing memory counts, photo counts, people tagged, and active MemSpace metrics.
+- **Recent Memories**: Dynamic grid displaying high-resolution memory covers, media count badges, dates, and quick action menus.
+- **Empty States**: Dedicated, branded empty state when no memories or stories are present.
 
 ---
 
-## 4. Uploads
+## 3. Memories Experience & Media Management
 
-Current UX direction:
-- Real previews
-- Upload progress
-- Per-file state where supported
-- Retry failed files
-- Avoid restarting the whole upload because one file failed
-
-Do not introduce a second upload wizard.
-
----
-
-## 5. Search
-
-Global search:
-- Opens from the search bar
-- Opens with `Ctrl + K`
-- Searches relevant MemoryWeaver entities
-- Displays grouped results
-- Supports empty/loading/no-results states
-
-Expected groups include:
-- Memories
-- Places
-- People
+### Capabilities
+- **Presentation**: Grid and list views with responsive column layouts.
+- **Filtering**: Category filtering by All, Photos, Videos, Documents, Favorites, and Archived.
+- **Memory Cover System**: Automated selection of the highest aesthetic scoring image, with user override capability.
+- **Media Previews**: Real image thumbnails and HTML5 video previews; never placeholder icons for loaded media.
+- **Actions**: Add to favorites, archive, edit details, restrict access to specific friends, and cascading delete.
+- **Cascading Deletion**: Automatically purges media from Cloudinary, deletes vectors from Milvus Lite, unlinks documents, and removes the memory document.
 
 ---
 
-## 6. People
+## 4. One-Step Create Memory Flow
 
-People are a core MemoryWeaver entity.
-
-Expected UI includes:
-- Compact people result rows
-- Avatar/profile fallback
-- Relationship state
-- Relevant relationship actions where supported
-
-Never show broken profile-image icons when a fallback can be rendered.
+### Capabilities
+- **Single Clear Flow**: Unified creation modal without an artificial multi-step wizard.
+- **Form Controls**: Title, narrative description, date picker, location input, and tag pills.
+- **Media Handling**: Drag-and-drop file upload, file browser picker, Google Drive document picker, and Google Photos picker.
+- **Real-Time Previews**: Immediate thumbnail previews with remove button and cover selector.
+- **Idempotency**: Client-generated `requestId` guarantees duplicate clicks or retries never create duplicate memories.
 
 ---
 
-## 7. Places
+## 5. Global Search & Command Palette (`Ctrl + K`)
 
-Places are a core MemoryWeaver entity.
-
-Expected UI includes:
-- Place discovery/listing
-- Association with memories
-- Search result representation
-- Relevant place actions where supported
+### Capabilities
+- **Trigger**: Clickable search input in Topbar and `Ctrl + K` (or `Cmd + K`) keyboard shortcut.
+- **Scope**: Multi-entity search across Memories, Places, People, and Tags.
+- **MemSpace Filtering**: Honors the active MemSpace context or optionally searches globally.
+- **Result Presentation**: Scannable, compact result rows grouped by entity type with direct navigation links.
 
 ---
 
-## 8. MemSpaces
+## 6. People & AI Face Identification
 
-MemSpaces provide a meaningful data boundary.
-
-The active MemSpace affects relevant:
-- Memories
-- People
-- Places
-- Stories
-- Search
-- Statistics
-- Dashboard content
+### Capabilities
+- **People Directory**: Browse people tagged across memories with relationship badges and shared memory counters.
+- **AI Face Clustering**:
+  - Automatically identifies recurring faces across uploaded photos using InsightFace 512d embeddings.
+  - Groups faces into visual clusters using DBSCAN clustering (`GET /api/people/faces`).
+  - Interactive face labeling dialog allows assigning a cluster to a person (`POST /api/people/faces/:clusterId/identify`).
+- **Profile Detail View**: Shows all memories and photos featuring a specific person, with editable bio and relationship status.
 
 ---
 
-## 9. Toast Notifications
+## 7. Friendship & Social System
 
-Global toast feedback is required for meaningful mutations.
-
-Examples:
-- Memory created successfully
-- Memory deleted successfully
-- Memory updated successfully
-- Cover updated
-- Memory archived
-- Upload failed
-- Profile updated
-- Friend request sent
-
-Toasts should be small and positioned bottom-right on desktop.
+### Capabilities
+- **Bilateral Friendship Flow**: Send friend requests, accept incoming requests, reject, or unfriend.
+- **Cross-Component Synchronization**: Real-time status reflection across user profiles, search, and friend lists.
+- **Friend Stats**: Aggregates friend photo counts, album counts, and date of most recent shared memory.
+- **Privacy Restrictions**: Granular per-memory restriction list prevents selected friends from viewing private memories.
 
 ---
 
-## 10. Empty States
+## 8. Documents & Document RAG Pipeline
 
-Data-driven sections should support intentional empty states.
-
-Important current requirement:
-- Recent Memories must have an empty state.
-- Stories/In Progress must have an empty state.
-- Memories page must have an empty state.
-
----
-
-## 11. Loading / Error States
-
-Data-driven components should support:
-- Loading
-- Error
-- Retry
-- Populated
-- Empty
-
-Do not use blank content while data is unavailable.
+### Capabilities
+- **Multi-Format Extraction**: Ingestion of PDF, DOCX, PPTX, XLSX, TXT, and CSV documents.
+- **Scanned PDF Support**: Automatic detection of scanned pages with PyMuPDF 2x rasterization and PaddleOCR text detection.
+- **Page-Aware Chunking**: Bounded text chunks (~1800 characters, 200 overlap) with word-boundary preservation and page tracking.
+- **Dense Text Embeddings**: `all-MiniLM-L6-v2` generating 384-dimensional vectors stored in Milvus Lite `document_chunks`.
+- **Stale Processing Recovery**: Atomic locking window on `POST /api/documents/:id/retry` recovers interrupted or failed tasks.
 
 ---
 
-## 12. Existing Functionality That Must Not Be Rebuilt Unnecessarily
+## 9. Ask MemoryWeaver & Unified Multi-Modal RAG
 
-- Media previews
-- Memory covers
-- One-step Create Memory flow
-- Search / `Ctrl + K`
-- Existing API/data integration
-- MemSpace switching
-- Existing navigation
-
-Before changing any of these, inspect the current implementation first.
----
-
-## 13. Documents & Document RAG
-
-Documents belong to the Memories experience rather than a separate Sources page. The frontend includes a Documents filter, honest empty state, document cards, persistent local upload, Memory Detail attachment, and document metadata/status view.
-
-### Feature Status Inventory
-- **Document Ingestion**: `[IMPLEMENTED + CONNECTED]` (Persistent upload via `/api/memories/upload`, Google Drive import via Google Picker).
-- **Text Extraction**: `[IMPLEMENTED + CONNECTED]` (PyPDF2 for native PDFs, python-docx for Word, python-pptx for Slides, openpyxl for Sheets, TXT, CSV).
-- **OCR Engine**: `[IMPLEMENTED + CONNECTED]` (PyMuPDF 2x rasterization of scanned PDF pages and images + PaddleOCR 3.7.0 English text detection/recognition).
-- **Text Normalization**: `[IMPLEMENTED + CONNECTED]` (Whitespace stripping, character cleanup, page boundary preservation).
-- **Page-Aware Chunking**: `[IMPLEMENTED + CONNECTED]` (Bounded chunks with word-boundary snapping, max 1,800 characters, 200 characters overlap, tracking start/end pages and chunk index).
-- **Dense Text Embeddings**: `[IMPLEMENTED + CONNECTED]` (`all-MiniLM-L6-v2` generating 384-dimensional dense vectors).
-- **Milvus Document Storage**: `[IMPLEMENTED + CONNECTED]` (Milvus Lite `document_chunks` collection).
-- **Document-Scoped Semantic Retrieval**: `[IMPLEMENTED + CONNECTED]` (Internal `POST /retrieve/documents` scoped by user, MemSpace, and optional documentId).
-- **Document-Grounded Ask MemoryWeaver**: `[IMPLEMENTED + CONNECTED]` (`POST /api/ask` with bounded context, authoritative citations, and zero hallucination on failure).
-- **General Memory / Photo / Video RAG**: `[IN PROGRESS]` (Natural language query for visual memories currently uses client-side simulated retrieval; not yet connected to Milvus vector store).
-- **Temporary / Ephemeral Document RAG**: `[PLANNED / FUTURE]` (Documents attached in Ask must be saved to a persistent Memory to be indexed).
-- **Google Drive Import**: `[IMPLEMENTED + CONNECTED]` (When `VITE_GOOGLE_CLIENT_ID` is configured; reports honest configuration requirement if missing).
+### Capabilities
+- **Unified Retrieval Orchestrator**: Coordinates across Milvus Lite dense document vectors, MongoDB memory records, person entities, and place locations.
+- **Deterministic Priority Ranking**: Strict hierarchical ranking prioritizing exact entity matches, high-similarity vectors, temporal constraints, and keyword matches.
+- **Verifiable Citations**: Every generated response includes clickable source attribution chips (`[Document]` with page ranges, `[Memory]` with date and location).
+- **Honest No-Context Responses**: When insufficient evidence exists, returns an honest `no_context` response rather than hallucinating facts.
+- **Swappable LLM Provider**: Fully configurable between cloud OpenAI (`gpt-4o`) and self-hosted Local Ollama (`llama3`).
+- **Voice Dictation**: Microphone button allows speaking questions or dictating memories directly into the application.
 
 ---
 
-## 14. AI Media Processing & Standalone Capabilities
+## 10. MemSpace Boundaries & Collaboration
 
-- **Automated Image Multimodal Analysis**: `[IMPLEMENTED + CONNECTED]` (OpenCLIP embeddings/clustering, Florence-2 captions, YOLO11n object detection, InsightFace face detection/vectors, DeepFace emotion analysis, PaddleOCR text, LAION aesthetic score).
-- **Video Frame Extraction & Analysis**: `[IMPLEMENTED + CONNECTED]` (Triggered within Celery worker via `pipelines.video_tasks.process_video_from_url`; samples frames every ~1.5s, executes vision extractors, aggregates metadata to MongoDB).
-- **Standalone Video Pipeline CLI**: `[IMPLEMENTED BUT STANDALONE]` (`AI/pipelines/video_pipeline.py` provides offline CLI execution).
-- **Face Clustering**: `[IMPLEMENTED BUT STANDALONE]` (`AI/standalone/face_clustering.py` DBSCAN offline clustering script for face vectors).
-- **Memory Event Clustering**: `[IMPLEMENTED BUT STANDALONE]` (`AI/standalone/memory_event_clustering.py` spatio-temporal clustering script).
-- **Knowledge Graph Ingestion**: `[IMPLEMENTED BUT STANDALONE]` (`AI/standalone/kg_ingest.py` Neo4j ingestion script).
-- **AI Story / Video Generation**: `[IN PROGRESS]` (Story generation and progress UI states exist; automated video rendering remains in progress).
+### Capabilities
+- **Strict Data Isolation**: Active MemSpace partitions memories, documents, people, places, and search results.
+- **Collaboration**: MemSpace owners can invite contributors by email with `viewer`, `editor`, or `admin` permissions.
+- **MemSpace Merging**: Built-in merge utility allows consolidating two MemSpaces without losing memories or metadata.

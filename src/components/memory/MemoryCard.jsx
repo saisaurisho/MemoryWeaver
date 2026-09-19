@@ -68,10 +68,6 @@ function MemoryCard({ memory, layout = "grid", presentation = "default", isMulti
       return;
     }
 
-    if (!memory.viewedAt) {
-      console.log("Marking memory as viewed:", memory.id);
-    }
-
     navigate(`/memories/${memory.id}`);
   };
 
@@ -550,7 +546,9 @@ function MemoryCard({ memory, layout = "grid", presentation = "default", isMulti
                         key={action}
                         onClick={() => {
                           setShowMoreMenu(false);
-                          console.log(action, memory.id);
+                          if (action === "Open Memory") {
+                            navigate(`/memories/${memory.id}`);
+                          }
                         }}
                         style={{
                           width: "100%",

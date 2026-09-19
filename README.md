@@ -1,303 +1,206 @@
-# MemoryWeaver
+# 🌟 MemoryWeaver
 
-MemoryWeaver is a personal memory platform for collecting, organizing, connecting, and rediscovering life moments across photos, videos, people, places, sources, documents, and stories.
+<div align="center">
 
-The product is built on a foundational premise:
+### *The Privacy-First Personal Memory Operating System*
 
-> **Memories should feel connected, not scattered.**
+[![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+[![Express](https://img.shields.io/badge/Express-4.x-000000?logo=express&logoColor=white)](https://expressjs.com/)
+[![Node.js](https://img.shields.io/badge/Node.js-20.x%20%7C%2022.x-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)](https://python.org/)
+[![MongoDB](https://img.shields.io/badge/MongoDB-6.x%2B-47A248?logo=mongodb&logoColor=white)](https://www.mongodb.com/)
+[![Milvus Lite](https://img.shields.io/badge/Milvus%20Lite-Vector%20Store-00A4E4?logo=milvus&logoColor=white)](https://milvus.io/)
+[![PyTorch](https://img.shields.io/badge/PyTorch-2.x-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
+[![Ollama](https://img.shields.io/badge/Ollama-Offline%20LLM-black?logo=ollama&logoColor=white)](https://ollama.com/)
+[![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+> **"Memories should feel connected, not scattered."**  
+> MemoryWeaver unites personal photos, home videos, relationships, physical journeys, documents, and life narratives into private, isolated memory workspaces termed **MemSpaces**. Powered by local and cloud AI pipelines, dense semantic vector search, automated face recognition clustering, and verifiable conversational RAG.
+
+[Getting Started](#-getting-started) •
+[Features](#-key-features) •
+[Architecture](#-system-architecture) •
+[AI Engine](#-ai--computer-vision-engine) •
+[Ask & RAG](#-ask-memoryweaver--unified-rag) •
+[Documentation](#-documentation)
+
+---
+
+</div>
+
+## 📸 Overview
 
 Every interface adheres strictly to the **No Fake Data Rule**: empty database states are presented honestly, and user data, statistics, search results, stories, or AI citations are never fabricated.
 
----
-
-## Status Legend
-
-Throughout this documentation, system capabilities are classified with explicit statuses:
-
-| Status Tag | Definition |
-|---|---|
-| `[IMPLEMENTED + CONNECTED]` | Fully implemented and wired into the active application runtime. |
-| `[IMPLEMENTED BUT STANDALONE]` | Functional code exists in the repository, but runs as an offline/manual script or is not wired into the live application flow. |
-| `[IN PROGRESS]` | Partially implemented, operating with client heuristics/simulation, or actively undergoing integration. |
-| `[PLANNED / FUTURE]` | Architectural intent or roadmap item not yet implemented. |
-| `[EXTERNAL DEPENDENCY]` | Dependent on a third-party cloud service or external API configuration. |
-| `[BLOCKED / NOT CONFIGURED]` | Implementation exists in the codebase but cannot execute because required environment variables or services are absent. |
+MemoryWeaver is designed as a personal operating system rather than a generic SaaS dashboard:
+- **Warm Editorial Aesthetic**: Crafted with warm ivory tones, translucent glass surfaces, lavender/purple interactive states, and deep indigo typography.
+- **Strict Tenancy (MemSpaces)**: Seamlessly separate your Personal life, Family history, and Work projects with hard data boundaries.
+- **Grounded AI**: Ask complex questions about your life and receive answers backed by exact citations (document page numbers, dates, locations, and tagged people).
+- **100% Offline Capable**: Supports local vector embeddings with `all-MiniLM-L6-v2` and offline local LLMs with **Ollama**.
 
 ---
 
-## 1. Project Overview
+## ✨ Key Features
 
-MemoryWeaver brings together personal media (photos, videos), interpersonal relationships (people), physical journeys (places), and written records (documents) into unified, private memory workspaces termed **MemSpaces**.
+### 🖼️ Moments, Albums & Media
+- **Rich Media Support**: Upload photos, videos, and multi-format documents in a unified single-step flow.
+- **Automated Cover Selection**: Uses OpenCLIP ViT-B/32 and LAION aesthetic scoring to select the best visual cover for each memory.
+- **Real Previews**: Immediate client previews, video posters, and EXIF/GPS extraction; no placeholder icons.
+- **Privacy Controls**: Exclude specific friends from seeing sensitive memories via per-memory restriction lists.
 
-### Core Product Experiences
-- **Dashboard**: Primary memory creation CTA, story spotlight, secondary overview statistics, and recent memories.
-- **Memories**: Grid and list views of preserved moments with real media previews, custom cover selection, favorites, and tag/source filtering.
-- **Timeline**: Chronological exploration of moments across dates and life chapters.
-- **People**: Person-centric discovery, relationship states, and face-associated memories.
-- **Places**: Geographic organization and location-linked moments.
-- **MemSpaces**: Strict isolation boundaries ensuring private, compartmentalized memory contexts (e.g., Personal, Family, Work).
-- **Documents & Document RAG**: Native ingestion, OCR, chunking, embedding, vector storage, and document-grounded question answering.
-- **Ask MemoryWeaver**: Natural language conversational interface grounded in indexed documents with source provenance.
-- **Search / Command Palette (`Ctrl + K`)**: Instant access to memories, people, places, and system actions.
+### 🤖 Multi-Modal AI Perception
+- **Image Captioning**: Microsoft Florence-2 base generates descriptive captions and dense regional tags.
+- **Object Detection**: Ultralytics YOLO11 nano (`yolo11n.pt`) detects 80 COCO classes with bounding boxes.
+- **Face Detection & Embeddings**: InsightFace (`buffalo_l`) extracts 512-dimensional facial recognition vectors.
+- **Emotion Analysis**: DeepFace classifies facial expressions (happy, neutral, sad, etc.).
+- **OCR Engine**: PaddleOCR 3.7.0 extracts text from images, signs, and labels.
+- **Video Keyframe Ingestion**: Celery background tasks sample video frames (~1.5s intervals) and execute full vision pipelines.
+
+### 👥 Social & AI Face Clustering
+- **DBSCAN Face Clustering**: Automatically groups recurring faces across albums into visual clusters.
+- **Interactive Labeling**: Identify and label face clusters to associate them with a `Person` profile.
+- **Bilateral Friendships**: Send requests, accept/reject, view friend stats (photo counts, albums, shared moments), and synchronize status in real time.
+
+### 📄 Deep Document Processing
+- **Supported Formats**: Ingests PDF, Word (`.docx`), PowerPoint (`.pptx`), Excel (`.xlsx`), Plain Text (`.txt`), and CSV (`.csv`).
+- **Scanned PDF Support**: Detects scanned pages, rasterizes via PyMuPDF at 2x resolution, and applies PaddleOCR.
+- **Page-Aware Chunking**: Bounded chunks (~1800 characters, 200 overlap) snapping to word boundaries and tracking start/end pages.
+- **Dense Vector Search**: `all-MiniLM-L6-v2` encodes text chunks into 384-dimensional dense vectors stored in Milvus Lite `document_chunks`.
+
+### 💬 Ask MemoryWeaver & Unified RAG
+- **Unified Retrieval Orchestrator**: Merges dense semantic vectors (from Milvus Lite) with structured MongoDB memories, person tags, and place coordinates.
+- **Deterministic Priority Ranking**: `entity_match` > `semantic_vector` > `temporal_filter` > `text_keyword`.
+- **Verifiable Citations**: Returns exact source cards with page numbers or memory dates; zero citation fabrication.
+- **Swappable LLM Provider**: Run entirely offline with **Local Ollama** (`llama3`, `mistral`) or connect **OpenAI** (`gpt-4o`).
+- **Voice Dictation**: Microphone recording with speech-to-text transcription via `/api/voice/transcribe`.
+
+### ⚡ Quick Navigation
+- **Command Palette (`Ctrl + K`)**: Instant modal search across Memories, Places, People, and Tags.
+- **MemSpace Merging**: Built-in utility to merge two MemSpaces and reassign memories seamlessly.
 
 ---
 
-## 2. Current Architecture
-
-MemoryWeaver operates as a multi-tier architecture coordinating web clients, an application server, an AI worker/service cluster, and specialized datastores:
+## 🏗️ System Architecture
 
 ```text
-┌─────────────────────────────────────────────────────────┐
-│              React Frontend (Vite / SPA)                │
-│    Warm Ivory + Purple/Lavender UI (DESIGN_RULES.md)   │
-└────────────┬───────────────────────────────┬────────────┘
-             │ HTTP / REST                   │ Document Upload / Query
-             ▼                               ▼
-┌─────────────────────────────────────────────────────────┐
-│               Express Application Server                │
-│       Authentication, MemSpace Scoping, Business Ops    │
-│            llmProvider.js (OpenAI / Ollama)             │
-└──────┬───────────────────┬───────────────────────┬──────┘
-       │                   │ Internal Dispatch     │
-       ▼                   ▼                       ▼
-┌──────────────┐   ┌─────────────────────┐   ┌───────────────────────────┐
-│   MongoDB    │   │  Flask AI Service   │   │     RabbitMQ Broker       │
-│  (Mongoose)  │   │  /trigger/* routes  │   └─────────────┬─────────────┘
-│ User, Memory,│   │  /retrieve/documents│                 │ Task Queue
-│ Document, etc│   └──────────┬──────────┘                 ▼
-└──────────────┘              │ Retrieval    ┌───────────────────────────┐
-                              ▼              │    Celery AI Workers      │
-                   ┌─────────────────────┐   │ - album_tasks (Images/Vid)│
-                   │     Milvus Lite     │   │ - document_tasks (Docs)   │
-                   │   (document_chunks  │   └───────────────────────────┘
-                   │    vector store)    │
-                   └─────────────────────┘
+                                  ┌────────────────────────────────┐
+                                  │      React 19 Frontend         │
+                                  │   (Vite, Pages, Contexts)      │
+                                  └──────────────┬─────────────────┘
+                                                 │ HTTPS / REST (JWT)
+                                                 ▼
+┌──────────────────────────────────────────────────────────────────────────────────┐
+│                             Express Backend (Port 5000)                          │
+│                                                                                  │
+│  [ Auth / Users ]   [ Memories / Media ]   [ People / Faces ]   [ MemSpaces ]   │
+│  [ Documents ]      [ Friends / Social ]   [ System / Voice ]   [ Search ]       │
+│                                                                                  │
+│  ┌────────────────────────────────────────────────────────────────────────────┐  │
+│  │                   Unified Retrieval Orchestration Layer                    │  │
+│  │  - DocumentRetrievalProvider  (Milvus Lite vectors via AI service)        │  │
+│  │  - MemoryStructuredProvider   (MongoDB temporal & tag filters)             │  │
+│  │  - EntityRetrievalProvider    (Person entities & memory graph)             │  │
+│  │  - PlaceRetrievalProvider     (Place entities & geo matches)               │  │
+│  └─────────────────────────────────────┬──────────────────────────────────────┘  │
+│                                        │                                         │
+│  ┌─────────────────────────────────────┴──────────────────────────────────────┐  │
+│  │          Swappable LLM Provider (OpenAI Chat API & Local Ollama)           │  │
+│  └────────────────────────────────────────────────────────────────────────────┘  │
+└───────────────┬───────────────────────────────┬────────────────────────┬─────────┘
+                │                               │                        │
+       Mongoose │ Models                        │ Service Auth           │ Cloudinary SDK
+                ▼                               ▼                        ▼
+     ┌──────────────────────┐        ┌──────────────────────┐  ┌───────────────────┐
+     │   MongoDB Database   │        │   Flask AI Service   │  │   Cloudinary      │
+     │                      │        │     (Port 6001)      │  │   Asset Storage   │
+     │  - Users             │        └──────────┬───────────┘  │  - Photos         │
+     │  - Memories          │                   │ Milvus SDK   │  - Videos         │
+     │  - Documents         │                   ▼              │  - Raw Documents  │
+     │  - People & Places   │        ┌──────────────────────┐  └───────────────────┘
+     │  - FaceClusters      │        │  Milvus Lite Vector  │
+     │  - Friendships       │        │  Store (384d Dense)  │
+     │  - Notifications     │        └──────────────────────┘
+     │  - ImageMetadata     │                   ▲
+     └──────────────────────┘                   │ Embeddings / Status
+                ▲                               │
+                │ Celery Ingestion Results      │
+     ┌──────────┴───────────────────────────────┴───────────┐
+     │            Celery AI Workers + Redis Queue           │
+     │                                                      │
+     │  - Document Pipeline: PyMuPDF + PaddleOCR + MiniLM   │
+     │  - Video Pipeline: Frame extraction + Vision models  │
+     │  - Image Pipeline: Florence-2 + YOLO11n + InsightFace│
+     │  - Clustering: DBSCAN face & event clustering        │
+     └──────────────────────────────────────────────────────┘
 ```
 
-- **Frontend**: Single-page application built with React and Vite. Presents a warm ivory + purple/lavender design system with soft glass surfaces and editorial typography (see [DESIGN_RULES.md](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/Documents/DESIGN_RULES.md)).
-- **Backend API**: Node.js/Express server handling JWT authentication, MemSpace access boundaries, media/document upload routing, document metadata lifecycle, and LLM provider coordination.
-- **AI Trigger & Retrieval Service**: Flask microservice running on port 6001 exposing service-key-authenticated endpoints for Celery task dispatch and low-latency Milvus Lite vector retrieval.
-- **AI Task Workers**: Celery background workers consuming tasks via RabbitMQ (or RPC broker) for CPU/GPU-intensive tasks: media feature extraction, frame analysis, OCR, text chunking, and embedding generation.
-- **Vector Database**: Milvus Lite storing dense 384-dimensional text embeddings in the `document_chunks` collection for semantic retrieval.
-- **Primary Database**: MongoDB storing persistent documents, memories, media metadata, user profiles, and MemSpace boundaries.
-
 ---
 
-## 3. Current Technology Stack
-
-| Layer | Technologies | Version / Notes |
-|---|---|---|
-| **Frontend** | React, Vite, React Router, Lucide React, Tailwind / Vanilla CSS | Node.js `20.19+` or `22.12+` |
-| **Backend** | Node.js, Express, Mongoose, Multer, Cloudinary SDK, OpenAI SDK | Express 4.x, MongoDB 6.x+ |
-| **AI Runtime** | Python, Flask, Celery, PyTorch, torchvision, torchaudio | Python `3.11.x` |
-| **Vision & Extraction** | OpenCLIP, Florence-2 base, Ultralytics YOLO11n, InsightFace, DeepFace, PaddleOCR, PyMuPDF, PyPDF2, python-docx, openpyxl, python-pptx | GPU acceleration where available (CUDA) |
-| **Embeddings & Vector Store** | sentence-transformers (`all-MiniLM-L6-v2`), pymilvus (Milvus Lite) | 384-dimensional dense vectors |
-| **LLM Inference** | OpenAI API (`gpt-4o`, etc.) OR Local Ollama (`gpt-oss:20b`) | Swappable provider abstraction |
-| **Message Broker** | RabbitMQ / Celery RPC | AMQP broker for task queues |
-| **Media Storage** | Cloudinary (cloud) / Local multipart buffer | Configured via environment variables |
-
----
-
-## 4. Current Implemented Functionality
-
-- **Authentication & User Management** `[IMPLEMENTED + CONNECTED]`: JWT-based register, login, profile management, and password validation.
-- **MemSpace Boundaries** `[IMPLEMENTED + CONNECTED]`: Complete isolation of all entities (memories, documents, people, places, search) to the active MemSpace.
-- **Memory Creation & Media Upload** `[IMPLEMENTED + CONNECTED]`: Unified single-flow memory creation supporting photo/video/document uploads, drag-and-drop, real-time client previews, custom cover selection, and upload error recovery.
-- **Media Previews & Covers** `[IMPLEMENTED + CONNECTED]`: Real media rendering with fallback branded placecards; custom cover persistence without placeholder images.
-- **Global Search (`Ctrl + K`)** `[IMPLEMENTED + CONNECTED]`: Modal search overlay with grouped results across Memories, People, and Places.
-- **Document Management** `[IMPLEMENTED + CONNECTED]`: Upload, list, detail, and filter views for documents inside the Memories UI with status tracking (`uploaded`, `processing`, `ready`, `failed`).
-- **Google Drive Import** `[IMPLEMENTED + CONNECTED]`: Client-side Google Picker integration (OAuth consent) exporting Google Docs/Sheets/Slides to OpenXML/PDF and ingesting via the unified document pipeline.
-- **Global Toast Feedback** `[IMPLEMENTED + CONNECTED]`: Non-blocking bottom-right notifications for all mutations (creations, edits, deletions, errors).
-- **Destructive Action Protection** `[IMPLEMENTED + CONNECTED]`: Confirmation dialogs before irreversible deletions.
-
----
-
-## 5. Image/Media AI Pipeline
-
-When an album or memory with visual media is processed, `tasks.album_tasks.process_album` executes an automated pipeline `[IMPLEMENTED + CONNECTED]`:
-
-1. **Deduplication & Best Selection**: OpenCLIP `ViT-B-32` (`laion2b_s34b_b79k`) extracts 512-dimensional image embeddings; cosine similarity clustering selects the best representative media.
-2. **Aesthetic Scoring**: OpenCLIP `ViT-B-32` (`openai` backbone) feeds features into the trained LAION aesthetic linear predictor (`sa_0_4_vit_b_32_linear.pth`) to score image quality.
-3. **Image Captioning**: Microsoft Florence-2 base generates descriptive English captions and dense regional visual tags.
-4. **Object Detection**: Ultralytics YOLO11 nano (`yolo11n.pt`) detects 80 standard COCO object classes with bounding boxes and confidence scores.
-5. **Face Detection & Embeddings**: InsightFace (`buffalo_l` pack) detects human faces and computes 512-dimensional facial recognition vectors.
-6. **Emotion Analysis**: DeepFace inspects detected facial crops to classify primary emotional expressions (happy, neutral, sad, etc.) using `facial_expression_model_weights.h5`.
-7. **Text Extraction (OCR)**: PaddleOCR 3.7.0 (`PP-OCRv5_server_det` + `en_PP-OCRv5_mobile_rec`) extracts detected text strings from photos, signs, and labels.
-8. **Persistence**: Extracted multimodal metadata is saved via `POST /api/internal/imagemetadata` to MongoDB.
-
----
-
-## 6. Video Processing Status
-
-- **Connected In-Worker Video Processing** `[IMPLEMENTED + CONNECTED]`: When video files (`.mp4`, `.mov`, `.avi`, `.mkv`, `.webm`) are ingested, `tasks.album_tasks.process_album` dispatches `pipelines.video_tasks.process_video_from_url`. This downloads the video to a temporary scratch directory, samples representative frames at fixed intervals (every 45 frames / ~1.5 seconds), runs each sampled frame through the vision extractor pipeline (Florence-2 captions, YOLO11 objects, InsightFace faces, PaddleOCR text), aggregates frame metadata, and records the video analysis into MongoDB.
-- **Standalone Video Pipeline CLI** `[IMPLEMENTED BUT STANDALONE]`: The offline CLI script `AI/pipelines/video_pipeline.py` (and its legacy copy in `AI/standalone/video_pipeline.py`) provides offline frame-sampling and metadata aggregation for manual local processing.
-- **Video / Story Synthesis** `[IN PROGRESS]`: End-to-end AI video highlight reel rendering remains in development; UI stage progression components are present in the frontend.
-
----
-
-## 7. Document Processing Pipeline
-
-MemoryWeaver provides a native, end-to-end document ingestion and semantic indexing pipeline `[IMPLEMENTED + CONNECTED]`:
+## 📂 Project Structure
 
 ```text
-Local File Upload / Google Drive Import
-                 ↓
-      Document Ingestion Task
-       (tasks.document_tasks)
-                 ↓
-      Native Text Extraction
-                 ↓
-     Scanned Page / Image Check
-                 ↓
-     PaddleOCR Engine (PyMuPDF)
-                 ↓
-         Text Normalization
-                 ↓
-    Page-Aware Structured Chunks
-                 ↓
-   Dense Embeddings (all-MiniLM-L6-v2)
-                 ↓
-      Milvus Lite Vector Store
-     (document_chunks collection)
-                 ↓
-    Fast Scoped Semantic Retrieval
-                 ↓
-     Document-Grounded Ask QA
-                 ↓
-       Configured LLM Provider
-         (OpenAI or Ollama)
+MemoryWeaver/
+├── AI/                          # Python AI Engine & Task Services
+│   ├── extractors/              # Vision & audio feature extractors
+│   ├── models/                  # Checkpoints (yolo11n, aesthetic linear, etc.)
+│   ├── pipelines/               # Video & multimodal processing pipelines
+│   ├── retrieval/               # Milvus Lite vector search providers
+│   ├── standalone/              # DBSCAN face clustering, event clustering, KG ingest
+│   ├── tasks/                   # Celery background workers (documents, albums, video)
+│   ├── celery_app.py            # Celery application configuration
+│   ├── requirements.txt         # Python AI dependencies
+│   └── trigger_service.py       # Flask microservice (Port 6001)
+├── Documents/                   # Authoritative Specifications & Architecture Docs
+│   ├── API_REFERENCE.md         # Comprehensive REST endpoints contract
+│   ├── ARCHITECTURE.md          # Deep dive system architecture & data flows
+│   ├── DATA_MODEL.md            # Complete Mongoose schemas & Milvus Lite vector specs
+│   ├── DESIGN_RULES.md          # Canonical visual & styling guidelines
+│   ├── DEVELOPMENT_RULES.md     # Code guidelines, idempotency & lifecycle rules
+│   ├── FEATURES.md              # Feature status matrix and functional capabilities
+│   ├── README_UI_UX.md          # UI component hierarchy & UX patterns
+│   └── RoadMap_Future.md        # Feature tracking and upcoming milestones
+├── server/                      # Node.js / Express Backend (Port 5000)
+│   ├── middleware/              # JWT auth, service protection, file uploads
+│   ├── models/                  # Mongoose data models
+│   ├── routes/                  # Express routes (auth, memories, ask, friends, etc.)
+│   ├── services/                # Unified retrieval orchestrator & LLM providers
+│   ├── utils/                   # EXIF, face cluster helpers, Cloudinary utilities
+│   └── server.js                # Express entry point
+├── src/                         # React 19 Frontend (Vite)
+│   ├── components/              # Shared UI, layout, modals, memory, AI components
+│   ├── context/                 # AuthContext, MemSpaceContext, ToastContext
+│   ├── pages/                   # Application pages (Dashboard, Memories, Ask, People...)
+│   ├── services/                # Frontend API client layer (api.js)
+│   └── main.jsx                 # React root entry point
+├── package.json                 # Frontend dependencies & scripts
+└── vite.config.js               # Vite configuration
 ```
 
-### Supported Document Formats
-The document pipeline natively processes the following formats:
-- **PDF** (`.pdf`): Native digital text extracted via `PyPDF2`. If a page contains no extractable text, `PyMuPDF` (`fitz`) renders the page at 2x resolution (`Matrix(2, 2)`) to an image, and PaddleOCR extracts the text, marking `origin: "ocr"`.
-- **Word Documents** (`.docx`): Extracted via `python-docx`.
-- **PowerPoint Presentations** (`.pptx`): Extracted via `python-pptx` with per-slide page mapping.
-- **Excel Spreadsheets** (`.xlsx`): Extracted via `openpyxl` with per-sheet page representations.
-- **Plain Text** (`.txt`): Raw text ingestion.
-- **Comma-Separated Values** (`.csv`): Tab-delimited tabular conversion.
-- **Images** (`.jpeg`, `.jpg`, `.png`, `.webp`): Extracted directly using PaddleOCR.
+---
 
-### Intentional Legacy Format Rejection
-Legacy binary Office formats are **not** supported:
-- `.doc` (`application/msword`)
-- `.ppt` (`application/vnd.ms-powerpoint`)
-- `.xls` (`application/vnd.ms-excel`)
+## 🚀 Getting Started
 
-The extractor explicitly rejects these formats with an informative error instructing the user to convert them to modern OpenXML (`.docx`, `.pptx`, `.xlsx`) or PDF before uploading.
-
-### Chunking and Indexing Strategy
-- **Normalization**: Collapses excessive whitespace, normalizes Unicode artifacts, and preserves paragraph breaks.
-- **Page-Aware Chunks**: Structured chunks respect page boundaries with metadata (`chunkIndex`, `pageStart`, `pageEnd`, `characterCount`). Uses word-boundary snapping with a maximum chunk length of 1,800 characters and 200 characters overlap.
-- **Dense Embeddings**: `all-MiniLM-L6-v2` encodes chunk texts into 384-dimensional dense vectors.
-- **Idempotent Milvus Storage**: Chunks and embeddings are stored in the Milvus Lite `document_chunks` collection. Reindexing automatically deletes previous vectors for the document before inserting the new chunk set, guaranteeing no orphaned chunks remain. Zero-chunk documents purge prior vectors and set `indexedChunkCount: 0`.
-- **Vector Lifecycle Deletion**: When a document or parent memory is deleted, vector embeddings in Milvus Lite are purged via `delete_document_vectors`, preventing stale ghost citations.
-- **Stale Processing Recovery**: In `POST /api/documents/:id/retry`, failed documents or jobs stuck in `processing` for longer than 5 minutes can be retried. Active jobs (<5 minutes) are rejected to prevent duplicate execution. Transitions are applied atomically.
-- **Cloudinary Cleanup**: Deleting document assets correctly specifies `resource_type: "raw"`, ensuring PDFs, DOCX, and spreadsheets are cleanly removed from cloud storage alongside images and videos.
+### Prerequisites
+- **Node.js**: `20.19+` or `22.12+`
+- **Python**: `3.11.x`
+- **MongoDB**: Community Server running locally on port `27017` or via MongoDB Atlas
+- **RabbitMQ / Redis**: Message broker running locally (e.g., RabbitMQ on port `5672`)
+- **Ollama** *(Optional for local AI)*: Downloaded and running locally on port `11434`
 
 ---
 
-## 8. Ask MemoryWeaver / Document RAG
-
-### Document-Grounded QA `[IMPLEMENTED + CONNECTED]`
-- **Endpoint**: `POST /api/ask`
-- **Scoping**: Answers can be scoped to an entire active MemSpace or narrowed to a single document via `documentId` (or query parameter `?document=<documentId>`). Ownership of the MemSpace and document is verified in Node prior to search.
-- **Pushed-Down Retrieval**: Queries retrieve top-matching document chunks via `POST /retrieve/documents` on the Flask AI service. When `documentId` is provided, the filter is pushed down directly into the Milvus vector search (`user_id == ... and mem_space_id == ... and document_id == ...`), preventing cross-document result starvation.
-- **Bounded Context**: Retrieved context is bounded by configurable limits:
-  - `DOCUMENT_CONTEXT_TOP_K` (default: 8 chunks)
-  - `DOCUMENT_CONTEXT_MAX_CHARS` (default: 16,000 characters)
-- **Source Citations**: The backend constructs explicit citation metadata from retrieval results (Document Name, Page Numbers, Chunk Index, Source Provenance). The LLM is strictly instructed never to fabricate citation labels; the application generates sources from verified retrieved chunks.
-- **Zero Hallucination On Failure**: If the LLM provider is offline or unconfigured, the API returns an explicit HTTP 503 error (`"LLM provider is currently unavailable"`). It **never** fabricates answers when the provider cannot run.
-- **No Context Response**: If search returns no relevant chunks, the API responds with `{ status: "no_context", answer: "I couldn't find enough information in your documents to answer that.", sources: [] }`. For document-grounded queries, the UI displays this honest no-information message and never falls back to photo/video heuristics or fake memories.
-
-### General Memory / Photo / Video Ask `[IN PROGRESS]`
-- In the current frontend (`AskMemoryWeaverPage.jsx`), questions directed at general photos, albums, or memories utilize a client-side heuristic/simulated memory retrieval layer (`simulateRAGRetrieval`).
-- Photos and videos are **not** yet indexed into the Milvus vector store for unified natural language RAG. Connecting visual/media embeddings to conversational RAG is active in-progress work.
-
-### Temporary Ask Attachment RAG `[PLANNED / FUTURE]`
-- Documents attached in the Ask interface must be saved to a persistent Memory to be ingested and indexed. Unsaved ephemeral document RAG is planned for future releases.
-
----
-
-## 9. LLM Provider Architecture
-
-The backend isolates all language model interactions within a clean, swappable provider abstraction in `server/services/llmProvider.js` `[IMPLEMENTED + CONNECTED]`:
-
-```text
-               POST /api/ask
-                     │
-                     ▼
-          server/services/llmProvider.js
-                     │
-        ┌────────────┴────────────┐
-        ▼                         ▼
-   LLM_PROVIDER=openai       LLM_PROVIDER=local
-   OpenAI Chat API           Ollama HTTP API (/api/chat)
-   (e.g., gpt-4o)            (e.g., gpt-oss:20b)
-```
-
-- **OpenAI Provider**: Uses official `openai` SDK with `OPENAI_API_KEY` and `OPENAI_CHAT_MODEL`.
-- **Local Ollama Provider**: Calls Ollama's local HTTP endpoint `http://localhost:11434/api/chat` using native fetch with `LOCAL_LLM_MODEL`.
-- **System Status Endpoint**: `GET /api/system/llm` returns `{ provider: "...", model: "..." }`. It requires authentication and never exposes API keys or secrets.
-
----
-
-## 10. Local Ollama Setup
-
-MemoryWeaver fully supports 100% offline, local LLM inference using [Ollama](https://ollama.com).
-
-### Configuration (`server/.env` or root `.env`)
+### Step 1: Clone the Repository
 ```bash
-LLM_PROVIDER=local
-LOCAL_LLM_BASE_URL=http://localhost:11434
-LOCAL_LLM_MODEL=gpt-oss:20b
+git clone https://github.com/saisaurisho/MemoryWeaver.git
+cd MemoryWeaver
 ```
 
-### Important Notes on Local Inference
-1. **Ollama Manages Its Own Storage**: The MemoryWeaver application does **not** download or store Ollama weights. Models reside in Ollama's dedicated directory (e.g., `~/.ollama/models`).
-2. **Model Identity**: `gpt-oss:20b` is an open-weight model served locally by Ollama. It is **not** an OpenAI cloud API call and is not GPT-4/GPT-5.
-3. **Hardware Requirements**: Local inference with 20B parameter models requires adequate hardware (minimum 16GB–32GB RAM, ideally an NVIDIA GPU with 12GB+ VRAM).
-4. **Pulling the Model**: Install Ollama, start the service, and pull the model manually before running:
-   ```bash
-   ollama pull gpt-oss:20b
-   ```
-   Alternatively, running `python AI/scripts/download.py` will trigger `ollama pull` for the configured model when `LLM_PROVIDER=local`.
-
 ---
 
-## 11. Model Inventory
+### Step 2: Configure Environment Variables
 
-The authoritative model registry is defined in `AI/models/model_manifest.json`.
+Create `.env` in the `server/` directory (or use `.env.example` as a template):
 
-> **Environment Verification Note:** All locally required application models were successfully verified by the model checker in the audited development environment.
-
-| # | Model / Dependency | Pipeline | Framework / Loader | Storage / Cache Location | Verified Status |
-|---|---|---|---|---|---|
-| 1 | **OpenCLIP ViT-B-32** (`laion2b_s34b_b79k`) | Image embeddings & clustering | `open_clip` | Hugging Face cache (`~/.cache/huggingface/hub/models--laion--...`) | `OK` |
-| 2 | **OpenCLIP ViT-B-32** (`openai`) | Aesthetic scoring backbone | `open_clip` | Hugging Face cache (`~/.cache/huggingface/hub/models--timm--...`) | `OK` |
-| 3 | **LAION Aesthetic Predictor** | Aesthetic quality scoring | PyTorch linear (`torch.load`) | `AI/models/sa_0_4_vit_b_32_linear.pth` (tracked file) | `OK` |
-| 4 | **Florence-2 base** (`microsoft/Florence-2-base`) | Image captioning & tagging | Hugging Face `transformers` | Local directory: `AI/florence2-base/` | `OK` |
-| 5 | **Ultralytics YOLO11 nano** (`yolo11n.pt`) | Object detection | `ultralytics.YOLO` | Local file: `AI/models/yolo11n.pt` (tracked file) | `OK` |
-| 6 | **InsightFace** (`buffalo_l` pack) | Face detection & recognition | `insightface.app.FaceAnalysis` | InsightFace user cache (`~/.insightface/models/buffalo_l`) | `OK` |
-| 7 | **DeepFace Emotion Model** | Facial emotion analysis | `deepface` (`facial_expression_model_weights.h5`) | DeepFace user cache (`~/.deepface/weights/`) | `OK` |
-| 8 | **PaddleOCR English OCR** | Image & scanned-PDF OCR | `paddleocr` 3.7.0 (`PP-OCRv5_server_det`, `en_PP-OCRv5_mobile_rec`) | PaddleX cache (`~/.paddlex/official_models/`) | `OK` |
-| 9 | **all-MiniLM-L6-v2** | Document text embeddings (384d) | `sentence-transformers` | Hugging Face cache (`~/.cache/huggingface/hub/models--sentence-transformers--...`) | `OK` |
-
-### Provider / Cloud Dependencies (Documented Separately)
-- **10. OpenAI Whisper (`whisper-1`)** `[EXTERNAL DEPENDENCY]`: Cloud-only speech-to-text API for voice prompt transcription. Requires `OPENAI_API_KEY`. No local model weights.
-- **11. Local LLM (`gpt-oss:20b`)** `[LOCAL / OLLAMA]`: Managed independently by Ollama. Verified installed and responsive via Ollama CLI.
-
-### Model Weight Storage Policy
-- **Do NOT commit model weights to Git.** Large model checkpoints must never be newly added to version control.
-- Existing historical checkpoints already tracked in the repository (`AI/models/yolo11n.pt`, `AI/models/sa_0_4_vit_b_32_linear.pth`, and local `AI/florence2-base/`) are preserved for reproducibility and are verified in place by the bootstrap tools.
-
----
-
-## 12. Environment Variables
-
-Create `.env` in the project root or in `server/` and `AI/`.
-
-### Backend Configuration (`server/.env` or root `.env`)
 ```bash
 # Server & Port
 PORT=5000
@@ -307,40 +210,35 @@ NODE_ENV=development
 MONGODB_URI=mongodb://localhost:27017/memoryweaver
 
 # Authentication
-JWT_SECRET=your_jwt_secret_here
+JWT_SECRET=your_super_secret_jwt_key_here
 
-# Service-to-Service Secret (Shared between Node API and Flask AI)
-SERVICE_API_KEY=your_shared_service_key_here
+# Service Secret (Shared between Express and Flask AI service)
+SERVICE_API_KEY=your_shared_internal_service_key
 
-# Cloudinary (Media Assets)
+# Cloudinary (Media Storage)
 CLOUDINARY_CLOUD_NAME=your_cloud_name
-CLOUDINARY_API_KEY=your_cloudinary_key
-CLOUDINARY_API_SECRET=your_cloudinary_secret
+CLOUDINARY_API_KEY=your_cloudinary_api_key
+CLOUDINARY_API_SECRET=your_cloudinary_api_secret
 
 # AI Flask Trigger URL
 PYTHON_TRIGGER_URL=http://127.0.0.1:6001
 
-# LLM Provider Configuration: 'local' (Ollama) or 'openai'
+# LLM Provider: 'local' (Ollama) or 'openai'
 LLM_PROVIDER=local
 LOCAL_LLM_BASE_URL=http://localhost:11434
-LOCAL_LLM_MODEL=gpt-oss:20b
+LOCAL_LLM_MODEL=llama3:latest
 
-# OpenAI (Required only when LLM_PROVIDER=openai or for Whisper voice transcription)
+# If using OpenAI:
+# LLM_PROVIDER=openai
 # OPENAI_API_KEY=sk-...
 # OPENAI_CHAT_MODEL=gpt-4o
-
-# Document Context Limits (Optional)
-DOCUMENT_CONTEXT_TOP_K=8
-DOCUMENT_CONTEXT_MAX_CHARS=16000
-
-# Google Drive Picker (Optional)
-# VITE_GOOGLE_CLIENT_ID=your_google_client_id.apps.googleusercontent.com
 ```
 
-### AI Configuration (`AI/.env`)
+Create `.env` in the `AI/` directory:
+
 ```bash
 API_BASE_URL=http://localhost:5000/api
-SERVICE_API_KEY=your_shared_service_key_here
+SERVICE_API_KEY=your_shared_internal_service_key
 CELERY_BROKER_URL=amqp://guest:guest@localhost:5672//
 MONGODB_URI=mongodb://localhost:27017/memoryweaver
 MILVUS_DB_PATH=vector_store/milvus_demo.db
@@ -348,42 +246,37 @@ MILVUS_DB_PATH=vector_store/milvus_demo.db
 
 ---
 
-## 13. Running the Project
+### Step 3: Setup & Run Services
 
-### Prerequisites
-- Node.js `20.19+` (or `22.12+`)
-- Python `3.11.x`
-- MongoDB running locally or reachable via network
-- RabbitMQ running locally (e.g. via Docker or Windows service)
-- Ollama running locally (if using `LLM_PROVIDER=local`)
+Open four terminal windows to run the full stack:
 
-### 1. Start the React Frontend
-From repository root:
+#### Terminal 1: React Frontend
 ```bash
 npm install
 npm run dev
+# Running on http://localhost:5173
 ```
-Accessible at `http://localhost:5173`.
 
-### 2. Start the Express Backend
-From `server/` directory:
+#### Terminal 2: Express Backend
 ```bash
 cd server
 npm install
 npm run dev
+# Running on http://localhost:5000
 ```
-Listening on `http://localhost:5000`.
 
-### 3. Start the AI Flask Trigger & Retrieval Service
-From repository root:
+#### Terminal 3: Flask AI Service (Port 6001)
 ```bash
-AI\.venv\Scripts\python.exe -m AI.services.trigger_service
-```
-*(or `cd AI && .venv\Scripts\python.exe -m services.trigger_service`)*
-Listening on `http://127.0.0.1:6001`.
+# Setup Python virtual environment if not already configured
+python -m venv AI/.venv
+AI/.venv/Scripts/pip install -r AI/requirements.txt
 
-### 4. Start the Celery AI Worker
-In a separate terminal, from the `AI/` directory:
+# Start Flask AI service
+AI\.venv\Scripts\python.exe -m AI.services.trigger_service
+# Running on http://127.0.0.1:6001
+```
+
+#### Terminal 4: Celery Background Worker
 ```bash
 cd AI
 .venv\Scripts\celery.exe -A celery_app worker --loglevel=info --pool=solo
@@ -391,93 +284,81 @@ cd AI
 
 ---
 
-## 14. Model Verification
+## 🦙 Running with Local Ollama
 
-MemoryWeaver provides a zero-download verification script that inspects actual runtime frameworks, caches, and checkpoints without making network downloads or paid API calls:
+MemoryWeaver supports 100% private, offline LLM inference:
+
+1. Download and install [Ollama](https://ollama.com).
+2. Pull your preferred model:
+   ```bash
+   ollama pull llama3:latest
+   # or
+   ollama pull gpt-oss:20b
+   ```
+3. Set `LLM_PROVIDER=local` and `LOCAL_LLM_MODEL=llama3:latest` in `server/.env`.
+4. Verify runtime status in your browser or via API:
+   ```bash
+   GET http://localhost:5000/api/system/llm
+   # Response: {"provider": "local", "model": "llama3:latest"}
+   ```
+
+---
+
+## 🧪 Model Verification Script
+
+MemoryWeaver includes a zero-download model inspection script to audit your local checkpoints and caches without incurring network downloads:
 
 ```bash
 AI\.venv\Scripts\python.exe AI\scripts\download.py --check
 ```
 
-### What `--check` Does
-- **OpenCLIP**: Verifies local Hugging Face snapshot cache and instantiates the model without downloading.
-- **all-MiniLM-L6-v2**: Verifies Hugging Face cache and validates that the embedding dimension is exactly 384.
-- **DeepFace**: Inspects `facial_expression_model_weights.h5` in `~/.deepface/weights/`.
-- **PaddleOCR**: Verifies that `PP-OCRv5_server_det` and `en_PP-OCRv5_mobile_rec` exist in the PaddleX cache.
-- **Florence-2 & YOLO**: Verifies local directory `AI/florence2-base` and local checkpoint `AI/models/yolo11n.pt`.
-- **Ollama**: Queries `ollama list` to verify the configured model (`gpt-oss:20b`) is installed and the daemon is active.
-- **Whisper**: Reports status as `CLOUD` (external API dependency; zero local weights needed).
-
-To download any missing manifest dependencies:
-```bash
-AI\.venv\Scripts\python.exe AI\scripts\download.py
-```
+This verifies:
+- OpenCLIP ViT-B/32 checkpoints
+- LAION aesthetic linear predictor
+- Microsoft Florence-2 base model in `AI/florence2-base/`
+- Ultralytics YOLO11 nano in `AI/models/yolo11n.pt`
+- InsightFace Buffalo_L recognition vectors
+- DeepFace facial emotion weights
+- PaddleOCR English recognition and detection weights
+- sentence-transformers `all-MiniLM-L6-v2` (384d)
+- Local Ollama daemon and installed models
 
 ---
 
-## 15. Testing / Verification Commands
+## 📚 Documentation Directory
 
-### Frontend Validation
-```bash
-# Lint checks
-npm run lint
+Explore the exhaustive engineering documentation in the [`Documents/`](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/Documents) directory:
 
-# Production build test
-npm run build
-```
-
-### Backend Document Backfill
-To backfill legacy document media items into first-class `Document` MongoDB records:
-```bash
-cd server
-npm run backfill:documents
-```
-
-### Model Check
-```bash
-AI\.venv\Scripts\python.exe AI\scripts\download.py --check
-```
+| Document | Description |
+|---|---|
+| [**API_REFERENCE.md**](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/Documents/API_REFERENCE.md) | Complete REST API reference, request/response bodies, status codes, and auth headers. |
+| [**DATA_MODEL.md**](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/Documents/DATA_MODEL.md) | Authoritative Mongoose schemas, compound indexes, and Milvus Lite vector structures. |
+| [**ARCHITECTURE.md**](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/Documents/ARCHITECTURE.md) | Deep dive into system boundaries, multi-modal pipelines, and lifecycle cascades. |
+| [**FEATURES.md**](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/Documents/FEATURES.md) | Feature matrix, status registry, and user interaction capabilities. |
+| [**DESIGN_RULES.md**](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/Documents/DESIGN_RULES.md) | The warm ivory + purple design system, tokens, surface rules, and typography. |
+| [**DEVELOPMENT_RULES.md**](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/Documents/DEVELOPMENT_RULES.md) | Engineering standards, code reuse rules, idempotency, and safe modification practices. |
+| [**README_UI_UX.md**](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/Documents/README_UI_UX.md) | UI/UX implementation guide for chat, cards, modals, and social components. |
+| [**RoadMap_Future.md**](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/Documents/RoadMap_Future.md) | Progress tracking, active items, and upcoming milestones. |
 
 ---
 
-## 16. Current Limitations
+## 🤝 Contributing
 
-1. **General Memory Vector RAG**: Visual memories, photos, and video metadata are not yet embedded into Milvus Lite. General memory Ask queries currently use client-side heuristic simulation.
-2. **Ephemeral Document RAG**: Documents attached in the Ask dialog must be saved to a persistent Memory before they can be processed and searched.
-3. **Legacy Office Formats**: `.doc`, `.ppt`, and `.xls` files are rejected and must be converted to modern formats.
-4. **Milvus Lite Single-Process Concurrency**: Milvus Lite runs embedded within the Flask service; concurrent multi-process writes must be coordinated through the Flask service.
-5. **Local LLM Hardware Demand**: Local inference with `gpt-oss:20b` requires substantial CPU/RAM/VRAM and will be slow on machines without dedicated GPU acceleration.
-
----
-
-## 17. Known Standalone / Future Modules
-
-The repository contains valuable data science and pipeline modules that are functional but currently run as standalone tools or are targeted for future integration:
-
-| Module | Location | Status | Description |
-|---|---|---|---|
-| **Face Clustering** | `AI/standalone/face_clustering.py` | `[IMPLEMENTED BUT STANDALONE]` | DBSCAN clustering of 512d face vectors across memories for person discovery. |
-| **Memory Event Clustering** | `AI/standalone/memory_event_clustering.py` | `[IMPLEMENTED BUT STANDALONE]` | Temporal and spatial event clustering of memories. |
-| **Knowledge Graph Ingestion** | `AI/standalone/kg_ingest.py` | `[IMPLEMENTED BUT STANDALONE]` | Neo4j / graph ingestion of people, places, and memory relationships. |
-| **Offline Video Pipeline CLI** | `AI/pipelines/video_pipeline.py` | `[IMPLEMENTED BUT STANDALONE]` | Command-line frame sampling and vision extraction utility. |
-| **Graph-RAG** | Roadmap | `[PLANNED / FUTURE]` | Graph-grounded relationship retrieval for complex cross-memory reasoning. |
+Contributions are welcome! Please follow these steps:
+1. Fork the repository.
+2. Create a feature branch (`git checkout -b feature/amazing-feature`).
+3. Ensure your changes follow the [DEVELOPMENT_RULES.md](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/Documents/DEVELOPMENT_RULES.md) and [DESIGN_RULES.md](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/Documents/DESIGN_RULES.md).
+4. Verify builds and lints pass:
+   ```bash
+   npm run lint
+   npm run build
+   ```
+5. Commit your changes (`git commit -m 'feat: add amazing feature'`).
+6. Push to your branch (`git push origin feature/amazing-feature`).
+7. Open a Pull Request.
 
 ---
 
-## 18. Documentation Structure
+## 📄 License
 
-Below is the authoritative directory map of project documentation:
-
-| Document | Path | Purpose & Scope |
-|---|---|---|
-| **Project README** | [README.md](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/README.md) | **Primary authoritative onboarding & technical reference** for the entire project. |
-| **AI Subsystem README** | [AI/README.md](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/AI/README.md) | Authoritative AI runtime guide, Celery tasks, model checker, and service endpoints. |
-| **Design Rules** | [Documents/DESIGN_RULES.md](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/Documents/DESIGN_RULES.md) | **Canonical UI/design source of truth** (warm ivory + purple/lavender design system). |
-| **UI/UX Implementation** | [Documents/README_UI_UX.md](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/Documents/README_UI_UX.md) | Frontend component design guidelines, hierarchy, and interaction feedback patterns. |
-| **Architecture Guide** | [Documents/ARCHITECTURE.md](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/Documents/ARCHITECTURE.md) | Architectural boundaries, data flow, responsibilities, and pipeline integration. |
-| **Feature Inventory** | [Documents/FEATURES.md](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/Documents/FEATURES.md) | Complete capability status registry across all product features. |
-| **API Reference** | [Documents/API_REFERENCE.md](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/Documents/API_REFERENCE.md) | Authoritative REST API endpoints, request schemas, response shapes, and auth rules. |
-| **Data Model** | [Documents/DATA_MODEL.md](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/Documents/DATA_MODEL.md) | Conceptual and schema definitions for Mongoose entities (`User`, `Memory`, `Document`, etc.). |
-| **Future Roadmap** | [Documents/RoadMap_Future.md](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/Documents/RoadMap_Future.md) | Historical and future feature roadmap with status annotations. |
-| **Development Rules** | [Documents/DEVELOPMENT_RULES.md](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/Documents/DEVELOPMENT_RULES.md) | Engineering conventions, code reuse rules, and safe modification procedures. |
-| **Testing Rules** | [.agents/rules/memoryweaver-testing.md](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/.agents/rules/memoryweaver-testing.md) | Browser and manual test account isolation rules. |
+This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.

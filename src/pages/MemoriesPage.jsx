@@ -7,12 +7,12 @@ import SourceCard from "../components/memory/SourceCard";
 import Lightbox from "../components/common/Lightbox";
 import { useMemSpace } from "../context/MemSpaceContext";
 import { useToast } from "../context/ToastContext";
-import { getMockAnswer } from "../data/askData";
 import { memoriesAPI, documentsAPI, peopleAPI, placesAPI } from "../services/api";
 import { normalizeMemoryRecord, getMediaKind } from "../utils/media";
 import { getDocumentItems } from "../utils/documents";
 import DocumentCard from "../components/documents/DocumentCard";
 import DocumentImportModal from "../components/documents/DocumentImportModal";
+import DocumentPreviewModal from "../components/documents/DocumentPreviewModal";
 
 const loadingMessages = [
   "Gathering Memories...",
@@ -40,8 +40,8 @@ function MemoriesPage() {
 
   // AI Assistant States
   const [inputQuery, setInputQuery] = useState(initialQuery);
-  const [response, setResponse] = useState(initialQuery ? getMockAnswer(initialQuery) : null);
-  const [isThinking, setIsThinking] = useState(false);
+  const [response] = useState(null);
+  const [isThinking] = useState(false);
   const [selectedMedia, setSelectedMedia] = useState(null);
   const [selectedStoryMemory, setSelectedStoryMemory] = useState("");
   const [generatedStory, setGeneratedStory] = useState("");
@@ -63,6 +63,7 @@ function MemoriesPage() {
   const [isLoadingMemories, setIsLoadingMemories] = useState(false);
   const [memoriesError, setMemoriesError] = useState("");
   const [documentRecords, setDocumentRecords] = useState([]);
+  const [previewDocument, setPreviewDocument] = useState(null);
 
   const loadMemories = useCallback(async () => {
     await Promise.resolve();
@@ -234,14 +235,8 @@ function MemoriesPage() {
 
   const handleAsk = useCallback((queryText) => {
     if (!queryText.trim()) return;
-    setIsThinking(true);
-    setResponse(null);
-
-    setTimeout(() => {
-      setResponse(getMockAnswer(queryText));
-      setIsThinking(false);
-    }, 3500);
-  }, []);
+    navigate(`/ask-memoryweaver?q=${encodeURIComponent(queryText.trim())}`);
+  }, [navigate]);
 
   const handleAskSubmit = (e) => {
     e.preventDefault();
@@ -886,7 +881,7 @@ function MemoriesPage() {
             </div>
           </div>
         ) : mediaTypeFilter === "document" ? (
-                  filteredDocuments.length > 0 ? <div className="memories-container memory-library-grid">{filteredDocuments.map((document) => <DocumentCard key={`${document.memoryId}-${document.id}`} document={document} onRetry={handleRetryDocument} onOpen={(item) => navigate(`/memories/${item.memoryId}?document=${item.id}`)} />)}</div> : <div className="empty-state-container" style={{ padding: "80px 40px", textAlign: "center" }}><FileText size={42} style={{ color: "var(--accent-primary)", marginBottom: "16px" }} /><h3 className="empty-state-title">No documents yet</h3><p className="empty-state-body">Add a document from your device or Google Drive.</p><button className="primary-button compact" onClick={() => setShowDocumentImport(true)}><Plus size={14} /> Add Document</button></div>
+                  filteredDocuments.length > 0 ? <div className="memories-container memory-library-grid">{filteredDocuments.map((document) => <DocumentCard key={`${document.memoryId}-${document.id}`} document={document} onRetry={handleRetryDocument} onOpen={(item) => setPreviewDocument(item)} />)}</div> : <div className="empty-state-container" style={{ padding: "80px 40px", textAlign: "center" }}><FileText size={42} style={{ color: "var(--accent-primary)", marginBottom: "16px" }} /><h3 className="empty-state-title">No documents yet</h3><p className="empty-state-body">Add a document from your device or Google Drive.</p><button className="primary-button compact" onClick={() => setShowDocumentImport(true)}><Plus size={14} /> Add Document</button></div>
         ) : filteredMemories.length > 0 ? (
           <div className={`memories-container memory-library-grid ${layout === "list" ? "memory-library-list" : ""}`}>
             {filteredMemories.map((mem) => (
@@ -971,6 +966,16 @@ function MemoriesPage() {
       </div>
 
       <DocumentImportModal isOpen={showDocumentImport} onClose={() => setShowDocumentImport(false)} memSpaceId={activeMemSpaceId} onSaved={() => { loadMemories(); loadDocuments(); }} />
+
+      {previewDocument && (
+        <DocumentPreviewModal
+          documentId={previewDocument.id || previewDocument._id}
+          memSpaceId={activeMemSpaceId}
+          initialDocument={previewDocument}
+          onClose={() => setPreviewDocument(null)}
+          onRetrySuccess={loadDocuments}
+        />
+      )}
 
       {/* 5. AI STORY GENERATOR (LAYERED CARD) */}
       <div 

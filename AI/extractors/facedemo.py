@@ -1,5 +1,4 @@
 import cv2
-import insightface
 from image_loader import load_image_cv2
 
 # -------------------------------
@@ -11,6 +10,7 @@ _app = None
 def _get_face_app():
     global _app
     if _app is None:
+        import insightface
         _app = insightface.app.FaceAnalysis(name="buffalo_l")
         try:
             _app.prepare(ctx_id=0, det_size=(640, 640))

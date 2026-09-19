@@ -48,7 +48,32 @@ def process_document(self, document_id):
         extraction_complete = True
         update_document_status(document_id, "processing", embedding_status="processing", index_status="processing")
         index_started = True
-        index_result = index_chunks(document, result["chunks"])
+        serializable_doc = {
+            "_id": str(document.get("_id", "")),
+            "name": document.get("name", "Document"),
+            "source": document.get("source", "local"),
+            "memoryId": str(document.get("memoryId", "")),
+            "userId": str(document.get("userId", "")),
+            "memSpaceId": str(document.get("memSpaceId", "")),
+        }
+        try:
+            trigger_url = os.environ.get("PYTHON_TRIGGER_URL", "http://127.0.0.1:6001")
+            headers = {"Content-Type": "application/json"}
+            service_key = os.environ.get("SERVICE_API_KEY")
+            if service_key:
+                headers["X-Service-Key"] = service_key
+            idx_resp = requests.post(
+                f"{trigger_url}/index/document",
+                json={"document": serializable_doc, "chunks": result["chunks"]},
+                headers=headers,
+                timeout=120,
+            )
+            if idx_resp.ok:
+                index_result = idx_resp.json()
+            else:
+                index_result = index_chunks(serializable_doc, result["chunks"])
+        except Exception:
+            index_result = index_chunks(serializable_doc, result["chunks"])
         update_document_status(
             document_id,
             "ready",
