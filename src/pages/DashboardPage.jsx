@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { Plus, FolderOpen, Image, UsersRound, MapPin, Clock, Trash2, ArrowRight, Image as ImageIcon, Sparkles, Lock } from "lucide-react";
 import AppLayout from "../components/layout/AppLayout";

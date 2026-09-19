@@ -28,6 +28,43 @@ import ProtectedRoute from "./components/common/ProtectedRoute";
 import { applyTheme } from "./utils/theme";
 import ToastContainer from "./components/common/ToastContainer";
 
+import { Component } from "react";
+
+class ErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { hasError: true, error };
+  }
+
+  componentDidCatch(error, errorInfo) {
+    console.error("Uncaught UI Error:", error, errorInfo);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div style={{ display: "flex", height: "100vh", alignItems: "center", justifyContent: "center", background: "#F7F2EA", color: "#27244F", fontFamily: "sans-serif", padding: "24px" }}>
+          <div style={{ maxWidth: "480px", textAlign: "center", background: "white", padding: "32px", borderRadius: "16px", boxShadow: "0 10px 30px rgba(0,0,0,0.08)" }}>
+            <h2 style={{ fontSize: "22px", marginBottom: "12px", color: "#7C3AED" }}>Something went wrong</h2>
+            <p style={{ fontSize: "14px", color: "#626487", marginBottom: "20px" }}>{this.state.error?.message || "An unexpected error occurred."}</p>
+            <button
+              onClick={() => { window.location.href = "/"; }}
+              style={{ background: "#7C3AED", color: "white", border: "none", padding: "10px 20px", borderRadius: "8px", fontWeight: "600", cursor: "pointer" }}
+            >
+              Reload Application
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function PageFallbackLoader() {
   return (
     <div className="session-check" role="status" aria-live="polite">
@@ -57,37 +94,39 @@ function App() {
   }, []);
 
   return (
-    <ToastProvider>
-      <AuthProvider>
-        <MemSpaceProvider>
-          <Suspense fallback={<PageFallbackLoader />}>
-            <Routes>
-              <Route path="/" element={<LandingPage />} />
-              <Route path="/login" element={<PublicRoute><LoginPage /></PublicRoute>} />
-              <Route path="/signup" element={<PublicRoute><SignupPage /></PublicRoute>} />
-              <Route path="/forgot-password" element={<PublicRoute><ForgotPasswordPage /></PublicRoute>} />
+    <ErrorBoundary>
+      <ToastProvider>
+        <AuthProvider>
+          <MemSpaceProvider>
+            <Suspense fallback={<PageFallbackLoader />}>
+              <Routes>
+                <Route path="/" element={<LandingPage />} />
+                <Route path="/login" element={<PublicRoute><LoginPage /></PublicRoute>} />
+                <Route path="/signup" element={<PublicRoute><SignupPage /></PublicRoute>} />
+                <Route path="/forgot-password" element={<PublicRoute><ForgotPasswordPage /></PublicRoute>} />
 
-              {/* Protected Application Routes */}
-              <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
-              <Route path="/app" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
-              <Route path="/memories" element={<ProtectedRoute><MemoriesPage /></ProtectedRoute>} />
-              <Route path="/memories/:id" element={<ProtectedRoute><MemoryDetailPage /></ProtectedRoute>} />
-              <Route path="/timeline" element={<ProtectedRoute><TimelinePage /></ProtectedRoute>} />
-              <Route path="/people" element={<ProtectedRoute><PeoplePage /></ProtectedRoute>} />
-              <Route path="/people/:userId" element={<ProtectedRoute><PersonDetailPage /></ProtectedRoute>} />
-              <Route path="/places" element={<ProtectedRoute><PlacesPage /></ProtectedRoute>} />
-              <Route path="/places/:id" element={<ProtectedRoute><PlaceDetailPage /></ProtectedRoute>} />
-              <Route path="/ask-memoryweaver" element={<ProtectedRoute><AskMemoryWeaverPage /></ProtectedRoute>} />
-              <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
-              <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
-              <Route path="/notifications" element={<ProtectedRoute><NotificationsPage /></ProtectedRoute>} />
-              <Route path="/onboarding" element={<ProtectedRoute><OnboardingPage /></ProtectedRoute>} />
-            </Routes>
-          </Suspense>
-          <ToastContainer />
-        </MemSpaceProvider>
-      </AuthProvider>
-    </ToastProvider>
+                {/* Protected Application Routes */}
+                <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
+                <Route path="/app" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
+                <Route path="/memories" element={<ProtectedRoute><MemoriesPage /></ProtectedRoute>} />
+                <Route path="/memories/:id" element={<ProtectedRoute><MemoryDetailPage /></ProtectedRoute>} />
+                <Route path="/timeline" element={<ProtectedRoute><TimelinePage /></ProtectedRoute>} />
+                <Route path="/people" element={<ProtectedRoute><PeoplePage /></ProtectedRoute>} />
+                <Route path="/people/:userId" element={<ProtectedRoute><PersonDetailPage /></ProtectedRoute>} />
+                <Route path="/places" element={<ProtectedRoute><PlacesPage /></ProtectedRoute>} />
+                <Route path="/places/:id" element={<ProtectedRoute><PlaceDetailPage /></ProtectedRoute>} />
+                <Route path="/ask-memoryweaver" element={<ProtectedRoute><AskMemoryWeaverPage /></ProtectedRoute>} />
+                <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
+                <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
+                <Route path="/notifications" element={<ProtectedRoute><NotificationsPage /></ProtectedRoute>} />
+                <Route path="/onboarding" element={<ProtectedRoute><OnboardingPage /></ProtectedRoute>} />
+              </Routes>
+            </Suspense>
+            <ToastContainer />
+          </MemSpaceProvider>
+        </AuthProvider>
+      </ToastProvider>
+    </ErrorBoundary>
   );
 }
 
