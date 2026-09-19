@@ -106,7 +106,7 @@ except Exception:
 
 
 SUPPORTED_VIDEO_EXTENSIONS = (".mp4", ".mov", ".avi", ".mkv", ".webm")
-DEFAULT_SAMPLE_INTERVAL_SECONDS = 2.0
+DEFAULT_SAMPLE_INTERVAL_SECONDS = 0.5
 DEDUP_SIMILARITY_THRESHOLD = 0.88
 FACE_SIMILARITY_THRESHOLD = 0.60
 
@@ -438,10 +438,138 @@ def _pick_representative_frame(frame_analyses):
     return captioned[0] if captioned else (frame_analyses[0] if frame_analyses else None)
 
 
+def compute_spatial_movement_and_relationships(frame_analyses, tracked_faces):
+    """
+    1. Movement Trajectory Tracking:
+       Tracks bounding box positions across timestamps for each person/object,
+       calculating direction vectors (e.g. "Moving Right", "Stationary", "Approaching Camera").
+    2. Spatial Relationship Mapping:
+       Calculates spatial overlap / proximity between persons and objects or persons and persons
+       for each frame (e.g. "Person_1 interacting_with cell phone at t=2.0s").
+    """
+    movements = []
+    relationships = []
+
+    # --- 1. Movement Trajectories for Tracked Persons ---
+    person_frames = {}
+    for face in tracked_faces:
+        pid = face.get("local_person_id", "Person_Unknown")
+        bbox = face.get("bounding_box")
+        ts = face.get("timestamp_seconds", 0.0)
+        if pid != "Person_Unknown" and bbox:
+            person_frames.setdefault(pid, []).append((ts, bbox))
+
+    for pid, instances in person_frames.items():
+        if len(instances) < 2:
+            movements.append({
+                "entity": pid,
+                "type": "Person",
+                "trajectory": "Stationary / Brief Appearance",
+                "timestamps": [inst[0] for inst in instances]
+            })
+            continue
+
+        instances.sort(key=lambda x: x[0])
+        first_ts, first_bbox = instances[0]
+        last_ts, last_bbox = instances[-1]
+
+        # Calculate bounding box centers
+        cx1 = (first_bbox[0] + first_bbox[2]) / 2.0
+        cy1 = (first_bbox[1] + first_bbox[3]) / 2.0
+        cx2 = (last_bbox[0] + last_bbox[2]) / 2.0
+        cy2 = (last_bbox[1] + last_bbox[3]) / 2.0
+
+        dx = cx2 - cx1
+        dy = cy2 - cy1
+
+        area1 = max(1.0, (first_bbox[2] - first_bbox[0]) * (first_bbox[3] - first_bbox[1]))
+        area2 = max(1.0, (last_bbox[2] - last_bbox[0]) * (last_bbox[3] - last_bbox[1]))
+        area_ratio = area2 / area1
+
+        dir_parts = []
+        if dx > 40: dir_parts.append("Right")
+        elif dx < -40: dir_parts.append("Left")
+        
+        if dy > 40: dir_parts.append("Down")
+        elif dy < -40: dir_parts.append("Up")
+
+        if area_ratio > 1.25: dir_parts.append("Approaching Camera")
+        elif area_ratio < 0.75: dir_parts.append("Moving Away From Camera")
+
+        direction_desc = f"Moving {' '.join(dir_parts)}" if dir_parts else "Stationary / In-Place"
+
+        movements.append({
+            "entity": pid,
+            "type": "Person",
+            "trajectory": direction_desc,
+            "start_time": first_ts,
+            "end_time": last_ts,
+            "detection_count": len(instances)
+        })
+
+    # --- 2. Spatial Relationship Extraction ---
+    for frame in frame_analyses:
+        ts = frame["timestamp_seconds"]
+        objects = frame.get("objects", [])
+        faces = frame.get("faces", [])
+
+        # Person-to-Object Overlap / Proximity
+        for face in faces:
+            pid = face.get("local_person_id", "Person")
+            fb = face.get("bounding_box")
+            if not fb: continue
+
+            for obj in objects:
+                oname = obj.get("name")
+                ob = obj.get("bbox")
+                if not ob or oname == "person": continue
+
+                # Expand face box to cover upper body & hands region
+                expanded_face = [fb[0] - 60, fb[1] - 30, fb[2] + 60, fb[3] + 220]
+                
+                # Intersection check
+                ix1 = max(expanded_face[0], ob[0])
+                iy1 = max(expanded_face[1], ob[1])
+                ix2 = min(expanded_face[2], ob[2])
+                iy2 = min(expanded_face[3], ob[3])
+
+                if ix2 > ix1 and iy2 > iy1:
+                    relationships.append({
+                        "subject": pid,
+                        "relation": "interacting_with",
+                        "object": oname,
+                        "timestamp_seconds": ts
+                    })
+
+        # Person-to-Person Proximity
+        for i in range(len(faces)):
+            for j in range(i + 1, len(faces)):
+                p1 = faces[i].get("local_person_id", f"Person_{i+1}")
+                p2 = faces[j].get("local_person_id", f"Person_{j+1}")
+                if p1 != p2:
+                    relationships.append({
+                        "subject": p1,
+                        "relation": "near",
+                        "object": p2,
+                        "timestamp_seconds": ts
+                    })
+
+    return movements, relationships
+
+
 def aggregate_video_metadata(video_path, frame_analyses, video_info, uploaded_by, source):
     raw_faces = [face for frame in frame_analyses for face in frame["faces"]]
     tracked_faces, tracked_persons = track_video_faces(raw_faces)
+    movements, relationships = compute_spatial_movement_and_relationships(frame_analyses, tracked_faces)
     all_emotions = [emo for frame in frame_analyses for emo in frame["emotions"]]
+
+    # Run Audio Extraction & Speech Transcription on Video Track
+    audio_data = {}
+    try:
+        from extractors.audio import process_audio_file
+        audio_data = process_audio_file(video_path)
+    except Exception as err:
+        print(f"[video_pipeline] Warning: Audio processing on video track failed ({err}).")
 
     ocr_seen = []
     for frame in frame_analyses:
@@ -491,6 +619,13 @@ def aggregate_video_metadata(video_path, frame_analyses, video_info, uploaded_by
         "objects": _aggregate_objects(frame_analyses),
         "faces": tracked_faces,
         "tracked_persons": tracked_persons,
+        "spatial_movements": movements,
+        "spatial_relationships": relationships,
+        "audio_transcript": audio_data.get("transcript", ""),
+        "audio_language": audio_data.get("language", "en"),
+        "audio_events": audio_data.get("audio_events", []),
+        "speaker_turns": audio_data.get("speaker_turns", []),
+        "audio_embedding": audio_data.get("text_embedding"),
         "face_count": len(tracked_faces),
         "emotions": all_emotions,
         "ocr_text": ocr_seen,

@@ -34,5 +34,13 @@ uvicorn
 hdbscan
 neo4j
 
+
 paddleocr==3.7.0
 paddlepaddle==3.3.1
+
+faster-whisper
+ffmpeg-python
+torchaudio
+panns-inference
+
+

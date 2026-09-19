@@ -40,9 +40,11 @@ def detect_objects(image):
 
             confidence = float(box.conf)
 
+            xyxy = box.xyxy[0].tolist()
             objects.append({
                 "name": class_name,
-                "confidence": confidence
+                "confidence": confidence,
+                "bbox": [round(c, 2) for c in xyxy]
             })
 
     print("\nObjects Detected:")

@@ -20,4 +20,7 @@ celery_app.conf.update(
     result_serializer="json",
     timezone="UTC",
     enable_utc=True,
+    broker_heartbeat=0,  # Disable heartbeat timeouts so heavy CPU tasks don't disconnect from RabbitMQ
+    broker_connection_retry_on_startup=True,
 )
+

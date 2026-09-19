@@ -14,6 +14,7 @@ import Document from "../models/Document.js";
 import { getMediaItems, selectBestCoverMedia, countUniqueMediaItems, getMediaKind } from "../utils/media.js";
 import { extractMediaMetadata } from "../utils/exif.js";
 import { buildTimelineEvents } from "../utils/timeline.js";
+import { triggerCeleryTask } from "../services/celeryClient.js";
 
 const router = express.Router();
 
@@ -437,8 +438,10 @@ router.post(
         if (result.public_id) {
           uploadedAssets.push({ publicId: result.public_id, url: result.secure_url || "" });
         }
-        const resourceType = result.resource_type || "auto";
-        const isVideo = resourceType === "video" || (file.mimetype || "").startsWith("video/");
+        const rawResourceType = result.resource_type || "auto";
+        const isAudio = (file.mimetype || "").startsWith("audio/") || [".mp3", ".wav", ".m4a", ".flac", ".aac", ".ogg", ".wma"].some(ext => (file.originalname || "").toLowerCase().endsWith(ext));
+        const isVideo = !isAudio && (rawResourceType === "video" || (file.mimetype || "").startsWith("video/"));
+        const resourceType = isAudio ? "audio" : (isVideo ? "video" : "image");
         
         // 3. Generate Cloudinary video poster URL using transformation
         let thumbnailUrl = "";
@@ -594,28 +597,27 @@ router.post(
         throw err;
       }
 
-      // Trigger the dedup + metadata pipeline via Celery on port 6001.
-      // The upload is already persisted, so a trigger failure is represented
-      // as a terminal Failed memory rather than an apparently active job.
-      try {
-        await triggerAiPipeline(memory._id);
-        memory.status = "Processing";
-        memory.processingError = undefined;
-        await memory.save();
-        console.info(`[AI Pipeline] Trigger accepted for memory ${memory._id}`);
-      } catch (err) {
-        console.error(`[AI Pipeline] Trigger failed for memory ${memory._id}:`, err.message || err);
-        memory.status = "Failed";
-        memory.processingError = `AI trigger failed: ${(err.message || "Unknown trigger error").slice(0, 500)}`;
-        await memory.save();
-      }
+      // Directly dispatch Celery task to RabbitMQ queue 'celery'
+      console.log(`Triggered Celery of memory "${memory.album}"`);
+      memory.status = "Processing";
+      memory.processingError = undefined;
+      await memory.save();
+
+      triggerCeleryTask("process_album", [memory._id.toString()]).catch(async (err) => {
+        console.warn("[AI Pipeline] Direct RabbitMQ trigger failed:", err.message || err);
+        try {
+          memory.processingError = `AI trigger queued/waiting: ${err.message}`;
+          await memory.save();
+        } catch (saveErr) {
+          console.error("Failed to update status on trigger issue:", saveErr);
+        }
+      });
 
       const documentRecords = await createDocumentRecords(memory, allMediaItems, userId);
       await Promise.all(documentRecords.map(async (document) => {
         try { await triggerDocumentPipeline(document._id); }
         catch (error) { console.warn(`[Document Pipeline] Trigger deferred for ${document._id}:`, error.message); }
       }));
-
       return res.status(201).json(memory);
     } catch (error) {
       await cleanupUploadedAssets(uploadedAssets);
@@ -720,19 +722,15 @@ router.post(
 
       await memory.save();
 
-      // Trigger AI pipeline for new media
-      try {
-        await triggerAiPipeline(memory._id);
-        memory.status = "Processing";
-        memory.processingError = undefined;
-        await memory.save();
-        console.info(`[AI Pipeline] Trigger accepted after adding media to ${memory._id}`);
-      } catch (err) {
-        console.error(`[AI Pipeline] Trigger failed after adding media to ${memory._id}:`, err.message || err);
-        memory.status = "Failed";
-        memory.processingError = `AI trigger failed: ${(err.message || "Unknown trigger error").slice(0, 500)}`;
-        await memory.save();
-      }
+      // Directly dispatch Celery task to RabbitMQ queue 'celery'
+      console.log(`Triggered Celery of memory "${memory.album}"`);
+      memory.status = "Processing";
+      memory.processingError = undefined;
+      await memory.save();
+
+      triggerCeleryTask("process_album", [memory._id.toString()]).catch((err) => {
+        console.warn("[AI Pipeline] Direct RabbitMQ trigger on added media failed:", err.message);
+      });
 
       const documentRecords = await createDocumentRecords(memory, uploadedMedia, userId);
       await Promise.all(documentRecords.map(async (document) => {
