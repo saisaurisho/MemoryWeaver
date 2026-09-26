@@ -15,7 +15,7 @@ for d in [
         sys.path.insert(0, d)
 
 try:
-    from extractors.embed import generate_embedding
+    from extractors.embed import generate_embedding, generate_text_embedding
     from extractors.caption import generate_caption, _load_model as _load_caption_model
     from extractors.yolo import detect_objects
     from extractors.facedemo import detect_faces, _get_face_app as _get_facedemo_app
@@ -23,7 +23,7 @@ try:
     from extractors.ocr import extract_text, _get_ocr as _get_ocr_engine
     from extractors.aesthetic import calculate_aesthetic_score
 except ImportError:
-    from embed import generate_embedding
+    from embed import generate_embedding, generate_text_embedding
     from caption import generate_caption, _load_model as _load_caption_model
     from yolo import detect_objects
     from facedemo import detect_faces, _get_face_app as _get_facedemo_app
@@ -90,6 +90,17 @@ def analyze_image(image_path):
     print("\n[2/7] Running Captioning...")
     try:
         result["caption"] = generate_caption(image_path)
+        caption_text = (result["caption"] or {}).get("caption", "") if isinstance(result["caption"], dict) else ""
+        # Embed the caption into the SAME space as the CLIP image
+        # embedding above (cheap - same already-loaded model, one more
+        # encode_text call) so AI/kg/event_detection.py's
+        # caption_semantic_score signal has something to compare.
+        if caption_text and isinstance(result["clip"], dict) and "embedding" in result["clip"]:
+            try:
+                result["clip"]["textEmbedding"] = generate_text_embedding(caption_text).get("embedding")
+            except Exception as embed_err:
+                print(f"[agent] Caption text embedding failed: {embed_err}")
+                result["clip"]["textEmbedding"] = None
     except Exception as e:
         print(f"[agent] Caption failed: {e}")
         result["caption"] = {"error": str(e)}

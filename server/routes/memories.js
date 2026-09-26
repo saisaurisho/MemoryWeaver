@@ -11,6 +11,7 @@ import {
   uploadBufferToCloudinary,
 } from "../middleware/upload.js";
 import Document from "../models/Document.js";
+import Event from "../models/Event.js";
 import { getMediaItems, selectBestCoverMedia, countUniqueMediaItems, getMediaKind } from "../utils/media.js";
 import { extractMediaMetadata } from "../utils/exif.js";
 import { buildTimelineEvents } from "../utils/timeline.js";
@@ -542,6 +543,22 @@ router.post(
           googleItem?.creationTime ||
           new Date().toISOString();
 
+        // Track WHERE capturedAt came from and how much to trust it as
+        // an absolute instant - see server/utils/exif.js's comment on
+        // why a naive EXIF reading must not be presented as if it were
+        // as precise as a real UTC instant (Google's creationTime and
+        // the upload-time fallback both ARE real instants, unlike EXIF).
+        let capturedAtSource = "upload_time";
+        let capturedAtPrecision = "utc_instant";
+        let timezoneKnown = true;
+        if (exifData.capturedAt) {
+          capturedAtSource = exifData.capturedAtSource;
+          capturedAtPrecision = exifData.capturedAtPrecision;
+          timezoneKnown = exifData.timezoneKnown;
+        } else if (googleItem?.creationTime) {
+          capturedAtSource = "google_photos_creationtime";
+        }
+
         const importedAt = new Date().toISOString();
         
         return {
@@ -555,6 +572,9 @@ router.post(
           sourceMediaId: googleItem?.sourceMediaId || googleItem?.id || undefined,
           timestamp: capturedAt,
           capturedAt,
+          capturedAtSource,
+          capturedAtPrecision,
+          timezoneKnown,
           importedAt,
           mimeType: file.mimetype,
           resourceType,
@@ -755,6 +775,9 @@ router.post(
         }
         
         const capturedAt = exifData.capturedAt || new Date().toISOString();
+        const capturedAtSource = exifData.capturedAt ? exifData.capturedAtSource : "upload_time";
+        const capturedAtPrecision = exifData.capturedAt ? exifData.capturedAtPrecision : "utc_instant";
+        const timezoneKnown = exifData.capturedAt ? exifData.timezoneKnown : true;
         const importedAt = new Date().toISOString();
 
         return {
@@ -767,6 +790,9 @@ router.post(
           source: "Memory Detail Upload",
           timestamp: capturedAt,
           capturedAt,
+          capturedAtSource,
+          capturedAtPrecision,
+          timezoneKnown,
           importedAt,
           mimeType: file.mimetype,
           resourceType,
@@ -957,6 +983,15 @@ router.delete("/:id/media/:mediaId", protect, async (req, res) => {
       console.warn(`[Document Cleanup] Failed to cleanup document for media ${mediaId}:`, docErr.message);
     }
 
+    // Fire-and-forget Neo4j cleanup for this media item (audit case 1 -
+    // previously nothing triggered this at all, so a deleted photo's
+    // Media/ObjectDetection nodes and edges were permanently stale).
+    // Never blocks or fails the response - Neo4j stays off the
+    // user-facing delete path, same as the upload path.
+    triggerCeleryTask("delete_media_graph", [mediaId, memory.userId.toString(), memory.memSpaceId]).catch((err) => {
+      console.warn(`[Graph Cleanup] Failed to enqueue media deletion cleanup for ${mediaId}:`, err.message);
+    });
+
     return res.json({ message: "Media deleted", memory });
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -1020,6 +1055,13 @@ router.delete("/:id", protect, async (req, res) => {
     await ImageMetadata.deleteMany({ memoryId: id });
     await UniquePics.deleteMany({ userId, memSpaceId: memory.memSpaceId, albumName: memory.title });
 
+    // Delete the Event documents that belonged to this Memory (audit
+    // case 2 - these were previously left behind forever, referencing a
+    // memoryId that no longer resolves to anything). A plain, fast
+    // Mongo-only operation, so it's done synchronously here alongside
+    // the other Mongo cleanup above, not deferred to the async Neo4j job.
+    await Event.deleteMany({ memoryId: id, userId });
+
     // 3. Delete files from Cloudinary
     const processedPublicIds = new Set();
 
@@ -1035,6 +1077,14 @@ router.delete("/:id", protect, async (req, res) => {
     // 4. Remove the now-empty Cloudinary folder for this album
     const folder = `memoryweaver/${getAlbumUrlPath(userId, memory.title)}`;
     await deleteCloudinaryFolder(folder);
+
+    // Fire-and-forget Neo4j cleanup for this Memory's whole subgraph
+    // (audit case 2 - previously nothing triggered this at all, so a
+    // deleted Memory's entire Event/Media/ObjectDetection subgraph was
+    // permanently stale). Never blocks or fails the response.
+    triggerCeleryTask("delete_memory_graph", [id, memory.userId.toString(), memory.memSpaceId]).catch((err) => {
+      console.warn(`[Graph Cleanup] Failed to enqueue memory deletion cleanup for ${id}:`, err.message);
+    });
 
     return res.json({ message: "Memory and associated media deleted successfully" });
   } catch (error) {

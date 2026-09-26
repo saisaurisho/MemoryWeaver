@@ -13,7 +13,7 @@ CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "amqp://guest:guest@loca
 celery_app = Celery(
     "memoryweaver_pipeline",
     broker=CELERY_BROKER_URL,
-    include=["tasks.album_tasks", "tasks.document_tasks"],
+    include=["tasks.album_tasks", "tasks.document_tasks", "tasks.graph_tasks"],
 )
 
 celery_app.conf.update(

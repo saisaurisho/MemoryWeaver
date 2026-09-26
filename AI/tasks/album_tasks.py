@@ -11,6 +11,7 @@ from core.mongo_client import (
 from extractors.agent import analyze_image
 from pipelines.cluster import select_best_images
 from pipelines.video_tasks import process_video_from_url
+from tasks.graph_tasks import sync_memory_graph_task
 
 
 @celery_app.task(name="process_album", bind=True, max_retries=2)
@@ -151,6 +152,16 @@ def process_album(self, memory_id):
                 "message": "Memory processing complete and queryable.",
             },
         )
+
+        # Fire-and-forget: Event detection + Neo4j sync run as an
+        # INDEPENDENT Celery task, off the critical path. A failure here
+        # must never fail or retry the AI analysis above, and must never
+        # block the memory the user is already looking at from being
+        # "Ready" - see AI/tasks/graph_tasks.py's module docstring.
+        try:
+            sync_memory_graph_task.delay(memory_id, user_id, _mem_space_id)
+        except Exception as dispatch_error:
+            print(f"[process_album] Failed to enqueue graph sync for {memory_id}: {dispatch_error}")
 
         return {
             "memory_id": memory_id,

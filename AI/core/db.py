@@ -11,7 +11,7 @@ clustering step.
 
 from pymongo import MongoClient
 
-MONGO_URI = "mongodb://localhost:27017/"
+MONGODB_URI="mongodb+srv://ramakrishna118g:1176Ka97@cluster0.8zcrjyr.mongodb.net/memoryweaver?appName=Cluster0"
 MONGO_DB_NAME = "VideoJournal"
 MONGO_COLLECTION_NAME = "MediaMetadata"
 
@@ -19,7 +19,7 @@ MILVUS_DB_PATH = "memory.db"
 MILVUS_COLLECTION_NAME = "image_embeddings"
 EMBEDDING_DIM = 512
 
-mongo_client = MongoClient(MONGO_URI)
+mongo_client = MongoClient(MONGODB_URI)
 db = mongo_client[MONGO_DB_NAME]
 media_collection = db[MONGO_COLLECTION_NAME]
 

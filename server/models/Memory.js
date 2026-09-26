@@ -10,7 +10,14 @@ const MediaItemSchema = new mongoose.Schema({
   sourceMediaId: String, // Upstream ID (e.g. Google Photos media ID)
   timestamp: String,
   capturedAt: String, // ISO timestamp of actual capture (from EXIF / creationTime)
+  capturedAtSource: String, // "exif_datetimeoriginal" | "exif_createdate" | "exif_modifydate" | "google_photos_creationtime" | "upload_time"
+  capturedAtPrecision: String, // "naive_local" (EXIF, no timezone) | "utc_instant" (a real absolute instant)
+  timezoneKnown: { type: Boolean, default: true }, // false for naive_local EXIF readings
   importedAt: String, // ISO timestamp of ingestion into MemoryWeaver
+  eventId: { type: String, default: null }, // denormalized pointer into the Event collection -
+    // Event.mediaIds is authoritative, this is kept in sync by the
+    // event-detection sync step only (see server/routes/internal.js's
+    // /memories/:id/events/sync route) - never written directly by clients
   mimeType: String, // Store MIME type for media-aware rendering
   size: Number, // Original uploaded file size, when provided
   documentId: String, // Linked Document record for document media

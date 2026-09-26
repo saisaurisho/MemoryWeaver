@@ -43,7 +43,7 @@ async function verifyDocPreview() {
 
   // 3. Connect to MongoDB to inspect actual persisted document fields
   console.log("\n2. Inspecting actual persisted Document records in MongoDB...");
-  const mongoUri = process.env.MONGODB_URI || process.env.MONGO_URI || "mongodb://localhost:27017/memoryweaver";
+  const mongoUri = process.env.MONGODB_URI || process.env.MONGO_URI || "mongodb+srv://ramakrishna118g:1176Ka97@cluster0.8zcrjyr.mongodb.net/memoryweaver?appName=Cluster0";
   await mongoose.connect(mongoUri);
 
   const Document = mongoose.model("Document", new mongoose.Schema({}, { strict: false }));
