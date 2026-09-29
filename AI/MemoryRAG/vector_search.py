@@ -33,7 +33,9 @@ def search_similar_images(query_vector, top_k=10):
                 "faces": 1,
                 "objects": 1,
                 "ocr": 1,
+                
                 "aesthetic": 1,
+                "clip":1,
                 "score": {
                     "$meta": "vectorSearchScore"
                 }
