@@ -9,19 +9,66 @@ by minutes of model-loading logs before it ever reached the actual
 clustering step.
 """
 
-from pymongo import MongoClient
+import os
+from dotenv import load_dotenv
+from pymongo import MongoClient, ASCENDING
 
-MONGODB_URI="mongodb+srv://ramakrishna118g:1176Ka97@cluster0.8zcrjyr.mongodb.net/memoryweaver?appName=Cluster0"
-MONGO_DB_NAME = "VideoJournal"
+load_dotenv()
+
+MONGO_URI = os.getenv("MONGO_URI") or os.getenv("MONGODB_URI") or "mongodb+srv://ramakrishna118g:1176Ka97@cluster0.8zcrjyr.mongodb.net/memoryweaver?appName=Cluster0"
+MONGO_DB_NAME = os.getenv("MONGO_DB_NAME", "memoryweaver")
 MONGO_COLLECTION_NAME = "MediaMetadata"
 
 MILVUS_DB_PATH = "memory.db"
 MILVUS_COLLECTION_NAME = "image_embeddings"
 EMBEDDING_DIM = 512
 
-mongo_client = MongoClient(MONGODB_URI)
+_mongo_client = None
+
+def get_mongo_db():
+    global _mongo_client
+    if _mongo_client is None:
+        uri = os.getenv("MONGO_URI") or os.getenv("MONGODB_URI") or "mongodb+srv://ramakrishna118g:1176Ka97@cluster0.8zcrjyr.mongodb.net/memoryweaver?appName=Cluster0"
+        _mongo_client = MongoClient(uri)
+    db_name = os.getenv("MONGO_DB_NAME", "memoryweaver")
+    return _mongo_client[db_name]
+
+mongo_client = MongoClient(MONGO_URI)
 db = mongo_client[MONGO_DB_NAME]
+
+# Existing collection
 media_collection = db[MONGO_COLLECTION_NAME]
+
+# ── Video frame metadata collections ─────────────────────────────────────────
+# These are written to DIRECTLY by the Python Celery worker — no HTTP round-trip
+# through the Node server. This keeps the pipeline durable: if Node is down
+# the task can still complete and be retried cleanly from RabbitMQ.
+video_frames_collection    = db["videoframes"]
+frame_metadata_collection  = db["framemetadatas"]
+
+# Ensure indexes exist (idempotent — safe to call on every worker startup)
+def _ensure_video_indexes():
+    try:
+        video_frames_collection.create_index(
+            [("albumId", ASCENDING), ("videoId", ASCENDING)], unique=True, background=True
+        )
+        video_frames_collection.create_index([("userId", ASCENDING), ("memSpaceId", ASCENDING)], background=True)
+        video_frames_collection.create_index([("processingStatus", ASCENDING)], background=True)
+
+        frame_metadata_collection.create_index(
+            [("videoFramesId", ASCENDING), ("frameNumber", ASCENDING)], background=True
+        )
+        frame_metadata_collection.create_index([("videoId", ASCENDING)], background=True)
+        frame_metadata_collection.create_index([("albumId", ASCENDING)], background=True)
+        frame_metadata_collection.create_index([("userId", ASCENDING), ("memSpaceId", ASCENDING)], background=True)
+    except Exception as e:
+        print(f"[db] Warning: index creation skipped ({e})")
+
+try:
+    _ensure_video_indexes()
+except Exception:
+    pass  # Non-fatal — indexes are advisory
+
 
 _milvus_client = None
 

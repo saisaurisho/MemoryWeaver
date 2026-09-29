@@ -71,6 +71,14 @@ def process_album(self, memory_id):
                 else:
                     metadata = analyze_image(item["path"])
                     save_image_metadata(user_id, memory_id, item["id"], item["path"], metadata, mem_space_id=_mem_space_id)
+                    try:
+                        try:
+                            from standalone.kg_ingest import ingest_single_image_to_kg
+                        except ImportError:
+                            from AI.standalone.kg_ingest import ingest_single_image_to_kg
+                        ingest_single_image_to_kg(user_id, _mem_space_id, memory_id, item["id"], item["path"], metadata)
+                    except Exception as kg_err:
+                        print(f"[process_album] Real-time KG update note: {kg_err}")
                     processed_images += 1
             except Exception as error:
                 print(f"[process_album] Metadata extraction failed for {item.get('id')}: {error}")

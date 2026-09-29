@@ -9,7 +9,14 @@ delete_media_graph_task / delete_memory_graph_task below, and
 server/routes/memories.js's DELETE routes for what enqueues them.
 """
 
-import os
+from dotenv import load_dotenv
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_AI_DIR = os.path.dirname(_HERE)
+_ROOT_DIR = os.path.dirname(_AI_DIR)
+for _env in [os.path.join(_HERE, ".env"), os.path.join(_AI_DIR, ".env"), os.path.join(_ROOT_DIR, ".env")]:
+    if os.path.isfile(_env):
+        load_dotenv(_env)
 
 from celery_app import celery_app
 from core.mongo_client import (
@@ -20,20 +27,26 @@ from core.mongo_client import (
 from kg import event_detection as ed
 from kg import graph_sync
 
-NEO4J_URI = os.environ.get("NEO4J_URI", "bolt://localhost:7687")
-NEO4J_USER = os.environ.get("NEO4J_USER", "neo4j")
-NEO4J_PASSWORD = os.environ.get("NEO4J_PASSWORD", "MemoryWeaver@123")
-
 _driver = None
 
 
 def _get_driver():
     global _driver
-    if _driver is None:
-        from standalone.kg_ingest import get_driver
-        _driver = get_driver(NEO4J_URI, NEO4J_USER, NEO4J_PASSWORD)
-        graph_sync.ensure_live_constraints(_driver)
+    if _driver is not None:
+        try:
+            _driver.verify_connectivity()
+            return _driver
+        except Exception:
+            _driver = None
+
+    uri = os.environ.get("NEO4J_URI", "bolt://localhost:7687")
+    user = os.environ.get("NEO4J_USERNAME") or os.environ.get("NEO4J_USER", "neo4j")
+    password = os.environ.get("NEO4J_PASSWORD", "")
+    from standalone.kg_ingest import get_driver
+    _driver = get_driver(uri, user, password)
+    graph_sync.ensure_live_constraints(_driver)
     return _driver
+
 
 
 @celery_app.task(name="sync_memory_graph", bind=True, max_retries=1)

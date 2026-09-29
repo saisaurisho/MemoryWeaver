@@ -1,19 +1,20 @@
 import { useState } from "react";
-import { X, Play, Music, Sparkles, Check } from "lucide-react";
+import { X, Music, Sparkles, Folder } from "lucide-react";
 
 function VideoConfigPanel({ 
   isOpen, 
   onClose, 
   onConfirm, 
   memories = [],
+  albums = [],
+  initialAlbumId = "",
   isGenerating,
   currentUserId
 }) {
   const [style, setStyle] = useState("nostalgic");
   const [duration, setDuration] = useState("30");
   const [music, setMusic] = useState("calm");
-  const [includeStory, setIncludeStory] = useState(true);
-  const [useSelectedOnly, setUseSelectedOnly] = useState(true);
+  const [selectedAlbumId, setSelectedAlbumId] = useState(initialAlbumId);
 
   const styles = [
     { id: "nostalgic", label: "Nostalgic", description: "Warm, emotional, reflective" },
@@ -30,21 +31,11 @@ function VideoConfigPanel({
   ];
 
   const durations = [
-    { id: "15", label: "15 seconds" },
-    { id: "30", label: "30 seconds" },
-    { id: "60", label: "1 minute" },
-    { id: "90", label: "1.5 minutes" }
+    { id: "15", label: "15s" },
+    { id: "30", label: "30s" },
+    { id: "60", label: "1 min" },
+    { id: "90", label: "1.5 min" }
   ];
-
-  const totalMedia = memories.reduce((sum, m) => sum + (m.mediaCount || 0), 0);
-
-  // Calculate ownership breakdown
-  const ownership = memories.reduce((acc, m) => {
-    const isOwner = m.userId === currentUserId || m.isOwner;
-    if (isOwner) acc.yours++;
-    else acc.shared++;
-    return acc;
-  }, { yours: 0, shared: 0 });
 
   if (!isOpen) return null;
 
@@ -63,15 +54,17 @@ function VideoConfigPanel({
         zIndex: 1000,
         display: "flex",
         alignItems: "center",
-        justifyContent: "center"
+        justifyContent: "center",
+        padding: "16px"
       }}
     >
       <div
         className="video-config-panel"
         onClick={(e) => e.stopPropagation()}
         style={{
-          width: "90%",
-          maxWidth: "550px",
+          width: "100%",
+          maxWidth: "500px",
+          maxHeight: "85vh",
           background: "var(--bg-card)",
           border: "1px solid var(--border-color)",
           borderRadius: "16px",
@@ -83,20 +76,21 @@ function VideoConfigPanel({
       >
         {/* Header */}
         <div style={{
-          padding: "20px 24px",
+          padding: "16px 20px",
           borderBottom: "1px solid var(--border-color)",
           display: "flex",
           alignItems: "center",
-          justifyContent: "space-between"
+          justifyContent: "space-between",
+          flexShrink: 0
         }}>
           <div style={{
             display: "flex",
             alignItems: "center",
-            gap: "12px"
+            gap: "10px"
           }}>
             <div style={{
-              width: "40px",
-              height: "40px",
+              width: "36px",
+              height: "36px",
               borderRadius: "50%",
               background: "var(--accent-transparent)",
               border: "1px solid var(--accent-border)",
@@ -104,23 +98,23 @@ function VideoConfigPanel({
               alignItems: "center",
               justifyContent: "center"
             }}>
-              <Sparkles size={20} strokeWidth={2} style={{ color: "var(--accent-primary)" }} />
+              <Sparkles size={18} strokeWidth={2} style={{ color: "var(--accent-primary)" }} />
             </div>
             <div>
               <h2 style={{
-                fontSize: "1.25rem",
+                fontSize: "1.1rem",
                 fontWeight: "600",
                 color: "var(--text-primary)",
-                margin: "0 0 4px 0"
+                margin: 0
               }}>
-                Create your memory video
+                Create Memory Video
               </h2>
               <p style={{
-                fontSize: "0.85rem",
+                fontSize: "0.8rem",
                 color: "var(--text-secondary)",
                 margin: 0
               }}>
-                Configure your video settings
+                Select options for your video journal
               </p>
             </div>
           </div>
@@ -132,76 +126,63 @@ function VideoConfigPanel({
               border: "none",
               color: "var(--text-muted)",
               cursor: isGenerating ? "not-allowed" : "pointer",
-              padding: "8px",
+              padding: "6px",
               borderRadius: "8px"
             }}
             aria-label="Close video configuration"
           >
-            <X size={20} strokeWidth={2} />
+            <X size={18} strokeWidth={2} />
           </button>
         </div>
 
-        {/* Content */}
+        {/* Scrollable Content Body */}
         <div style={{
-          padding: "24px",
+          padding: "20px",
+          flex: 1,
+          overflowY: "auto",
           display: "flex",
           flexDirection: "column",
-          gap: "20px"
+          gap: "18px"
         }}>
-          {/* Memory Summary */}
-          <div style={{
-            padding: "16px",
-            background: "var(--bg-tertiary)",
-            border: "1px solid var(--border-color)",
-            borderRadius: "12px",
-            display: "flex",
-            alignItems: "center",
-            gap: "16px"
-          }}>
-            <div style={{
-              width: "60px",
-              height: "60px",
-              borderRadius: "8px",
-              background: "var(--accent-transparent)",
-              border: "1px solid var(--accent-border)",
+
+          {/* Album Selection Dropdown */}
+          <div>
+            <label style={{
               display: "flex",
               alignItems: "center",
-              justifyContent: "center",
-              overflow: "hidden"
+              gap: "6px",
+              fontSize: "0.85rem",
+              fontWeight: "600",
+              color: "var(--text-primary)",
+              marginBottom: "6px"
             }}>
-              {memories[0]?.coverImage ? (
-                <img
-                  src={memories[0].coverImage}
-                  alt=""
-                  style={{ width: "100%", height: "100%", objectFit: "cover" }}
-                />
-              ) : (
-                <Play size={24} strokeWidth={2} style={{ color: "var(--accent-primary)" }} />
-              )}
-            </div>
-            <div style={{ flex: 1 }}>
-              <div style={{
-                fontSize: "0.8rem",
-                color: "var(--text-muted)",
-                marginBottom: "4px"
-              }}>
-                Using {memories.length} memories
-              </div>
-              <div style={{
-                fontSize: "1.1rem",
-                fontWeight: "600",
+              <Folder size={15} strokeWidth={2} style={{ color: "var(--accent-primary)" }} />
+              Target Memory Album
+            </label>
+            <select
+              value={selectedAlbumId}
+              onChange={(e) => setSelectedAlbumId(e.target.value)}
+              disabled={isGenerating}
+              style={{
+                width: "100%",
+                padding: "9px 12px",
+                background: "var(--bg-tertiary)",
+                border: "1px solid var(--border-color)",
+                borderRadius: "10px",
                 color: "var(--text-primary)",
-                marginBottom: "4px"
-              }}>
-                {ownership.yours} yours • {ownership.shared} shared
-              </div>
-              <div style={{
                 fontSize: "0.85rem",
-                color: "var(--text-secondary)"
-              }}>
-                {totalMedia} items total
-              </div>
-            </div>
+                fontWeight: "500",
+                outline: "none",
+                cursor: isGenerating ? "not-allowed" : "pointer"
+              }}
+            >
+              <option value="">Auto-detect / All Memories in Space</option>
+              {albums.map((album) => (
+                <option key={album._id || album.id} value={album._id || album.id}>
+                  📁 {album.title || album.name || "Untitled Album"} ({album.mediaCount || (album.media ? album.media.length : 0)} items)
+                </option>
+              ))}
+            </select>
           </div>
 
           {/* Style Selection */}
@@ -211,7 +192,7 @@ function VideoConfigPanel({
               fontSize: "0.85rem",
               fontWeight: "600",
               color: "var(--text-primary)",
-              marginBottom: "8px"
+              marginBottom: "6px"
             }}>
               Style
             </label>
@@ -226,7 +207,7 @@ function VideoConfigPanel({
                   onClick={() => setStyle(s.id)}
                   disabled={isGenerating}
                   style={{
-                    padding: "12px",
+                    padding: "10px",
                     background: style === s.id ? "var(--accent-transparent)" : "var(--bg-tertiary)",
                     border: style === s.id ? "1px solid var(--accent-border)" : "1px solid var(--border-color)",
                     borderRadius: "10px",
@@ -237,16 +218,16 @@ function VideoConfigPanel({
                   aria-label={`Select ${s.label} style`}
                 >
                   <div style={{
-                    fontSize: "0.9rem",
+                    fontSize: "0.85rem",
                     fontWeight: "600",
-                    color: style === s.id ? "var(--accent-primary)" : "var(--text-primary)",
-                    marginBottom: "2px"
+                    color: style === s.id ? "var(--accent-primary)" : "var(--text-primary)"
                   }}>
                     {s.label}
                   </div>
                   <div style={{
-                    fontSize: "0.75rem",
-                    color: "var(--text-muted)"
+                    fontSize: "0.72rem",
+                    color: "var(--text-muted)",
+                    marginTop: "2px"
                   }}>
                     {s.description}
                   </div>
@@ -262,7 +243,7 @@ function VideoConfigPanel({
               fontSize: "0.85rem",
               fontWeight: "600",
               color: "var(--text-primary)",
-              marginBottom: "8px"
+              marginBottom: "6px"
             }}>
               Duration
             </label>
@@ -277,7 +258,7 @@ function VideoConfigPanel({
                   disabled={isGenerating}
                   style={{
                     flex: 1,
-                    padding: "10px",
+                    padding: "8px",
                     background: duration === d.id ? "var(--accent-transparent)" : "var(--bg-tertiary)",
                     border: duration === d.id ? "1px solid var(--accent-border)" : "1px solid var(--border-color)",
                     borderRadius: "8px",
@@ -300,18 +281,18 @@ function VideoConfigPanel({
             <label style={{
               display: "flex",
               alignItems: "center",
-              gap: "8px",
+              gap: "6px",
               fontSize: "0.85rem",
               fontWeight: "600",
               color: "var(--text-primary)",
-              marginBottom: "8px"
+              marginBottom: "6px"
             }}>
-              <Music size={16} strokeWidth={2} />
+              <Music size={15} strokeWidth={2} />
               Music
             </label>
             <div style={{
               display: "flex",
-              gap: "8px",
+              gap: "6px",
               flexWrap: "wrap"
             }}>
               {musicOptions.map((m) => (
@@ -320,11 +301,11 @@ function VideoConfigPanel({
                   onClick={() => setMusic(m.id)}
                   disabled={isGenerating}
                   style={{
-                    padding: "8px 16px",
+                    padding: "6px 14px",
                     background: music === m.id ? "var(--accent-transparent)" : "var(--bg-tertiary)",
                     border: music === m.id ? "1px solid var(--accent-border)" : "1px solid var(--border-color)",
                     borderRadius: "20px",
-                    fontSize: "0.85rem",
+                    fontSize: "0.8rem",
                     color: music === m.id ? "var(--accent-primary)" : "var(--text-secondary)",
                     cursor: isGenerating ? "not-allowed" : "pointer",
                     fontWeight: "500",
@@ -337,139 +318,27 @@ function VideoConfigPanel({
               ))}
             </div>
           </div>
-
-          {/* Story Toggle */}
-          <div style={{
-            padding: "12px",
-            background: "var(--bg-tertiary)",
-            border: "1px solid var(--border-color)",
-            borderRadius: "10px",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between"
-          }}>
-            <div>
-              <div style={{
-                fontSize: "0.9rem",
-                fontWeight: "600",
-                color: "var(--text-primary)",
-                marginBottom: "2px"
-              }}>
-                Auto-generated story
-              </div>
-              <div style={{
-                fontSize: "0.8rem",
-                color: "var(--text-muted)"
-              }}>
-                Let AI create a narrative for your video
-              </div>
-            </div>
-            <button
-              onClick={() => setIncludeStory(!includeStory)}
-              disabled={isGenerating}
-              style={{
-                width: "48px",
-                height: "28px",
-                background: includeStory ? "var(--accent-primary)" : "var(--bg-card)",
-                border: includeStory ? "1px solid var(--accent-primary)" : "1px solid var(--border-color)",
-                borderRadius: "14px",
-                cursor: isGenerating ? "not-allowed" : "pointer",
-                position: "relative",
-                transition: "all 0.2s ease"
-              }}
-              aria-label={includeStory ? "Disable auto-generated story" : "Enable auto-generated story"}
-            >
-              <div style={{
-                position: "absolute",
-                top: "3px",
-                left: includeStory ? "auto" : "3px",
-                right: includeStory ? "3px" : "auto",
-                width: "20px",
-                height: "20px",
-                background: "#ffffff",
-                borderRadius: "50%",
-                transition: "all 0.2s ease"
-              }}>
-                {includeStory && <Check size={12} strokeWidth={2} style={{ color: "var(--accent-primary)" }} />}
-              </div>
-            </button>
-          </div>
-
-          {/* Use Selected Only Toggle */}
-          <div style={{
-            padding: "12px",
-            background: "var(--bg-tertiary)",
-            border: "1px solid var(--border-color)",
-            borderRadius: "10px",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between"
-          }}>
-            <div>
-              <div style={{
-                fontSize: "0.9rem",
-                fontWeight: "600",
-                color: "var(--text-primary)",
-                marginBottom: "2px"
-              }}>
-                Use selected memories only
-              </div>
-              <div style={{
-                fontSize: "0.8rem",
-                color: "var(--text-muted)"
-              }}>
-                Don't retrieve additional memories
-              </div>
-            </div>
-            <button
-              onClick={() => setUseSelectedOnly(!useSelectedOnly)}
-              disabled={isGenerating}
-              style={{
-                width: "48px",
-                height: "28px",
-                background: useSelectedOnly ? "var(--accent-primary)" : "var(--bg-card)",
-                border: useSelectedOnly ? "1px solid var(--accent-primary)" : "1px solid var(--border-color)",
-                borderRadius: "14px",
-                cursor: isGenerating ? "not-allowed" : "pointer",
-                position: "relative",
-                transition: "all 0.2s ease"
-              }}
-              aria-label={useSelectedOnly ? "Disable use selected only" : "Enable use selected only"}
-            >
-              <div style={{
-                position: "absolute",
-                top: "3px",
-                left: useSelectedOnly ? "auto" : "3px",
-                right: useSelectedOnly ? "3px" : "auto",
-                width: "20px",
-                height: "20px",
-                background: "#ffffff",
-                borderRadius: "50%",
-                transition: "all 0.2s ease"
-              }}>
-                {useSelectedOnly && <Check size={12} strokeWidth={2} style={{ color: "var(--accent-primary)" }} />}
-              </div>
-            </button>
-          </div>
         </div>
 
-        {/* Footer */}
+        {/* Footer (Always Visible) */}
         <div style={{
-          padding: "16px 24px",
+          padding: "16px 20px",
           borderTop: "1px solid var(--border-color)",
           display: "flex",
-          gap: "12px"
+          gap: "12px",
+          flexShrink: 0,
+          background: "var(--bg-card)"
         }}>
           <button
             onClick={onClose}
             disabled={isGenerating}
             style={{
               flex: 1,
-              padding: "12px",
+              padding: "10px",
               background: "transparent",
               border: "1px solid var(--border-color)",
               borderRadius: "10px",
-              fontSize: "0.9rem",
+              fontSize: "0.85rem",
               color: "var(--text-secondary)",
               cursor: isGenerating ? "not-allowed" : "pointer",
               fontWeight: "500"
@@ -478,16 +347,19 @@ function VideoConfigPanel({
             Cancel
           </button>
           <button
-            onClick={() => onConfirm({ style, duration, music, includeStory, useSelectedOnly })}
+            onClick={() => {
+              const albumObj = albums.find(a => (a._id || a.id) === selectedAlbumId);
+              onConfirm({ style, duration, music, includeStory: true, useSelectedOnly: false, albumId: selectedAlbumId, albumTitle: albumObj?.title });
+            }}
             disabled={isGenerating}
             style={{
               flex: 2,
-              padding: "12px",
+              padding: "10px",
               background: "var(--accent-gradient)",
               color: "#ffffff",
               border: "none",
               borderRadius: "10px",
-              fontSize: "0.9rem",
+              fontSize: "0.85rem",
               cursor: isGenerating ? "not-allowed" : "pointer",
               fontWeight: "600",
               display: "flex",
@@ -497,9 +369,7 @@ function VideoConfigPanel({
             }}
           >
             {isGenerating ? (
-              <>
-                <span>Generating...</span>
-              </>
+              <span>Generating...</span>
             ) : (
               <>
                 <Sparkles size={16} strokeWidth={2} />

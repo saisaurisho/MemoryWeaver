@@ -57,6 +57,23 @@ def ensure_live_constraints(driver):
     with driver.session() as session:
         for stmt in statements:
             session.run(stmt)
+        # Seed edge types into Neo4j's catalog so query planners don't warn
+        try:
+            session.run("""
+            MERGE (n:_MW_SchemaInit {id: '_mw_type_init'})
+            MERGE (n)-[:DEPICTS]->(n)
+            MERGE (n)-[:APPEARS_IN]->(n)
+            MERGE (n)-[:FEATURED_IN]->(n)
+            MERGE (n)-[:LOCATED_AT]->(n)
+            MERGE (n)-[:PART_OF]->(n)
+            MERGE (n)-[:CONTAINS_DETECTION]->(n)
+            MERGE (n)-[:INSTANCE_OF]->(n)
+            MERGE (n)-[:APPEARS_WITH]->(n)
+            WITH n
+            DETACH DELETE n
+            """)
+        except Exception:
+            pass
 
 
 def sync_memory_graph(driver, user_id, mem_space_id, memory, events, media_items, removed_event_ids=None):
@@ -152,6 +169,7 @@ def sync_memory_graph(driver, user_id, mem_space_id, memory, events, media_items
                 "mediaId": media_id,
                 "eventGraphKey": event_graph_key,
                 "file_name": item.get("file_name", ""),
+                "url": item.get("url") or item.get("path") or "",
                 "media_type": item.get("media_type", "Image"),
                 "caption": item.get("caption", ""),
                 "captured_at": item.get("captured_at"),
@@ -285,7 +303,7 @@ def sync_memory_graph(driver, user_id, mem_space_id, memory, events, media_items
             UNWIND $rows AS row
             MERGE (m:Media {graphKey: row.graphKey})
             SET m.userId = row.userId, m.memSpaceId = row.memSpaceId, m.mediaId = row.mediaId,
-                m.file_name = row.file_name, m.media_type = row.media_type, m.caption = row.caption,
+                m.file_name = row.file_name, m.url = row.url, m.media_type = row.media_type, m.caption = row.caption,
                 m.captured_at = row.captured_at, m.aesthetic_score = row.aesthetic_score,
                 m.cameraMake = row.cameraMake, m.cameraModel = row.cameraModel
             WITH row, m

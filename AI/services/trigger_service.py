@@ -126,5 +126,43 @@ def retrieve_images_route():
         return jsonify({"message": f"Image retrieval is unavailable: {error}"}), 503
 
 
+@app.route("/retrieve/rag", methods=["POST"])
+def retrieve_rag_route():
+    data = request.get_json(force=True)
+    query = data.get("query", "").strip()
+    user_id = data.get("user_id")
+    mem_space_id = data.get("mem_space_id")
+    if not query or not user_id or not mem_space_id:
+        return jsonify({"message": "query, user_id, and mem_space_id are required"}), 400
+    try:
+        from MemoryRAG.agent import memory_rag_agent
+        result = memory_rag_agent(
+            user_prompt=query,
+            user_id=str(user_id),
+            mem_space_id=str(mem_space_id),
+            top_k=data.get("limit", 5),
+        )
+        return jsonify(result)
+    except Exception as error:
+        return jsonify({"message": f"RAG retrieval agent failed: {error}"}), 503
+
+
+@app.route("/delete/album", methods=["POST"])
+def delete_album_kg_route():
+    data = request.get_json() or {}
+    memory_id = data.get("memoryId")
+    user_id = data.get("userId", "")
+    if not memory_id:
+        return jsonify({"message": "memoryId is required"}), 400
+
+    try:
+        from standalone.kg_ingest import delete_album_from_kg
+        success = delete_album_from_kg(user_id, memory_id)
+        return jsonify({"message": "Album deleted from Knowledge Graph", "success": success})
+    except Exception as error:
+        return jsonify({"message": f"Failed to delete album from KG: {error}"}), 500
+
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=6001)
+

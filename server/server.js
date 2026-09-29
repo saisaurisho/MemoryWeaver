@@ -20,6 +20,8 @@ import eventsRoutes from "./routes/events.js";
 import documentsRoutes from "./routes/documents.js";
 import askRoutes from "./routes/ask.js";
 import systemRoutes from "./routes/system.js";
+import videoJournalsRoutes from "./routes/videoJournals.js";
+import videoFramesRoutes from "./routes/videoFrames.js";
 
 
 const __filename = fileURLToPath(import.meta.url);
@@ -41,6 +43,7 @@ app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 
 // Serve uploaded photos/videos statically, e.g. GET /uploads/memories/<userId>/<filename>
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
+app.use("/video_journals", express.static(path.join(__dirname, "../AI/assets/video_journals")));
 
 // Routes
 app.use("/api/internal", internalRoutes);
@@ -59,6 +62,9 @@ app.use("/api/events", eventsRoutes);
 app.use("/api/documents", documentsRoutes);
 app.use("/api/ask", askRoutes);
 app.use("/api/system", systemRoutes);
+app.use("/api/video-journals", videoJournalsRoutes);
+app.use("/api/video-frames", videoFramesRoutes);
+
 
 // Health check endpoint
 app.get("/api/health", (req, res) => {

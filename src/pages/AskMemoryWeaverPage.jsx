@@ -2,13 +2,13 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Sparkles, Send, Loader2, Play, Download, X,
-  ChevronDown, ChevronUp, Mic, Square, Paperclip, FileText, Bookmark, Eye
+  ChevronDown, ChevronUp, Mic, Square, Paperclip, FileText, Bookmark, Eye, Folder
 } from "lucide-react";
 import AppLayout from "../components/layout/AppLayout";
 import { useMemSpace } from "../context/MemSpaceContext";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
-import { authAPI, voiceAPI, documentsAPI, askAPI } from "../services/api";
+import { authAPI, voiceAPI, documentsAPI, askAPI, videoJournalsAPI, memoriesAPI } from "../services/api";
 import { DOCUMENT_ACCEPT } from "../utils/documents";
 import DocumentSourcePicker from "../components/documents/DocumentSourcePicker";
 import DocumentImportModal from "../components/documents/DocumentImportModal";
@@ -187,10 +187,36 @@ function AskMemoryWeaverPage() {
   const documentInputRef = useRef(null);
   const [previewDocInfo, setPreviewDocInfo] = useState(null);
 
+  // ── Album state ───────────────────────────────────────────────────────────
+  const [userAlbums,            setUserAlbums]            = useState([]);
+  const [showAlbumPicker,       setShowAlbumPicker]       = useState(false);
+  const [selectedAlbumForVideo, setSelectedAlbumForVideo] = useState(null);
+
+  // Fetch memory albums for current MemSpace
+  useEffect(() => {
+    if (!resolvedActiveMemSpaceId) {
+      setUserAlbums([]);
+      return;
+    }
+    let isMounted = true;
+    memoriesAPI.list(resolvedActiveMemSpaceId)
+      .then((res) => {
+        if (!isMounted) return;
+        const list = Array.isArray(res) ? res : (res.memories || res.data || []);
+        setUserAlbums(list);
+      })
+      .catch((err) => {
+        console.warn("[Ask] Could not fetch user albums:", err.message || err);
+        if (isMounted) setUserAlbums([]);
+      });
+    return () => { isMounted = false; };
+  }, [resolvedActiveMemSpaceId]);
+
   // ── Video generation state ─────────────────────────────────────────────────
   const [showVideoConfig,       setShowVideoConfig]       = useState(false);
   const [showVideoConfirmation, setShowVideoConfirmation] = useState(false);
   const [pendingVideoConfig,    setPendingVideoConfig]    = useState(null);
+  const [activeVideoPrompt,     setActiveVideoPrompt]     = useState("");
   const [isGeneratingVideo,     setIsGeneratingVideo]     = useState(false);
   const [videoStage,            setVideoStage]            = useState(0);
 
@@ -215,6 +241,64 @@ function AskMemoryWeaverPage() {
   // Textarea / scroll refs
   const textareaRef   = useRef(null);
   const messagesEndRef= useRef(null);
+
+  // ── Video journal status polling ──
+  useEffect(() => {
+    const hasQueuedVideo = messages.some(m => m.video && m.video.status === "queued");
+    if (!hasQueuedVideo) return;
+
+    const interval = setInterval(async () => {
+      let updated = false;
+      const nextMessages = await Promise.all(messages.map(async (m) => {
+        if (!m.video || m.video.status !== "queued") return m;
+        try {
+          const res = await videoJournalsAPI.getStatus(m.video.id);
+          if (res && res.status === "completed" && res.videoUrl) {
+            updated = true;
+            const fullUrl = res.videoUrl.startsWith("http")
+              ? res.videoUrl
+              : `http://localhost:5000${res.videoUrl}`;
+            return {
+              ...m,
+              video: {
+                ...m.video,
+                status: "completed",
+                description: `HD 1080p Video Journal`,
+                url: fullUrl,
+                completedAt: Date.now(),
+              }
+            };
+          } else if (res && res.status === "insufficient_data") {
+            updated = true;
+            return {
+              ...m,
+              video: {
+                ...m.video,
+                status: "insufficient_data",
+                foundCount: res.found_count,
+                requiredCount: res.required_count,
+                message: res.message,
+                albumId: res.album_id || m.video.albumId,
+                prompt: res.prompt || m.video.prompt,
+                targetDuration: res.target_duration || 30,
+                style: res.style || "nostalgic",
+              }
+            };
+          }
+        } catch (err) {
+          console.warn("[VideoPoll] Error polling video status:", err.message);
+        }
+        return m;
+      }));
+
+      if (updated) {
+        setMessages(nextMessages);
+        success("Your 1080p video journal is ready!");
+      }
+    }, 3000);
+
+    return () => clearInterval(interval);
+  }, [messages, success]);
 
   // ── Auto-resize textarea ───────────────────────────────────────────────────
   const autoResizeTextarea = useCallback(() => {
@@ -290,11 +374,23 @@ function AskMemoryWeaverPage() {
       return;
     }
 
+    // Auto-detect video creation intent (e.g. "create a video...", "make a video of...")
+    const isVideoIntent = /\b(create|make|generate|build|render)\b.*\b(video|journal|reel|movie|slideshow)\b/i.test(trimmed) || /\bvideo\b/i.test(trimmed);
+    if (isVideoIntent) {
+      setActiveVideoPrompt(trimmed);
+      setInputValue("");
+      resetTextareaHeight();
+      setMessages(prev => [...prev, { role: "user", content: trimmed }]);
+      handleVideoGenerationConfirmed({ prompt: trimmed });
+      return;
+    }
+
     setInputValue("");
     resetTextareaHeight();
 
     setMessages(prev => [...prev, { role: "user", content: trimmed }]);
     setIsProcessing(true);
+
 
     try {
       const targetDocId = scopedDocument?._id || (scopedDocumentId && scopedDocumentId.length === 24 ? scopedDocumentId : null);
@@ -388,40 +484,58 @@ function AskMemoryWeaverPage() {
   };
 
   const handleVideoConfigConfirm = (config) => {
-    setPendingVideoConfig(config);
+    const promptToUse = config.prompt || activeVideoPrompt || inputValue.trim();
+    const fullConfig = { ...config, prompt: promptToUse };
+    setPendingVideoConfig(fullConfig);
     setShowVideoConfig(false);
-    setShowVideoConfirmation(true);
+    handleVideoGenerationConfirmed(fullConfig);
   };
 
-  const handleVideoGenerationConfirmed = async () => {
+  const handleVideoGenerationConfirmed = async (configOverride = null) => {
+    const configToUse = configOverride || pendingVideoConfig;
     setShowVideoConfirmation(false);
     setIsGeneratingVideo(true);
     setVideoStage(0);
-    const stages = videoStages;
-    for (let i = 0; i < stages.length; i++) {
-      await new Promise(r => setTimeout(r, 1500));
-      setVideoStage(i);
+
+    const videoPrompt = configToUse?.prompt?.trim() || activeVideoPrompt?.trim() || inputValue.trim() || (configToUse?.style ? `${configToUse.style} memory video journal` : "Create a video journal from my memories");
+    const targetAlbumId = configToUse?.albumId || (selectedAlbumForVideo?._id || selectedAlbumForVideo?.id || null);
+    const targetDuration = configToUse?.duration ? parseInt(configToUse.duration, 10) : 30;
+    const videoStyle = configToUse?.style || "nostalgic";
+
+    try {
+      const response = await videoJournalsAPI.create(videoPrompt, resolvedActiveMemSpaceId, targetAlbumId, false, targetDuration, videoStyle);
+
+      setIsGeneratingVideo(false);
+      const videoConfigCopy = pendingVideoConfig;
+      setPendingVideoConfig(null);
+      setActiveVideoPrompt("");
+      success("Video journal task successfully queued on RabbitMQ!");
+
+      const createdVideo = {
+        id: response.taskId || `video-${Date.now()}`,
+        title: `${videoConfigCopy?.style ? videoConfigCopy.style.charAt(0).toUpperCase() + videoConfigCopy.style.slice(1) : "Memory"} Video Journal`,
+        description: `Queued on video_journal_generation for prompt: "${videoPrompt}"`,
+        status: "queued",
+        thumbnail: (selectedMemories[0] || retrievedMemories[0])?.coverImage || null,
+        duration: `${videoConfigCopy?.duration || 30}s`,
+        memoriesUsed: selectedMemories.length || retrievedMemories.length || 1,
+        config: videoConfigCopy,
+        createdAt: new Date().toISOString()
+      };
+
+      setMessages(prev => [...prev, {
+        role: "assistant",
+        content: `🎬 **Video Journal Task Dispatched!**\nYour video journal request for *"${videoPrompt}"* has been sent to the AI processing queue (\`video_journal_generation\`). Prompt refinement, hybrid Knowledge Graph + Vector RAG retrieval, and motion rendering are assembling your 1080p video in the background.`,
+        video: createdVideo,
+        retrievedMemories: selectedMemories.length > 0 ? selectedMemories : retrievedMemories
+      }]);
+    } catch (err) {
+      console.error("[VideoJournals UI] Failed to dispatch video task:", err);
+      setIsGeneratingVideo(false);
+      warning(err.message || "Failed to launch video journal creation task.");
     }
-    const mockVideo = {
-      id: `video-${Date.now()}`,
-      title: `${pendingVideoConfig.style.charAt(0).toUpperCase() + pendingVideoConfig.style.slice(1)} Memory Video`,
-      description: `A ${pendingVideoConfig.style} journey through ${selectedMemories.length || retrievedMemories.length} memories`,
-      thumbnail: (selectedMemories[0] || retrievedMemories[0])?.coverImage || null,
-      duration: `${pendingVideoConfig.duration}s`,
-      memoriesUsed: selectedMemories.length || retrievedMemories.length,
-      config: pendingVideoConfig,
-      createdAt: new Date().toISOString()
-    };
-    setIsGeneratingVideo(false);
-    setPendingVideoConfig(null);
-    success("Your memory video has been created!");
-    setMessages(prev => [...prev, {
-      role: "assistant",
-      content: `Your memory video has been created! It's a ${pendingVideoConfig.duration}-second ${pendingVideoConfig.style} video featuring ${mockVideo.memoriesUsed} memories.`,
-      video: mockVideo,
-      retrievedMemories: selectedMemories.length > 0 ? selectedMemories : retrievedMemories
-    }]);
   };
+
 
   const handleCreateVideo = () => {
     const memoriesToUse = selectedMemories.length > 0 ? selectedMemories : retrievedMemories;
@@ -846,26 +960,110 @@ function AskMemoryWeaverPage() {
                     </div>
                   )}
 
-                  {/* Generated Video */}
+                  {/* Generated Video / Processing Task */}
                   {message.video && (
                     <div className="ai-generated-video">
                       <div className="ai-video-preview">
-                        <div className="ai-video-thumbnail">
+                        <div className="ai-video-thumbnail" style={{ position: "relative" }}>
                           {message.video.thumbnail
-                            ? <img src={message.video.thumbnail} alt="Video thumbnail" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "8px" }} />
+                            ? <img src={message.video.thumbnail} alt="Video thumbnail" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "8px", filter: message.video.status === "queued" ? "brightness(0.7)" : "none" }} />
                             : <Play size={32} strokeWidth={2} style={{ color: "var(--accent-primary)" }} />}
+                          {message.video.status === "queued" && (
+                            <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,0.3)", borderRadius: "8px" }}>
+                              <Loader2 size={24} className="spin" style={{ color: "#ffffff" }} />
+                            </div>
+                          )}
                         </div>
                         <div className="ai-video-info">
                           <h4 className="ai-video-title">{message.video.title}</h4>
                           <p className="ai-video-description">{message.video.description} • {message.video.duration}</p>
-                          <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: "4px" }}>Created from {message.video.memoriesUsed} memories</p>
+                          <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: "4px" }}>
+                            {message.video.status === "queued"
+                              ? "⚙️ Rendering 1080p MP4 in background via Celery worker..."
+                              : `Created from ${message.video.memoriesUsed} memories`}
+                          </p>
                         </div>
                       </div>
-                      <div className="ai-video-actions">
-                        <button className="primary-button compact"><Play size={14} strokeWidth={2} /> Play</button>
-                        <button className="secondary-button compact"><Download size={14} strokeWidth={2} /> Download</button>
-                        <button className="secondary-button compact" onClick={() => { setSelectedMemories(message.retrievedMemories || []); success(`Added ${message.retrievedMemories?.length || 0} memories to context`); }}>View memories</button>
-                      </div>
+                      {message.video.url ? (
+                        <div style={{ width: "100%", marginTop: "12px", display: "flex", flexDirection: "column", gap: "10px" }}>
+                          <div style={{ width: "100%", borderRadius: "12px", overflow: "hidden", border: "1px solid var(--border-color)", background: "#000000" }}>
+                            <video
+                              key={`${message.video.url}-${message.video.id}`}
+                              controls
+                              autoPlay={false}
+                              preload="metadata"
+                              src={`${message.video.url}?nocache=${message.video.id}&t=${message.video.completedAt || message.video.id}`}
+                              poster={message.video.thumbnail || ""}
+                              style={{ width: "100%", maxHeight: "360px", display: "block" }}
+                            />
+                          </div>
+                          <div className="ai-video-actions" style={{ marginTop: "4px" }}>
+                            <a href={`${message.video.url}?v=${encodeURIComponent(message.video.id)}`} download={`video_journal_${message.video.id}.mp4`} target="_blank" rel="noopener noreferrer" className="secondary-button compact" style={{ textDecoration: "none", display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                              <Download size={14} strokeWidth={2} /> Download MP4
+                            </a>
+                            <button className="secondary-button compact" onClick={() => { setSelectedMemories(message.retrievedMemories || []); success(`Added ${message.retrievedMemories?.length || 0} memories to context`); }}>
+                              View memories
+                            </button>
+                          </div>
+                        </div>
+                      ) : message.video.status === "insufficient_data" ? (
+                        <div style={{ marginTop: "12px", padding: "16px", background: "rgba(245, 158, 11, 0.08)", border: "1px solid rgba(245, 158, 11, 0.35)", borderRadius: "14px", fontSize: "0.86rem", color: "var(--text-primary)" }}>
+                          <div style={{ fontWeight: "700", marginBottom: "6px", color: "#d97706", display: "flex", alignItems: "center", gap: "6px" }}>
+                            <span>⚠️ Insufficient matching images ({message.video.foundCount ?? 0} matching out of {message.video.requiredCount || 6} needed)</span>
+                          </div>
+                          <div style={{ color: "var(--text-secondary)", marginBottom: "14px", lineHeight: "1.45" }}>
+                            {message.video.message || `Only ${message.video.foundCount ?? 0} photos directly match "${message.video.prompt}". Would you like to continue by including other photos from your album, or cancel?`}
+                          </div>
+                          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+                            <button
+                              type="button"
+                              className="secondary-button compact"
+                              style={{ background: "var(--accent-gradient)", color: "#ffffff", border: "none", fontWeight: "600", padding: "8px 16px" }}
+                              onClick={async () => {
+                                try {
+                                  success("Proceeding with other album photos...");
+                                  const res = await videoJournalsAPI.create(
+                                    message.video.prompt || "Create a video journal",
+                                    resolvedActiveMemSpaceId,
+                                    message.video.albumId,
+                                    true,
+                                    message.video.targetDuration || 30,
+                                    message.video.style || "nostalgic"
+                                  );
+                                  setMessages(prev => prev.map(m => m.video?.id === message.video.id ? { ...m, video: { ...m.video, id: res.taskId, status: "queued" } } : m));
+                                } catch (err) {
+                                  warning("Failed to re-queue: " + err.message);
+                                }
+                              }}
+                            >
+                              Continue with other images
+                            </button>
+                            <button
+                              type="button"
+                              className="secondary-button compact"
+                              style={{ padding: "8px 16px" }}
+                              onClick={() => {
+                                setMessages(prev => prev.map(m => m.video?.id === message.video.id ? { ...m, video: { ...m.video, status: "canceled" } } : m));
+                              }}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      ) : message.video.status === "canceled" ? (
+                        <div style={{ marginTop: "12px", padding: "10px 14px", background: "var(--bg-tertiary)", border: "1px solid var(--border-color)", borderRadius: "10px", fontSize: "0.82rem", color: "var(--text-muted)" }}>
+                          <span>❌ Video journal generation cancelled.</span>
+                        </div>
+                      ) : message.video.status === "queued" ? (
+                        <div style={{ marginTop: "12px", padding: "10px 14px", background: "var(--accent-transparent)", border: "1px solid var(--accent-border)", borderRadius: "10px", fontSize: "0.82rem", color: "var(--accent-primary)", display: "flex", alignItems: "center", gap: "8px" }}>
+                          <Loader2 size={16} className="spin" />
+                          <span>Task dispatched to <strong>video_journal_generation</strong>. Celery worker is rendering 1080p H.264 video...</span>
+                        </div>
+                      ) : (
+                        <div className="ai-video-actions" style={{ marginTop: "12px" }}>
+                          <button className="secondary-button compact" onClick={() => { setSelectedMemories(message.retrievedMemories || []); success(`Added ${message.retrievedMemories?.length || 0} memories to context`); }}>View memories</button>
+                        </div>
+                      )}
                       {message.retrievedMemories?.length > 0 && (
                         <div style={{ marginTop: "12px", padding: "12px", background: "var(--bg-tertiary)", border: "1px solid var(--border-color)", borderRadius: "8px" }}>
                           <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)", marginBottom: "8px", fontWeight: "500" }}>Memories used:</div>
@@ -910,6 +1108,21 @@ function AskMemoryWeaverPage() {
         {/* ── Suggested Prompts (Empty State Only) ── */}
         {messages.length === 0 && !isLoading && (
           <div className="ai-suggested-prompts">
+            {userAlbums.slice(0, 3).map((album) => (
+              <button
+                key={album._id || album.id}
+                onClick={() => {
+                  setSelectedAlbumForVideo(album);
+                  handleSuggestedPrompt(`Create a video journal for '${album.title}'`);
+                }}
+                className="ai-suggested-prompt"
+                title={`Create video of ${album.title}`}
+                aria-label={`Create video of ${album.title}`}
+                style={{ borderColor: "var(--accent-border)", background: "var(--accent-transparent)", color: "var(--accent-primary)", fontWeight: "500" }}
+              >
+                🎬 Create video of "{album.title}"
+              </button>
+            ))}
             {suggestedPrompts.map((prompt, index) => (
               <button key={index} onClick={() => handleSuggestedPrompt(prompt)} className="ai-suggested-prompt" title={prompt} aria-label={`Use prompt: ${prompt}`}>
                 {prompt}
@@ -921,6 +1134,16 @@ function AskMemoryWeaverPage() {
         {/* ── Chat Composer ── */}
         <div className="ai-chat-composer">
           <div className="ai-composer-inner">
+            {selectedAlbumForVideo && (
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "8px 12px", marginBottom: "8px", background: "var(--accent-transparent)", border: "1px solid var(--accent-border)", borderRadius: "10px", fontSize: "12px", color: "var(--text-primary)" }}>
+                <Folder size={15} color="var(--accent-primary)" />
+                <span>Target Memory Album: <strong>{selectedAlbumForVideo.title || "Selected Album"}</strong></span>
+                <button type="button" className="icon-button" style={{ marginLeft: "auto" }} onClick={() => setSelectedAlbumForVideo(null)} aria-label="Clear album target" title="Clear album target">
+                  <X size={14} />
+                </button>
+              </div>
+            )}
+
             {scopedDocument && (
               <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "8px 12px", marginBottom: "8px", background: "rgba(124, 58, 237, 0.08)", border: "1px solid rgba(124, 58, 237, 0.3)", borderRadius: "10px", fontSize: "12px", color: "var(--text-primary)" }}>
                 <Sparkles size={14} color="#7C3AED" />
@@ -948,6 +1171,54 @@ function AskMemoryWeaverPage() {
                   onDrive={(selection) => { setAttachedDocument(selection.file); setAttachedDocumentSource(selection); setShowDocumentSources(false); }}
                 />
                 <input ref={documentInputRef} type="file" accept={DOCUMENT_ACCEPT} style={{ display: "none" }} onChange={(event) => { const file = event.target.files?.[0]; if (file) setAttachedDocument(file); setShowDocumentSources(false); }} />
+              </div>
+            )}
+
+            {showAlbumPicker && (
+              <div style={{ padding: "12px", marginBottom: "8px", background: "var(--bg-tertiary)", borderRadius: "12px", border: "1px solid var(--border-color)" }}>
+                <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", fontWeight: "600", marginBottom: "8px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                  <span>Select Memory Album for Video</span>
+                  <button type="button" className="icon-button" onClick={() => setShowAlbumPicker(false)} aria-label="Close album picker"><X size={14} /></button>
+                </div>
+                {userAlbums.length === 0 ? (
+                  <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", padding: "8px 0" }}>No memory albums found in this MemSpace</div>
+                ) : (
+                  <div style={{ display: "flex", flexDirection: "column", gap: "6px", maxHeight: "180px", overflowY: "auto" }}>
+                    {userAlbums.map((album) => (
+                      <button
+                        key={album._id || album.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedAlbumForVideo(album);
+                          setInputValue(`Create a video journal for '${album.title}'`);
+                          setShowAlbumPicker(false);
+                          setTimeout(() => {
+                            const el = textareaRef.current;
+                            if (el) { el.focus(); autoResizeTextarea(); }
+                          }, 0);
+                        }}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "10px",
+                          padding: "8px 12px",
+                          background: "var(--bg-card)",
+                          border: "1px solid var(--border-color)",
+                          borderRadius: "8px",
+                          textAlign: "left",
+                          color: "var(--text-primary)",
+                          cursor: "pointer",
+                          fontSize: "0.85rem",
+                          fontWeight: "500"
+                        }}
+                      >
+                        <Folder size={16} color="var(--accent-primary)" />
+                        <span style={{ flex: 1 }}>{album.title || "Untitled Album"}</span>
+                        <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{album.mediaCount || (album.media ? album.media.length : 0)} items</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
@@ -1034,6 +1305,18 @@ function AskMemoryWeaverPage() {
                 title="Attach document"
               >
                 <Paperclip size={17} />
+              </button>
+
+              {/* Mention Album button */}
+              <button
+                type="button"
+                className={`ai-composer-mic-btn${showAlbumPicker || selectedAlbumForVideo ? " recording" : ""}`}
+                onClick={() => setShowAlbumPicker((val) => !val)}
+                disabled={isLoading}
+                aria-label="Select album"
+                title="Select album for video creation"
+              >
+                <Folder size={17} />
               </button>
 
               {/* Clear text button (only when idle + text present) */}
@@ -1153,6 +1436,8 @@ function AskMemoryWeaverPage() {
         onClose={() => setShowVideoConfig(false)}
         onConfirm={handleVideoConfigConfirm}
         memories={selectedMemories.length > 0 ? selectedMemories : retrievedMemories}
+        albums={userAlbums}
+        initialAlbumId={selectedAlbumForVideo?._id || selectedAlbumForVideo?.id || ""}
         isGenerating={isGeneratingVideo}
         currentUserId={currentUserId}
       />

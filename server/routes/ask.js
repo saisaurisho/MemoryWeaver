@@ -76,8 +76,9 @@ router.post("/", protect, async (req, res) => {
     try {
       answer = await generateGroundedAnswer(question, built.context);
     } catch (llmErr) {
-      console.warn("[Ask] LLM provider error:", llmErr.message || llmErr);
-      return res.status(503).json({ message: llmErr.message || "LLM provider is currently unavailable" });
+      console.warn("[Ask] LLM provider offline/error, returning retrieved context directly:", llmErr.message || llmErr);
+      const topSnippets = built.sources.map(s => `- **${s.title || s.documentName || "Memory"}**: ${s.snippet || ""}`).slice(0, 3).join("\n");
+      answer = `Here are the relevant memories and sources found for your query:\n\n${topSnippets}\n\n*(Note: LLM synthesis server is currently offline; displaying retrieved memory sources directly.)*`;
     }
 
     return res.json({
@@ -86,6 +87,7 @@ router.post("/", protect, async (req, res) => {
       sources: built.sources,
       matchTypes: retrievalResult.matchTypes,
     });
+
   } catch (err) {
     console.warn("[Ask] Processing error:", err.message || err);
     return res.status(503).json({ message: err.message || "Memory-grounded answers are currently unavailable" });

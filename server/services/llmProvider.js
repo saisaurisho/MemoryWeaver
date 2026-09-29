@@ -38,16 +38,34 @@ async function generateWithOpenAI(config, messages, temperature, maxTokens) {
 }
 
 async function generateWithOllama(config, messages, temperature, maxTokens) {
+  let modelName = config.model;
+
+  // Verify / auto-discover available local model if default model is not found
+  try {
+    const tagsRes = await fetch(`${config.baseUrl}/api/tags`, { signal: AbortSignal.timeout(3000) });
+    if (tagsRes.ok) {
+      const tagsData = await tagsRes.json();
+      const availableModels = (tagsData.models || []).map(m => m.name || m.model);
+      if (availableModels.length > 0 && !availableModels.includes(modelName)) {
+        console.warn(`[llmProvider] Model '${modelName}' not found in Ollama. Auto-selecting '${availableModels[0]}'`);
+        modelName = availableModels[0];
+      }
+    }
+  } catch {
+    // If /api/tags fails, attempt request with specified model
+  }
+
   const response = await fetch(`${config.baseUrl}/api/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ model: config.model, messages, stream: false, options: { temperature, ...(maxTokens ? { num_predict: maxTokens } : {}) } }),
+    body: JSON.stringify({ model: modelName, messages, stream: false, options: { temperature, ...(maxTokens ? { num_predict: maxTokens } : {}) } }),
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   if (!response.ok) throw new Error(`Local LLM request failed with HTTP ${response.status}`);
   const payload = await response.json();
   return payload.message?.content?.trim();
 }
+
 
 export async function generateText({ systemPrompt, userPrompt, context = "", temperature = 0.1, maxTokens } = {}) {
   if (!systemPrompt || !userPrompt) throw new Error("LLM generation requires systemPrompt and userPrompt");

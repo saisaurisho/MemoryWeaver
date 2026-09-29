@@ -81,6 +81,60 @@ async function triggerDocumentPipeline(documentId) {
   if (!response.ok) throw new Error(`Document pipeline trigger failed with HTTP ${response.status}`);
 }
 
+/**
+ * Detects video media items from an uploaded media list and dispatches one
+ * `process_video_metadata` Celery task per video to `video_metadata_queue`
+ * via RabbitMQ. Runs fire-and-forget — never throws to the caller.
+ *
+ * @param {Object} memory      - Saved Memory mongoose document
+ * @param {Array}  mediaItems  - Array of MediaItem objects just uploaded
+ */
+async function triggerVideoMetadataTasks(memory, mediaItems) {
+  const VIDEO_EXTS = /\.(mp4|mov|avi|mkv|webm)$/i;
+
+  const videoItems = (mediaItems || []).filter(
+    (item) =>
+      item?.url &&
+      (item.resourceType === "video" ||
+        (item.mimeType || "").startsWith("video/") ||
+        VIDEO_EXTS.test(item.url) ||
+        VIDEO_EXTS.test(item.originalname || ""))
+  );
+
+  if (videoItems.length === 0) return;
+
+  console.log(
+    `[VideoMetadata] Dispatching ${videoItems.length} video task(s) for memory '${memory._id}'`
+  );
+
+  for (const item of videoItems) {
+    const videoItem = {
+      id:     item.id,
+      url:    item.url,
+      source: item.source || "Upload",
+    };
+
+    // Args match the Celery task signature:
+    // process_video_metadata(self, video_item, memory_id, user_id, mem_space_id, album_title)
+    triggerCeleryTask(
+      "tasks.video_metadata_tasks.process_video_metadata",
+      [
+        videoItem,
+        memory._id.toString(),
+        memory.userId.toString(),
+        memory.memSpaceId?.toString() || "",
+        memory.title || "",
+      ],
+      {},
+      "video_metadata_queue"
+    ).catch((err) => {
+      console.warn(
+        `[VideoMetadata] RabbitMQ dispatch failed for video ${item.id}: ${err.message}`
+      );
+    });
+  }
+}
+
 async function deleteDocumentVectors(documentId) {
   if (!documentId) return false;
   const triggerUrl = process.env.PYTHON_TRIGGER_URL || "http://127.0.0.1:6001";
@@ -704,6 +758,9 @@ router.post(
         }
       });
 
+      // Dispatch video metadata tasks for any video items in the upload
+      triggerVideoMetadataTasks(memory, allMediaItems);
+
       const documentRecords = await createDocumentRecords(memory, allMediaItems, userId);
       await Promise.all(documentRecords.map(async (document) => {
         try { await triggerDocumentPipeline(document._id); }
@@ -835,6 +892,9 @@ router.post(
       triggerCeleryTask("process_album", [memory._id.toString()]).catch((err) => {
         console.warn("[AI Pipeline] Direct RabbitMQ trigger on added media failed:", err.message);
       });
+
+      // Dispatch video metadata tasks for any video items just added
+      triggerVideoMetadataTasks(memory, uploadedMedia);
 
       const documentRecords = await createDocumentRecords(memory, uploadedMedia, userId);
       await Promise.all(documentRecords.map(async (document) => {
@@ -1053,6 +1113,18 @@ router.delete("/:id", protect, async (req, res) => {
 
     // 2. Delete associated documents from Atlas MongoDB collections
     await ImageMetadata.deleteMany({ memoryId: id });
+
+    // Clean up Knowledge Graph nodes & relationships in Neo4j
+    try {
+      const triggerUrl = process.env.PYTHON_TRIGGER_URL || "http://127.0.0.1:6001";
+      await fetch(`${triggerUrl}/delete/album`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ memoryId: id, userId }),
+      });
+    } catch (kgErr) {
+      console.warn(`[Knowledge Graph Cleanup] Failed for memory ${id}:`, kgErr.message);
+    }
     await UniquePics.deleteMany({ userId, memSpaceId: memory.memSpaceId, albumName: memory.title });
 
     // Delete the Event documents that belonged to this Memory (audit

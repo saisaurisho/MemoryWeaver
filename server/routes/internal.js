@@ -294,6 +294,7 @@ router.get("/memories/:id/event-detection-context", protectService, async (req, 
         return {
           media_id: m.id,
           file_name: m.originalname || "",
+          url: m.url || "",
           media_type: m.resourceType === "video" ? "Video" : "Image",
           file_size: m.size ?? null,
           captured_at: m.capturedAt || m.timestamp || null,

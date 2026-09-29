@@ -1,3 +1,9 @@
+import numpy as np
+if not hasattr(np, "long"):
+    np.long = int
+if not hasattr(np, "ulong"):
+    np.ulong = int
+
 import open_clip
 import torch
 

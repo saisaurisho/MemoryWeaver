@@ -122,20 +122,21 @@ import argparse
 import os
 import re
 import sys
+from dotenv import load_dotenv
 
-# Same sys.path bootstrap as face_clustering.py: makes `from core.db import
-# db` resolve when this file is run directly (`python kg_ingest.py`, as
-# documented above) rather than only via `python -m AI.standalone.kg_ingest`
-# (the only case AI/standalone/__init__.py's own path setup would have
-# covered). Without this, the original `from db import db` import would
-# fail with ModuleNotFoundError under the exact usage shown above.
 STANDALONE_DIR = os.path.dirname(os.path.abspath(__file__))
 AI_DIR = os.path.dirname(STANDALONE_DIR)
+ROOT_DIR = os.path.dirname(AI_DIR)
+for _env in [os.path.join(STANDALONE_DIR, ".env"), os.path.join(AI_DIR, ".env"), os.path.join(ROOT_DIR, ".env")]:
+    if os.path.isfile(_env):
+        load_dotenv(_env)
+
 for d in [AI_DIR, os.path.join(AI_DIR, "core"), os.path.join(AI_DIR, "extractors"), os.path.join(AI_DIR, "pipelines")]:
     if d not in sys.path and os.path.isdir(d):
         sys.path.insert(0, d)
 
 from neo4j import GraphDatabase
+
 
 try:
     from core.db import db
@@ -570,7 +571,7 @@ functions.
 """
 
 
-def run_ingestion(user_id, memspace_id, uri, user, password, rebuild=False):
+def run_ingestion(user_id, memspace_id, uri=None, user=None, password=None, rebuild=False):
     """
     Public entry point for another module to call directly instead of
     shelling out to the CLI, e.g.:
@@ -579,9 +580,7 @@ def run_ingestion(user_id, memspace_id, uri, user, password, rebuild=False):
         run_ingestion(
             user_id=str(memory.userId),
             memspace_id=str(memory.memSpaceId),
-            uri=os.environ["NEO4J_URI"],
-            user=os.environ["NEO4J_USER"],
-            password=os.environ["NEO4J_PASSWORD"],
+            rebuild=True
         )
 
     Both user_id and memspace_id are required - there is no "ingest
@@ -597,10 +596,15 @@ def run_ingestion(user_id, memspace_id, uri, user, password, rebuild=False):
             "scope is userId + memSpaceId, never memSpaceId alone."
         )
 
+    uri = uri or os.environ.get("NEO4J_URI", "bolt://localhost:7687")
+    user = user or os.environ.get("NEO4J_USERNAME") or os.environ.get("NEO4J_USER", "neo4j")
+    password = password if password is not None else os.environ.get("NEO4J_PASSWORD", "")
+
     driver = get_driver(uri, user, password)
 
     try:
         driver.verify_connectivity()
+
     except Exception as e:
         print(f"Could not connect to Neo4j at {uri}: {e}")
         print("Check that Neo4j is running and the --uri/--user/--password values are correct.")
@@ -623,6 +627,149 @@ def run_ingestion(user_id, memspace_id, uri, user, password, rebuild=False):
     print(SAMPLE_QUERIES)
 
 
+# =====================================================
+# REAL-TIME & ALBUM DELETION HOOKS
+# =====================================================
+
+def ingest_single_image_to_kg(user_id, memspace_id, memory_id, media_id, url, metadata):
+    """
+    Real-time Knowledge Graph updater triggered right after image metadata extraction.
+    """
+    if GraphDatabase is None:
+        return False
+
+    neo4j_uri = os.environ.get("NEO4J_URI", "bolt://localhost:7687")
+    neo4j_user = os.environ.get("NEO4J_USER", "neo4j")
+    neo4j_password = os.environ.get("NEO4J_PASSWORD", "1176Ka97@")
+
+    try:
+        driver = get_driver(neo4j_uri, neo4j_user, neo4j_password)
+        if not driver:
+            return False
+        driver.verify_connectivity()
+    except Exception:
+        return False
+
+    try:
+        ensure_constraints(driver)
+        caption = metadata.get("caption")
+        if isinstance(caption, dict):
+            caption = caption.get("caption", "")
+
+        person_keys = sorted({
+            f.get("person_id") for f in metadata.get("faces", []) if isinstance(f, dict) and f.get("person_id")
+        })
+        tag_names = sorted({
+            o.get("name") for o in metadata.get("objects", []) if isinstance(o, dict) and o.get("name")
+        })
+        location = metadata.get("location") or "Unknown"
+
+        row = {
+            "graphKey": make_graph_key(user_id, memspace_id, "media", str(media_id)),
+            "media_id": str(media_id),
+            "file_name": str(url).split("/")[-1] if url else "",
+            "caption": str(caption or ""),
+            "aesthetic_score": metadata.get("aesthetic_score") or metadata.get("score"),
+            "location": location,
+            "event_id": str(memory_id),
+            "people": person_keys,
+            "tags": tag_names,
+            "memSpaceId": str(memspace_id or "default"),
+            "userId": str(user_id or ""),
+        }
+
+        query = """
+        MERGE (m:Media {media_id: $row.media_id, memSpaceId: $row.memSpaceId})
+        SET m.file_name = $row.file_name, m.caption = $row.caption,
+            m.aesthetic_score = $row.aesthetic_score, m.userId = $row.userId
+
+        WITH $row AS row, m
+        CALL {
+          WITH row, m
+          WITH row, m WHERE row.location IS NOT NULL AND row.location <> "Unknown"
+          MERGE (pl:Place {name: row.location, memSpaceId: row.memSpaceId})
+          SET pl.userId = row.userId
+          MERGE (m)-[:LOCATED_AT]->(pl)
+        }
+
+        WITH row, m
+        CALL {
+          WITH row, m
+          WITH row, m WHERE row.event_id IS NOT NULL AND row.event_id <> ""
+          MERGE (e:Event {event_id: row.event_id, memSpaceId: row.memSpaceId})
+          MERGE (m)-[:PART_OF]->(e)
+        }
+
+        WITH row, m
+        CALL {
+          WITH row, m
+          UNWIND row.people AS person_key
+          MERGE (p:Person {key: person_key, memSpaceId: row.memSpaceId})
+          MERGE (p)-[:APPEARS_IN]->(m)
+        }
+
+        WITH row, m
+        CALL {
+          WITH row, m
+          UNWIND row.tags AS tag_name
+          MERGE (t:Tag {name: tag_name, memSpaceId: row.memSpaceId})
+          MERGE (m)-[:DEPICTS]->(t)
+        }
+        """
+
+        with driver.session() as session:
+            session.run(query, row=row)
+        driver.close()
+        return True
+    except Exception as err:
+        print(f"[kg_ingest] Real-time KG update note for '{media_id}': {err}")
+        return False
+
+
+def delete_album_from_kg(user_id, memory_id):
+    """
+    Deletes all Media and Event nodes associated with a specific album (memory_id) for a user,
+    along with their relationships, and cleans up any orphaned Place/Tag/Person nodes.
+    """
+    if GraphDatabase is None:
+        return False
+
+    neo4j_uri = os.environ.get("NEO4J_URI", "bolt://localhost:7687")
+    neo4j_user = os.environ.get("NEO4J_USERNAME") or os.environ.get("NEO4J_USER", "neo4j")
+    neo4j_password = os.environ.get("NEO4J_PASSWORD", "")
+
+    try:
+        driver = get_driver(neo4j_uri, neo4j_user, neo4j_password)
+        if not driver:
+            return False
+
+        with driver.session() as session:
+            session.run("""
+            MATCH (m:Media {event_id: $memory_id})
+            WHERE m.userId = $user_id OR $user_id = ""
+            DETACH DELETE m
+            """, memory_id=str(memory_id), user_id=str(user_id or ""))
+
+            session.run("""
+            MATCH (e:Event {event_id: $memory_id})
+            WHERE e.userId = $user_id OR $user_id = ""
+            DETACH DELETE e
+            """, memory_id=str(memory_id), user_id=str(user_id or ""))
+
+            session.run("""
+            MATCH (n)
+            WHERE (n:Place OR n:Tag OR n:Person) AND NOT (n)--()
+            DELETE n
+            """)
+
+        driver.close()
+        print(f"[kg_ingest] Successfully deleted album '{memory_id}' nodes & relationships from Knowledge Graph.")
+        return True
+    except Exception as err:
+        print(f"[kg_ingest] Deleting album '{memory_id}' from KG note: {err}")
+        return False
+
+
 if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(
@@ -630,8 +777,8 @@ if __name__ == "__main__":
                      "into that account's scoped slice of the Neo4j knowledge graph."
     )
     parser.add_argument("--uri", default=os.environ.get("NEO4J_URI", "bolt://localhost:7687"))
-    parser.add_argument("--user", default=os.environ.get("NEO4J_USER", "neo4j"))
-    parser.add_argument("--password", default=os.environ.get("NEO4J_PASSWORD", "neo4j"))
+    parser.add_argument("--user", default=os.environ.get("NEO4J_USERNAME") or os.environ.get("NEO4J_USER", "neo4j"))
+    parser.add_argument("--password", default=os.environ.get("NEO4J_PASSWORD", ""))
     parser.add_argument("--user-id", required=True, help="MongoDB userId that owns this data - required, no default.")
     parser.add_argument("--memspace-id", required=True, help="MemSpace id to ingest - required, no default.")
     parser.add_argument(

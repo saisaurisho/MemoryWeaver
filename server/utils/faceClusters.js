@@ -5,7 +5,7 @@ import Memory from "../models/Memory.js";
 import Person from "../models/Person.js";
 
 const DEFAULT_CLUSTER_THRESHOLD = 0.45;
-const IDENTIFIED_REUSE_THRESHOLD = 0.965;
+const IDENTIFIED_REUSE_THRESHOLD = 0.48;
 
 const trimText = (value) => (value ?? "").toString().trim();
 
@@ -69,14 +69,30 @@ const pickRepresentativeFace = (occurrences = []) => {
     return null;
   }
 
-  return [...occurrences].sort((left, right) => {
-    const leftArea = (Math.abs((left.boundingBox?.[2] || 0) - (left.boundingBox?.[0] || 0)) || 0)
-      * (Math.abs((left.boundingBox?.[3] || 0) - (left.boundingBox?.[1] || 0)) || 0);
-    const rightArea = (Math.abs((right.boundingBox?.[2] || 0) - (right.boundingBox?.[0] || 0)) || 0)
-      * (Math.abs((right.boundingBox?.[3] || 0) - (right.boundingBox?.[1] || 0)) || 0);
+  const getArea = (occ) => {
+    const box = occ.boundingBox || occ.bounding_box || [];
+    const w = Math.max(0, Math.abs((box[2] || 0) - (box[0] || 0)));
+    const h = Math.max(0, Math.abs((box[3] || 0) - (box[1] || 0)));
+    return w * h;
+  };
 
-    if (rightArea !== leftArea) {
-      return rightArea - leftArea;
+  return [...occurrences].sort((left, right) => {
+    const leftOri = typeof left.orientation === "number" ? left.orientation : 0.75;
+    const rightOri = typeof right.orientation === "number" ? right.orientation : 0.75;
+    const leftFrontal = leftOri >= 0.70 ? 1 : 0;
+    const rightFrontal = rightOri >= 0.70 ? 1 : 0;
+
+    // 1. Strongly prioritize faces with 70%-100% camera orientation
+    if (rightFrontal !== leftFrontal) {
+      return rightFrontal - leftFrontal;
+    }
+
+    // 2. Weight area by orientation score squared to favor large frontal faces
+    const leftScore = getArea(left) * Math.pow(leftOri, 2);
+    const rightScore = getArea(right) * Math.pow(rightOri, 2);
+
+    if (Math.abs(rightScore - leftScore) > 1) {
+      return rightScore - leftScore;
     }
 
     return `${left.memoryId}:${left.imageId}:${left.faceIndex}`.localeCompare(
@@ -131,7 +147,10 @@ const buildClusterSummary = ({ userId, memSpaceId, cluster, memoriesById }) => {
       faceIndex: occurrence.faceIndex,
       url: occurrence.url,
       thumbnailUrl: occurrence.thumbnailUrl,
-      boundingBox: occurrence.boundingBox,
+      boundingBox: occurrence.boundingBox || occurrence.bounding_box || [],
+      orientation: occurrence.orientation ?? null,
+      isFrontal: occurrence.isFrontal ?? (occurrence.orientation != null ? occurrence.orientation >= 0.70 : false),
+      pose: occurrence.pose || null,
       personId: occurrence.personId || "",
       age: occurrence.age ?? null,
       gender: occurrence.gender || "",
@@ -170,6 +189,8 @@ const mergePersistedIdentity = (clusterSummary, persistedDocs = [], peopleByKey 
     const person = sameCluster.personId ? peopleByKey.get(sameCluster.personId) : null;
     return {
       ...clusterSummary,
+      isIgnored: Boolean(sameCluster.isIgnored),
+      ignoredAt: sameCluster.ignoredAt || null,
       personId: sameCluster.personId || "",
       personName: sameCluster.personName || person?.name || "",
       relationship: sameCluster.relationship || person?.relation || "",
@@ -178,7 +199,8 @@ const mergePersistedIdentity = (clusterSummary, persistedDocs = [], peopleByKey 
     };
   }
 
-  const identifiedDocs = persistedDocs.filter((doc) => doc.personId);
+  // 1. Check if matches an already identified person - reuse identity so we do NOT ask again
+  const identifiedDocs = persistedDocs.filter((doc) => doc.personId && !doc.isIgnored);
   let bestMatch = null;
   let bestSimilarity = IDENTIFIED_REUSE_THRESHOLD;
 
@@ -193,18 +215,48 @@ const mergePersistedIdentity = (clusterSummary, persistedDocs = [], peopleByKey 
     }
   }
 
-  if (!bestMatch) {
-    return clusterSummary;
+  if (bestMatch) {
+    const person = bestMatch.personId ? peopleByKey.get(bestMatch.personId) : null;
+    return {
+      ...clusterSummary,
+      isIgnored: false,
+      ignoredAt: null,
+      personId: bestMatch.personId || "",
+      personName: bestMatch.personName || person?.name || "",
+      relationship: bestMatch.relationship || person?.relation || "",
+      notes: bestMatch.notes || person?.bio || "",
+      identifiedAt: bestMatch.identifiedAt || null,
+    };
   }
 
-  const person = bestMatch.personId ? peopleByKey.get(bestMatch.personId) : null;
+  // 2. Check if matches a previously ignored face - automatically ignore in further images
+  const ignoredDocs = persistedDocs.filter((doc) => doc.isIgnored);
+  let bestIgnored = null;
+  let bestIgnoredSimilarity = DEFAULT_CLUSTER_THRESHOLD;
+
+  for (const doc of ignoredDocs) {
+    if (!Array.isArray(doc.centroid) || doc.centroid.length === 0) {
+      continue;
+    }
+    const similarity = cosineSimilarity(currentCentroid, doc.centroid);
+    if (similarity >= bestIgnoredSimilarity) {
+      bestIgnoredSimilarity = similarity;
+      bestIgnored = doc;
+    }
+  }
+
+  if (bestIgnored) {
+    return {
+      ...clusterSummary,
+      isIgnored: true,
+      ignoredAt: bestIgnored.ignoredAt || new Date(),
+    };
+  }
+
   return {
     ...clusterSummary,
-    personId: bestMatch.personId || "",
-    personName: bestMatch.personName || person?.name || "",
-    relationship: bestMatch.relationship || person?.relation || "",
-    notes: bestMatch.notes || person?.bio || "",
-    identifiedAt: bestMatch.identifiedAt || null,
+    isIgnored: false,
+    ignoredAt: null,
   };
 };
 
@@ -217,6 +269,8 @@ const upsertCurrentCluster = async (cluster, session = null) => {
     personName: cluster.personName || "",
     relationship: cluster.relationship || "",
     notes: cluster.notes || "",
+    isIgnored: Boolean(cluster.isIgnored),
+    ignoredAt: cluster.ignoredAt || null,
     faceCount: cluster.faceCount,
     memoryCount: cluster.memoryCount,
     memoryIds: cluster.memoryIds,
@@ -230,11 +284,6 @@ const upsertCurrentCluster = async (cluster, session = null) => {
 
   const update = {
     $set: payload,
-    $setOnInsert: {
-      userId: cluster.userId,
-      memSpaceId: cluster.memSpaceId,
-      clusterId: cluster.clusterId,
-    },
   };
 
   const options = { upsert: true };
@@ -275,19 +324,31 @@ export const buildFaceClustersForMemSpace = async ({ userId, memSpaceId }) => {
       continue;
     }
 
-    (doc.faces || []).forEach((face, index) => {
+    const faceList = Array.isArray(doc.faces) ? doc.faces : (doc.faces?.faces || []);
+    faceList.forEach((face, index) => {
       if (!Array.isArray(face.embedding) || face.embedding.length === 0) {
         return;
       }
+
+      const rawOri = Number(face.orientation);
+      const orientation = Number.isFinite(rawOri)
+        ? rawOri
+        : (Array.isArray(face.pose) && face.pose.length >= 2
+            ? Math.max(0, Math.cos((face.pose[1] * Math.PI) / 180) * Math.cos((face.pose[0] * Math.PI) / 180))
+            : null);
 
       faces.push({
         imageId: doc.imageId,
         url: doc.url || "",
         thumbnailUrl: doc.thumbnailUrl || "",
         faceIndex: Number.isFinite(face.face_id) ? face.face_id : index + 1,
-        bounding_box: face.bounding_box || [],
+        boundingBox: face.bounding_box || face.boundingBox || [],
+        bounding_box: face.bounding_box || face.boundingBox || [],
         age: typeof face.age === "number" ? face.age : null,
         gender: face.gender || "",
+        pose: face.pose || null,
+        orientation: orientation !== null ? Math.round(orientation * 10000) / 10000 : null,
+        isFrontal: orientation !== null ? orientation >= 0.70 : false,
         personId: trimText(face.person_id || ""),
         embedding: normalizeVector(face.embedding),
         memoryId: doc.memoryId,
@@ -330,6 +391,12 @@ export const buildFaceClustersForMemSpace = async ({ userId, memSpaceId }) => {
   }
 
   currentClusters.sort((left, right) => {
+    const leftIgnored = left.isIgnored ? 1 : 0;
+    const rightIgnored = right.isIgnored ? 1 : 0;
+    if (leftIgnored !== rightIgnored) {
+      return leftIgnored - rightIgnored;
+    }
+
     const leftRank = left.personId ? 0 : 1;
     const rightRank = right.personId ? 0 : 1;
     if (leftRank !== rightRank) {
@@ -342,6 +409,32 @@ export const buildFaceClustersForMemSpace = async ({ userId, memSpaceId }) => {
   });
 
   return currentClusters;
+};
+
+export const toggleIgnoreFaceCluster = async ({
+  userId,
+  memSpaceId,
+  clusterId,
+  isIgnored = true,
+}) => {
+  const cluster = await FaceCluster.findOne({
+    userId,
+    memSpaceId,
+    clusterId,
+  });
+
+  if (!cluster) {
+    const error = new Error("Face cluster not found");
+    error.status = 404;
+    throw error;
+  }
+
+  cluster.isIgnored = Boolean(isIgnored);
+  cluster.ignoredAt = isIgnored ? new Date() : null;
+  cluster.lastIndexedAt = new Date();
+  await cluster.save();
+
+  return cluster;
 };
 
 const generateUniquePersonKey = async ({ userId, memSpaceId, name }) => {
@@ -494,19 +587,24 @@ export const identifyFaceCluster = async ({
         { session }
       );
 
+      const targetPersonKey = person.key || (existingPerson && existingPerson.key);
+      const plainCluster = await FaceCluster.findOne({ userId, memSpaceId, clusterId }).session(session).lean();
+      const plainPerson = await Person.findOne({ userId, memSpaceId, key: targetPersonKey }).session(session).lean();
+
       responsePayload = {
-        cluster: {
-          ...cluster.toObject?.() || cluster,
-          personId: person.key,
+        cluster: plainCluster ? JSON.parse(JSON.stringify(plainCluster)) : {
+          clusterId,
+          personId: targetPersonKey,
           personName: normalizedName,
           relationship: normalizedRelationship,
           notes: normalizedNotes,
           identifiedAt: new Date(),
         },
-        person: {
-          ...(person.toObject ? person.toObject() : person),
-          relation: normalizedRelationship || person.relation || "",
-          bio: normalizedNotes || person.bio || "",
+        person: plainPerson ? JSON.parse(JSON.stringify(plainPerson)) : {
+          key: targetPersonKey,
+          name: normalizedName,
+          relation: normalizedRelationship,
+          bio: normalizedNotes,
         },
       };
     });

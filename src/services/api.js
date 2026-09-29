@@ -606,6 +606,29 @@ export const askAPI = {
   },
 };
 
+export const videoJournalsAPI = {
+  create: async (prompt, memSpaceId, albumId = null, allowLowerThreshold = false, targetDuration = 30, style = "nostalgic") => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/video-journals`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ prompt, memSpaceId, albumId, allowLowerThreshold, targetDuration, style }),
+    });
+    return handleResponse(response);
+  },
+  getStatus: async (taskId) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/video-journals/${encodeURIComponent(taskId)}/status`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    return handleResponse(response);
+  }
+};
+
+
 export const facesAPI = {
   list: async (memSpaceId) => {
     const token = getToken();
@@ -632,6 +655,23 @@ export const facesAPI = {
         Authorization: `Bearer ${token}`
       },
       body: JSON.stringify(payload)
+    });
+    return handleResponse(response);
+  },
+
+  ignore: async (clusterId, memSpaceId, isIgnored = true) => {
+    const token = getToken();
+    if (!memSpaceId) {
+      throw new Error("memSpaceId is required");
+    }
+
+    const response = await fetch(`${API_URL}/people/faces/${encodeURIComponent(clusterId)}/ignore?memSpaceId=${encodeURIComponent(memSpaceId)}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({ isIgnored })
     });
     return handleResponse(response);
   }
@@ -891,3 +931,67 @@ export const voiceAPI = {
     return handleResponse(response);
   },
 };
+
+/**
+ * Video Frames API — access per-frame AI metadata for uploaded videos.
+ */
+export const videoFramesAPI = {
+  /**
+   * List all VideoFrames documents for a Memory album.
+   * @param {string} albumId   - Memory._id
+   * @param {string} memSpaceId
+   */
+  listByAlbum: async (albumId, memSpaceId) => {
+    const token = getToken();
+    const response = await fetch(
+      `${API_URL}/video-frames?albumId=${encodeURIComponent(albumId)}&memSpaceId=${encodeURIComponent(memSpaceId)}`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    return handleResponse(response);
+  },
+
+  /**
+   * Get the VideoFrames summary doc for a specific video media item.
+   * @param {string} videoId    - media item id
+   * @param {string} memSpaceId
+   */
+  getByVideoId: async (videoId, memSpaceId) => {
+    const token = getToken();
+    const query = memSpaceId ? `?memSpaceId=${encodeURIComponent(memSpaceId)}` : "";
+    const response = await fetch(
+      `${API_URL}/video-frames/by-video/${encodeURIComponent(videoId)}${query}`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    return handleResponse(response);
+  },
+
+  /**
+   * Paginated list of FrameMetadata for a VideoFrames document.
+   * @param {string} videoFramesId  - VideoFrames._id
+   * @param {object} opts           - { page, limit, sort }
+   */
+  listFrames: async (videoFramesId, opts = {}) => {
+    const token = getToken();
+    const { page = 1, limit = 20, sort = "asc" } = opts;
+    const response = await fetch(
+      `${API_URL}/video-frames/${encodeURIComponent(videoFramesId)}/frames?page=${page}&limit=${limit}&sort=${sort}`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    return handleResponse(response);
+  },
+
+  /**
+   * Full detail for a single FrameMetadata document.
+   * @param {string} videoFramesId
+   * @param {string} frameId
+   */
+  getFrame: async (videoFramesId, frameId) => {
+    const token = getToken();
+    const response = await fetch(
+      `${API_URL}/video-frames/${encodeURIComponent(videoFramesId)}/frames/${encodeURIComponent(frameId)}`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    return handleResponse(response);
+  },
+};
+

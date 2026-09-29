@@ -38,6 +38,18 @@ const FaceOccurrenceSchema = new mongoose.Schema(
       type: String,
       default: "",
     },
+    orientation: {
+      type: Number,
+      default: null,
+    },
+    isFrontal: {
+      type: Boolean,
+      default: false,
+    },
+    pose: {
+      type: [Number],
+      default: [],
+    },
   },
   { _id: false }
 );
@@ -101,6 +113,9 @@ const FaceClusterSchema = new mongoose.Schema(
       url: String,
       thumbnailUrl: String,
       boundingBox: [Number],
+      orientation: Number,
+      isFrontal: Boolean,
+      pose: [Number],
       personId: String,
       age: Number,
       gender: String,
@@ -108,6 +123,14 @@ const FaceClusterSchema = new mongoose.Schema(
     occurrences: {
       type: [FaceOccurrenceSchema],
       default: [],
+    },
+    isIgnored: {
+      type: Boolean,
+      default: false,
+    },
+    ignoredAt: {
+      type: Date,
+      default: null,
     },
     identifiedAt: {
       type: Date,
@@ -125,6 +148,7 @@ const FaceClusterSchema = new mongoose.Schema(
 
 FaceClusterSchema.index({ userId: 1, memSpaceId: 1, clusterId: 1 }, { unique: true });
 FaceClusterSchema.index({ userId: 1, memSpaceId: 1, personId: 1 });
+FaceClusterSchema.index({ userId: 1, memSpaceId: 1, isIgnored: 1 });
 
 const FaceCluster = mongoose.model("FaceCluster", FaceClusterSchema);
 

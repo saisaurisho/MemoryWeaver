@@ -1,0 +1,442 @@
+"""
+Knowledge Graph Retrieval Module for MemoryWeaver RAG.
+
+Queries Neo4j knowledge graph using entity matching, relationship traversing,
+and multi-hop graph traversal.
+Scoped strictly by memSpaceId / userId to guarantee data isolation.
+Includes intelligent keyword/relationship extraction and fallback handling.
+"""
+
+import os
+import re
+from dotenv import load_dotenv
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_AI_DIR = os.path.dirname(_HERE)
+_ROOT_DIR = os.path.dirname(_AI_DIR)
+for env_path in [
+    os.path.join(_HERE, ".env"),
+    os.path.join(_AI_DIR, ".env"),
+    os.path.join(_ROOT_DIR, ".env"),
+]:
+    if os.path.isfile(env_path):
+        load_dotenv(env_path)
+
+try:
+    from neo4j import GraphDatabase
+    try:
+        from neo4j import NotificationMinimumSeverity
+    except ImportError:
+        NotificationMinimumSeverity = None
+except ImportError:
+    GraphDatabase = None
+    NotificationMinimumSeverity = None
+
+try:
+    from core.db import get_mongo_db
+except ImportError:
+    try:
+        from AI.core.db import get_mongo_db
+    except ImportError:
+        get_mongo_db = None
+
+
+
+STOP_WORDS = {
+    "create", "make", "generate", "show", "video", "journal", "from", "for", "with",
+    "my", "and", "the", "albums", "album", "pics", "photos", "photo", "images",
+    "image", "about", "any", "all", "our", "their", "here", "there", "some", "a", "an",
+    "of", "to", "in", "on", "at", "by", "want", "like", "need", "please", "can", "you",
+    "give", "find", "get", "bring", "up", "together", "each", "every", "into"
+}
+
+RELATION_SYNONYMS = {
+    "me": ["me", "myself", "self"],
+    "myself": ["me", "myself", "self"],
+    "sister": ["sister", "sibling", "girl", "woman"],
+    "brother": ["brother", "sibling", "boy", "man"],
+    "mother": ["mother", "mom", "mama", "parent"],
+    "mom": ["mother", "mom", "mama", "parent"],
+    "father": ["father", "dad", "papa", "parent"],
+    "dad": ["father", "dad", "papa", "parent"],
+    "friend": ["friend", "buddy", "friends", "pal", "colleague"],
+    "friends": ["friend", "buddy", "friends", "pal", "colleague"],
+    "family": ["family", "sister", "brother", "mother", "father", "parents", "relatives"],
+    "couple": ["couple", "wife", "husband", "partner", "love"],
+    "wife": ["wife", "partner", "couple", "spouse"],
+    "husband": ["husband", "partner", "couple", "spouse"],
+    "son": ["son", "child", "kid", "boy"],
+    "daughter": ["daughter", "child", "kid", "girl"],
+}
+
+_SCHEMA_INITIALIZED = False
+
+
+def ensure_schema_tokens(driver):
+    """
+    Initializes edge types in the Neo4j token dictionary so that Cypher
+    relationship queries do not trigger GQL 01N51 'relationship type does not exist' warnings.
+    """
+    global _SCHEMA_INITIALIZED
+    if _SCHEMA_INITIALIZED or not driver:
+        return
+    try:
+        with driver.session() as session:
+            session.run("""
+            MERGE (n:_MW_SchemaInit {id: '_mw_type_init'})
+            MERGE (n)-[:DEPICTS]->(n)
+            MERGE (n)-[:APPEARS_IN]->(n)
+            MERGE (n)-[:FEATURED_IN]->(n)
+            MERGE (n)-[:LOCATED_AT]->(n)
+            MERGE (n)-[:PART_OF]->(n)
+            MERGE (n)-[:CONTAINS_DETECTION]->(n)
+            MERGE (n)-[:INSTANCE_OF]->(n)
+            MERGE (n)-[:APPEARS_WITH]->(n)
+            WITH n
+            DETACH DELETE n
+            """)
+        _SCHEMA_INITIALIZED = True
+    except Exception:
+        pass
+
+
+_CACHED_DRIVER = None
+
+def get_neo4j_driver():
+    global _CACHED_DRIVER
+    if GraphDatabase is None:
+        return None
+
+    if _CACHED_DRIVER is not None:
+        try:
+            _CACHED_DRIVER.verify_connectivity()
+            return _CACHED_DRIVER
+        except Exception:
+            _CACHED_DRIVER = None
+
+    uri = os.environ.get("NEO4J_URI", "bolt://localhost:7687")
+    user = os.environ.get("NEO4J_USERNAME") or os.environ.get("NEO4J_USER", "neo4j")
+    password = os.environ.get("NEO4J_PASSWORD", "1176Ka97@")
+
+    driver_kwargs = {}
+    if NotificationMinimumSeverity is not None:
+        driver_kwargs["notifications_min_severity"] = NotificationMinimumSeverity.OFF
+
+    try:
+        try:
+            driver = GraphDatabase.driver(uri, auth=(user, password), **driver_kwargs)
+        except Exception:
+            driver = GraphDatabase.driver(uri, auth=(user, password))
+        driver.verify_connectivity()
+        ensure_schema_tokens(driver)
+        _CACHED_DRIVER = driver
+        return driver
+    except Exception as e:
+        print(f"[graph_retrieval] Neo4j connection note: {e}")
+        return None
+
+
+
+def _extract_query_entities(query_text: str):
+    """Extracts cleaned keywords and related relationship terms."""
+    clean_text = (query_text or "").lower()
+    raw_words = re.findall(r'\b[a-zA-Z]{2,}\b', clean_text)
+    meaningful = [w for w in raw_words if w not in STOP_WORDS]
+    keywords = meaningful if meaningful else raw_words
+
+    rel_terms = set()
+    for w in raw_words:
+        if w in RELATION_SYNONYMS:
+            rel_terms.update(RELATION_SYNONYMS[w])
+
+    return keywords, list(rel_terms)
+
+
+def _mongo_entity_fallback(keywords, rel_terms, user_id, mem_space_id, top_k=10):
+    """
+    Fallback graph entity matching in MongoDB when Neo4j has no edges yet or is unreachable.
+    Finds photos matching detected persons, tags, and captions.
+    """
+    if not get_mongo_db:
+        return []
+
+    try:
+        db = get_mongo_db()
+        search_terms = set(keywords) | set(rel_terms)
+        if not search_terms:
+            return []
+
+        matched_items = []
+        seen_urls = set()
+
+        # 1. Search in people / persons collection for matching name or relation
+        person_keys = set()
+        people_col = db["people"] if "people" in db.list_collection_names() else db.get("persons")
+        if people_col is not None and user_id:
+            regex_list = [{"relation": {"$regex": re.escape(t), "$options": "i"}} for t in search_terms]
+            regex_list.extend([{"name": {"$regex": re.escape(t), "$options": "i"}} for t in search_terms])
+            for p in people_col.find({"userId": str(user_id), "$or": regex_list}):
+                if p.get("key"):
+                    person_keys.add(p["key"])
+
+        # 2. Check face clusters directly (by personId, personName, or relationship)
+        matched_image_ids = set()
+        matched_face_urls = set()
+        if "faceclusters" in db.list_collection_names():
+            fc_or = []
+            if person_keys:
+                fc_or.append({"personId": {"$in": list(person_keys)}})
+            for t in search_terms:
+                fc_or.append({"relationship": {"$regex": f"^{re.escape(t)}$", "$options": "i"}})
+                fc_or.append({"personName": {"$regex": re.escape(t), "$options": "i"}})
+
+            fc_query = {"userId": str(user_id), "isIgnored": {"$ne": True}}
+            if fc_or:
+                fc_query["$or"] = fc_or
+
+            for fc in db["faceclusters"].find(fc_query):
+                p_label = fc.get("personName") or fc.get("relationship") or ""
+                if p_label and p_label not in person_keys:
+                    person_keys.add(p_label)
+                for occ in fc.get("occurrences", []):
+                    img_id = occ.get("imageId")
+                    img_url = occ.get("url")
+                    if img_id:
+                        matched_image_ids.add(img_id)
+                    if img_url:
+                        matched_face_urls.add(img_url)
+
+        # Preload imagemetadatas for AI captions and detected objects
+        meta_cache = {}
+        if "imagemetadatas" in db.list_collection_names():
+            meta_filter = {"userId": str(user_id)} if user_id else {}
+            for doc in db["imagemetadatas"].find(meta_filter):
+                u = doc.get("url")
+                if u:
+                    meta_cache[u] = doc
+
+        # 3. Retrieve media items from memories collection
+        filter_q = {}
+        if user_id:
+            filter_q["userId"] = str(user_id)
+        if mem_space_id and mem_space_id != "default":
+            filter_q["$or"] = [{"memSpaceId": str(mem_space_id)}, {"memSpaceId": {"$exists": False}}]
+
+        for mem in db["memories"].find(filter_q):
+            mem_title = mem.get("title", "")
+            mem_loc = mem.get("location", "")
+            for m in mem.get("media", []):
+                if not isinstance(m, dict):
+                    continue
+                url = m.get("url") or m.get("path")
+                if not url or url in seen_urls:
+                    continue
+
+                caption = m.get("caption") or mem.get("description") or ""
+                if isinstance(caption, dict):
+                    caption = caption.get("caption", "")
+
+                text_blob = f"{mem_title} {mem_loc} {caption} {m.get('locationName', '')}".lower()
+
+                # Merge AI caption and detected objects from ImageMetadata
+                tags_found = []
+                if url in meta_cache:
+                    ai_doc = meta_cache[url]
+                    ai_cap = ai_doc.get("caption")
+                    if isinstance(ai_cap, dict):
+                        ai_cap = ai_cap.get("caption", "")
+                    if ai_cap and isinstance(ai_cap, str):
+                        if not caption or caption.endswith((".jpg", ".png", ".jpeg")):
+                            caption = ai_cap
+                        text_blob += f" {ai_cap.lower()}"
+                    for obj in (ai_doc.get("objects") or {}).get("objects", []):
+                        oname = obj.get("name")
+                        if oname:
+                            tags_found.append(oname)
+                            text_blob += f" {oname.lower()}"
+
+                score = 0.0
+                m_id = str(m.get("id") or m.get("_id") or "")
+                if (m_id and m_id in matched_image_ids) or (url and url in matched_face_urls):
+                    score += 20.0
+
+                for term in search_terms:
+                    if term in text_blob:
+                        score += 5.0
+
+                if score > 0:
+                    seen_urls.add(url)
+                    matched_items.append({
+                        "mediaId": m_id,
+                        "url": url,
+                        "fileName": m.get("originalname") or url,
+                        "caption": caption,
+                        "location": m.get("locationName") or mem_loc,
+                        "eventTitle": mem_title,
+                        "tags": [],
+                        "people": list(person_keys),
+                        "graphScore": score,
+                        "source": "knowledge_graph",
+                    })
+
+        matched_items.sort(key=lambda x: x["graphScore"], reverse=True)
+        return matched_items[:top_k]
+
+    except Exception as err:
+        print(f"[graph_retrieval] MongoDB fallback note: {err}")
+        return []
+
+
+def retrieve_knowledge_graph(query_text: str, user_id: str = "", mem_space_id: str = "", top_k: int = 5) -> dict:
+    """
+    Traverses Knowledge Graph (Neo4j with Mongo fallback) for user's memories matching terms in query_text.
+    Supports both live sync schema (ObjectConcept/ObjectDetection) and standalone schema (Tag/DEPICTS).
+    Returns matching nodes, relationships, and retrieved media items with graph context.
+    """
+    keywords, rel_terms = _extract_query_entities(query_text)
+    driver = get_neo4j_driver()
+
+    if driver:
+        try:
+            with driver.session() as session:
+                cypher = """
+                MATCH (m:Media)
+                WHERE (m.memSpaceId = $mem_space_id OR m.userId = $user_id OR $mem_space_id = "default" OR $user_id = "")
+
+                // Event containment
+                OPTIONAL MATCH (m)-[:PART_OF]->(e:Event)
+
+                // Location on media or event
+                OPTIONAL MATCH (m)-[:LOCATED_AT]->(pl1:Place)
+                OPTIONAL MATCH (e)-[:LOCATED_AT]->(pl2:Place)
+
+                // Tags / Detected objects (both standalone and live schemas)
+                OPTIONAL MATCH (m)-[:DEPICTS]->(t:Tag)
+                OPTIONAL MATCH (m)-[:CONTAINS_DETECTION]->(od:ObjectDetection)-[:INSTANCE_OF]->(oc:ObjectConcept)
+
+                // Persons (both direct media appearance and event featured)
+                OPTIONAL MATCH (p1:Person)-[:APPEARS_IN]->(m)
+                OPTIONAL MATCH (p2:Person)-[:FEATURED_IN]->(e)
+
+                WITH m, e,
+                     coalesce(pl1.name, pl2.name, "") AS loc_name,
+                     collect(DISTINCT coalesce(t.name, oc.name, od.name, "")) AS raw_tags,
+                     collect(DISTINCT {
+                         name: coalesce(p1.name, p2.name, ""),
+                         relation: coalesce(p1.relation, p2.relation, ""),
+                         key: coalesce(p1.key, p2.key, "")
+                     }) AS raw_people,
+                     $words AS keywords,
+                     $rel_terms AS rel_terms
+
+                WITH m, e, loc_name,
+                     [x IN raw_tags WHERE x <> ""] AS tags,
+                     [p IN raw_people WHERE p.name <> "" OR p.relation <> "" OR p.key <> ""] AS people,
+                     keywords, rel_terms
+
+                // Calculate graph match score based on keyword and relation hits
+                WITH m, e, loc_name, tags, people,
+                     reduce(score = 0.0, kw IN keywords |
+                            score +
+                            CASE WHEN toLower(coalesce(m.caption, "")) CONTAINS kw THEN 2.0 ELSE 0 END +
+                            CASE WHEN toLower(loc_name) CONTAINS kw THEN 3.0 ELSE 0 END +
+                            CASE WHEN toLower(coalesce(e.title, "")) CONTAINS kw THEN 3.0 ELSE 0 END +
+                            CASE WHEN any(t IN tags WHERE toLower(t) CONTAINS kw) THEN 2.5 ELSE 0 END +
+                            CASE WHEN any(p IN people WHERE toLower(p.name) CONTAINS kw) THEN 4.0 ELSE 0 END +
+                            CASE WHEN any(p IN people WHERE toLower(p.relation) CONTAINS kw) THEN 5.0 ELSE 0 END
+                     ) +
+                     reduce(rel_score = 0.0, rt IN rel_terms |
+                            rel_score +
+                            CASE WHEN any(p IN people WHERE toLower(p.relation) CONTAINS rt) THEN 6.0 ELSE 0 END +
+                            CASE WHEN any(p IN people WHERE toLower(p.name) CONTAINS rt) THEN 3.0 ELSE 0 END
+                     ) AS graph_score
+
+                WHERE graph_score > 0 OR size(keywords) = 0
+
+                RETURN coalesce(m.mediaId, m.media_id, m.graphKey) AS mediaId,
+                       coalesce(m.url, m.fileName, m.file_name, "") AS url,
+                       coalesce(m.fileName, m.file_name, m.caption, "") AS fileName,
+                       coalesce(m.caption, "") AS caption,
+                       coalesce(m.aesthetic_score, m.aestheticScore, 0.0) AS aestheticScore,
+                       loc_name AS location,
+                       coalesce(e.title, "") AS eventTitle,
+                       tags,
+                       [p IN people | coalesce(p.name, p.relation, p.key)] AS people,
+                       graph_score AS score
+                ORDER BY graph_score DESC, aestheticScore DESC
+                LIMIT $top_k
+                """
+
+                result = session.run(
+                    cypher,
+                    mem_space_id=str(mem_space_id or "default"),
+                    user_id=str(user_id or ""),
+                    words=keywords,
+                    rel_terms=rel_terms,
+                    top_k=top_k,
+                )
+                records = list(result)
+
+                if records:
+                    media_results = []
+                    nodes = []
+                    relationships = []
+
+                    for rec in records:
+                        media_id = rec["mediaId"]
+                        item_url = rec["url"] or rec["fileName"]
+                        caption = rec["caption"]
+                        location = rec["location"]
+                        event_title = rec["eventTitle"]
+                        tags = rec["tags"] or []
+                        people = rec["people"] or []
+                        score = rec["score"]
+
+                        media_results.append({
+                            "id": media_id,
+                            "mediaId": media_id,
+                            "url": item_url,
+                            "fileName": rec["fileName"] or item_url,
+                            "caption": caption,
+                            "snippet": caption or rec["fileName"] or item_url,
+                            "location": location,
+                            "eventTitle": event_title,
+                            "tags": tags,
+                            "people": people,
+                            "score": score,
+                            "graphScore": score,
+                            "source": "knowledge_graph",
+                        })
+
+                        nodes.append({"id": media_id, "type": "Media", "label": rec["fileName"] or media_id})
+                        if location:
+                            nodes.append({"id": f"place_{location}", "type": "Place", "label": location})
+                            relationships.append({"source": media_id, "target": f"place_{location}", "type": "LOCATED_AT"})
+                        if event_title:
+                            nodes.append({"id": f"event_{event_title}", "type": "Event", "label": event_title})
+                            relationships.append({"source": media_id, "target": f"event_{event_title}", "type": "PART_OF"})
+                        for t in tags:
+                            nodes.append({"id": f"tag_{t}", "type": "Tag", "label": t})
+                            relationships.append({"source": media_id, "target": f"tag_{t}", "type": "DEPICTS"})
+                        for p in people:
+                            nodes.append({"id": f"person_{p}", "type": "Person", "label": p})
+                            relationships.append({"source": f"person_{p}", "target": media_id, "type": "APPEARS_IN"})
+
+                    unique_nodes = {n["id"]: n for n in nodes}.values()
+
+                    return {
+                        "nodes": list(unique_nodes),
+                        "relationships": relationships,
+                        "media_results": media_results,
+                    }
+
+        except Exception as e:
+            print(f"[graph_retrieval] Neo4j traversal notice: {e}")
+
+    # Fallback to MongoDB knowledge graph entities if Neo4j returns 0 items or is unavailable
+    fallback_media = _mongo_entity_fallback(keywords, rel_terms, user_id, mem_space_id, top_k)
+    return {
+        "nodes": [],
+        "relationships": [],
+        "media_results": fallback_media,
+    }

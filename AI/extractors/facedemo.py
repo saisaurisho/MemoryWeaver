@@ -39,21 +39,26 @@ def detect_faces(image):
     face_data = []
 
     for i, face in enumerate(faces):
+        pitch = float(face.pose[0]) if hasattr(face, "pose") and face.pose is not None else 0.0
+        yaw = float(face.pose[1]) if hasattr(face, "pose") and face.pose is not None else 0.0
+        roll = float(face.pose[2]) if hasattr(face, "pose") and face.pose is not None else 0.0
+        import math
+        orientation = max(0.0, math.cos(math.radians(yaw)) * math.cos(math.radians(pitch)))
 
         data = {
             "face_id": i + 1,
-
             "bounding_box": face.bbox.tolist(),
-
             "age": int(face.age),
-
             "gender": (
                 "Male"
                 if face.gender == 1
                 else "Female"
             ),
-
-            "embedding": face.embedding.tolist()
+            "embedding": face.embedding.tolist(),
+            "pose": [round(pitch, 2), round(yaw, 2), round(roll, 2)],
+            "orientation": round(float(orientation), 4),
+            "is_frontal": orientation >= 0.70,
+            "det_score": round(float(face.det_score), 4) if hasattr(face, "det_score") else 1.0,
         }
 
         face_data.append(data)

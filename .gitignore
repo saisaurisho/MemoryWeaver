@@ -184,3 +184,6 @@ images/
 *.model
 !src/assets/*.png
 AI/assets/uniquepics_output.json
+*.mp4
+AI/assets/video_journals/
+AI/AI/

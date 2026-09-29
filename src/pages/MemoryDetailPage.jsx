@@ -5,7 +5,7 @@ import AppLayout from "../components/layout/AppLayout";
 import TimelineEvent from "../components/memory/TimelineEvent";
 import Lightbox from "../components/common/Lightbox";
 import ManageAccessModal from "../components/memory/ManageAccessModal";
-import { memoriesAPI, peopleAPI, authAPI, documentsAPI } from "../services/api";
+import { memoriesAPI, peopleAPI, authAPI, documentsAPI, videoJournalsAPI } from "../services/api";
 import { useMemSpace } from "../context/MemSpaceContext";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
@@ -79,6 +79,36 @@ function MemoryDetailPage() {
   const [isRetryingDocument, setIsRetryingDocument] = useState(false);
   const [previewDocumentId, setPreviewDocumentId] = useState(null);
   const [previewInitialDoc, setPreviewInitialDoc] = useState(null);
+
+  // Video Journal Prompt Modal State
+  const [showVideoModal, setShowVideoModal] = useState(false);
+  const [videoPrompt, setVideoPrompt] = useState("");
+  const [videoStyle, setVideoStyle] = useState("nostalgic");
+  const [videoDuration, setVideoDuration] = useState(30);
+  const [isSubmittingVideo, setIsSubmittingVideo] = useState(false);
+
+  const handleGenerateVideoJournal = async (e) => {
+    e?.preventDefault();
+    const promptToSend = videoPrompt.trim() || `Create a cinematic ${videoStyle} video journal from ${memory?.title || "this album"}`;
+    try {
+      setIsSubmittingVideo(true);
+      const res = await videoJournalsAPI.create(
+        promptToSend,
+        activeMemSpaceId || memory?.memSpaceId,
+        memory?._id || id,
+        false,
+        Number(videoDuration) || 30,
+        videoStyle
+      );
+      setShowVideoModal(false);
+      setVideoPrompt("");
+      success(`🎬 Video journal task dispatched to video_journal_generation queue! (Task ID: ${res.taskId?.slice(0, 8)}...)`);
+    } catch (err) {
+      toastError(err.message || "Failed to dispatch video journal task");
+    } finally {
+      setIsSubmittingVideo(false);
+    }
+  };
 
   useEffect(() => {
     addMediaFilesRef.current = addMediaFiles;
@@ -330,6 +360,20 @@ function MemoryDetailPage() {
             </Link>
 
             <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+              <button
+                onClick={() => setShowVideoModal(true)}
+                style={{
+                  display: "inline-flex", alignItems: "center", gap: "6px",
+                  background: "linear-gradient(135deg, #7c3aed, #a855f7)", color: "#fff", border: "none",
+                  padding: "8px 16px", borderRadius: "10px", cursor: "pointer",
+                  fontSize: "0.85rem", fontWeight: 600,
+                  boxShadow: "0 4px 14px rgba(124, 58, 237, 0.4)"
+                }}
+              >
+                <Sparkles size={14} strokeWidth={2} />
+                Generate Video Journal
+              </button>
+
               {isOwner && (
                 <>
                   <button
@@ -955,6 +999,180 @@ function MemoryDetailPage() {
                 {isDeleting ? "Deleting..." : "Delete Memory"}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Video Journal Prompt Modal */}
+      {showVideoModal && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(10, 10, 18, 0.68)",
+            backdropFilter: "blur(6px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 1200,
+            padding: "20px",
+          }}
+          onClick={() => !isSubmittingVideo && setShowVideoModal(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: "min(100%, 540px)",
+              background: "var(--bg-card)",
+              borderRadius: "20px",
+              border: "1px solid var(--border-color)",
+              boxShadow: "0 28px 80px rgba(0,0,0,0.28)",
+              overflow: "hidden",
+            }}
+          >
+            <div style={{ padding: "24px 24px 0" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "8px" }}>
+                <div style={{
+                  width: "36px", height: "36px", borderRadius: "10px",
+                  background: "linear-gradient(135deg, rgba(124, 58, 237, 0.2), rgba(168, 85, 247, 0.15))",
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  color: "var(--accent-primary)"
+                }}>
+                  <Sparkles size={20} />
+                </div>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: "1.2rem", fontWeight: "700", color: "var(--text-primary)" }}>
+                    Generate Video Journal
+                  </h3>
+                  <p style={{ margin: "2px 0 0", fontSize: "0.84rem", color: "var(--text-muted)" }}>
+                    Album: <strong>{memory?.title}</strong>
+                  </p>
+                </div>
+              </div>
+              <p style={{ margin: "8px 0 0", fontSize: "0.88rem", color: "var(--text-secondary)", lineHeight: "1.45" }}>
+                Enter a prompt describing how you want your video journal created. AI will refine your prompt, run hybrid Knowledge Graph &amp; vector retrieval, and compile motion-animated video scenes.
+              </p>
+            </div>
+
+            <form onSubmit={handleGenerateVideoJournal} style={{ padding: "20px 24px 24px", display: "grid", gap: "16px" }}>
+              <div>
+                <label style={{ display: "block", fontSize: "0.85rem", fontWeight: "600", color: "var(--text-primary)", marginBottom: "6px" }}>
+                  Prompt on this Album
+                </label>
+                <textarea
+                  rows={3}
+                  value={videoPrompt}
+                  onChange={(e) => setVideoPrompt(e.target.value)}
+                  placeholder={`e.g. A nostalgic video journal of me and my sister on our trip with cinematic pacing`}
+                  autoFocus
+                  style={{
+                    width: "100%",
+                    border: "1px solid var(--border-color)",
+                    background: "var(--bg-tertiary)",
+                    borderRadius: "12px",
+                    padding: "12px 14px",
+                    color: "var(--text-primary)",
+                    fontSize: "0.9rem",
+                    outline: "none",
+                    resize: "vertical"
+                  }}
+                />
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                <div>
+                  <label style={{ display: "block", fontSize: "0.85rem", fontWeight: "600", color: "var(--text-primary)", marginBottom: "6px" }}>
+                    Cinematic Style
+                  </label>
+                  <select
+                    value={videoStyle}
+                    onChange={(e) => setVideoStyle(e.target.value)}
+                    style={{
+                      width: "100%",
+                      border: "1px solid var(--border-color)",
+                      background: "var(--bg-tertiary)",
+                      borderRadius: "10px",
+                      padding: "10px 12px",
+                      color: "var(--text-primary)",
+                      fontSize: "0.88rem",
+                      outline: "none"
+                    }}
+                  >
+                    <option value="nostalgic">Nostalgic (Warm &amp; gentle)</option>
+                    <option value="cinematic">Cinematic (Dramatic &amp; slow)</option>
+                    <option value="vibrant">Vibrant (Upbeat &amp; colorful)</option>
+                    <option value="relaxed">Relaxed (Subtle motion)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label style={{ display: "block", fontSize: "0.85rem", fontWeight: "600", color: "var(--text-primary)", marginBottom: "6px" }}>
+                    Target Duration
+                  </label>
+                  <select
+                    value={videoDuration}
+                    onChange={(e) => setVideoDuration(Number(e.target.value))}
+                    style={{
+                      width: "100%",
+                      border: "1px solid var(--border-color)",
+                      background: "var(--bg-tertiary)",
+                      borderRadius: "10px",
+                      padding: "10px 12px",
+                      color: "var(--text-primary)",
+                      fontSize: "0.88rem",
+                      outline: "none"
+                    }}
+                  >
+                    <option value={15}>15 seconds (Short reel)</option>
+                    <option value={30}>30 seconds (Standard story)</option>
+                    <option value={60}>60 seconds (Full journal)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "8px" }}>
+                <button
+                  type="button"
+                  onClick={() => setShowVideoModal(false)}
+                  disabled={isSubmittingVideo}
+                  className="secondary-button compact"
+                  style={{ padding: "9px 18px" }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingVideo}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "8px",
+                    background: "linear-gradient(135deg, #7c3aed, #a855f7)",
+                    color: "#ffffff",
+                    border: "none",
+                    padding: "9px 20px",
+                    borderRadius: "10px",
+                    fontSize: "0.9rem",
+                    fontWeight: "600",
+                    cursor: isSubmittingVideo ? "not-allowed" : "pointer",
+                    boxShadow: "0 4px 14px rgba(124, 58, 237, 0.4)",
+                    opacity: isSubmittingVideo ? 0.7 : 1
+                  }}
+                >
+                  {isSubmittingVideo ? (
+                    <>
+                      <Loader2 size={16} className="spin" />
+                      <span>Dispatching...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles size={16} />
+                      <span>Generate Video</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

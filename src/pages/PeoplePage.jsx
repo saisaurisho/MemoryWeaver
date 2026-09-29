@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Search, Users, UserPlus, Clock, UserCheck, Inbox, Loader2, Sparkles } from "lucide-react";
+import { Search, Users, UserPlus, Clock, UserCheck, Inbox, Loader2, Sparkles, EyeOff, RotateCcw } from "lucide-react";
 import AppLayout from "../components/layout/AppLayout";
 import PersonCard from "../components/memory/PersonCard";
 import FriendActionButton from "../components/common/FriendActionButton";
@@ -10,14 +10,18 @@ import { useToast } from "../context/ToastContext";
 import { getDefaultAvatar } from "../utils/avatar";
 
 const relationshipOptions = [
-  { value: "", label: "No relationship" },
-  { value: "Family", label: "Family" },
+  { value: "", label: "Select relationship..." },
+  { value: "Sister", label: "Sister" },
+  { value: "Brother", label: "Brother" },
+  { value: "Mother", label: "Mother" },
+  { value: "Father", label: "Father" },
   { value: "Friend", label: "Friend" },
   { value: "Partner", label: "Partner" },
-  { value: "Parent", label: "Parent" },
-  { value: "Sibling", label: "Sibling" },
-  { value: "Child", label: "Child" },
   { value: "Spouse", label: "Spouse" },
+  { value: "Family", label: "Family" },
+  { value: "Sibling", label: "Sibling" },
+  { value: "Parent", label: "Parent" },
+  { value: "Child", label: "Child" },
   { value: "Relative", label: "Relative" },
   { value: "Colleague", label: "Colleague" },
   { value: "Classmate", label: "Classmate" },
@@ -26,16 +30,110 @@ const relationshipOptions = [
 
 const isPlaceholderPerson = (person) => /^unknown person/i.test((person?.name || "").trim());
 
-function FaceClusterCard({ cluster, onIdentify, onOpenPerson }) {
-  const [imageError, setImageError] = useState(false);
+function FaceThumbnail({ src, boundingBox, alt = "Face" }) {
+  const [imgDims, setImgDims] = useState(null);
+  const [hasError, setHasError] = useState(false);
+
+  if (!src || hasError) {
+    return (
+      <div
+        style={{
+          width: "100%",
+          height: "100%",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          background: "linear-gradient(135deg, rgba(124, 58, 237, 0.12), rgba(15, 23, 42, 0.85))",
+          color: "var(--accent-primary)",
+          flexDirection: "column",
+          gap: "8px",
+        }}
+      >
+        <UserCheck size={34} strokeWidth={1.5} />
+        <span style={{ fontSize: "0.8rem", fontWeight: "600" }}>No preview</span>
+      </div>
+    );
+  }
+
+  let imgStyle = {
+    width: "100%",
+    height: "100%",
+    objectFit: "cover",
+    objectPosition: "center center",
+    display: "block",
+  };
+
+  const validBox = Array.isArray(boundingBox) && boundingBox.length === 4 && boundingBox.some((v) => Number(v) > 0);
+
+  if (imgDims && validBox) {
+    const { naturalWidth, naturalHeight } = imgDims;
+    let x1 = Number(boundingBox[0]) || 0;
+    let y1 = Number(boundingBox[1]) || 0;
+    let x2 = Number(boundingBox[2]) || 0;
+    let y2 = Number(boundingBox[3]) || 0;
+
+    // Convert normalized [0..1] to pixel values if required
+    if (x2 <= 1.0 && y2 <= 1.0 && naturalWidth > 1) {
+      x1 *= naturalWidth;
+      x2 *= naturalWidth;
+      y1 *= naturalHeight;
+      y2 *= naturalHeight;
+    }
+
+    const fw = Math.max(10, x2 - x1);
+    const fh = Math.max(10, y2 - y1);
+    const cx = x1 + fw / 2;
+    const cy = y1 + fh / 2;
+
+    // Generous crop with 45% margin around the face for natural hair and chin framing
+    const cropSize = Math.max(fw, fh) * 1.5;
+    const cropX = Math.max(0, Math.min(naturalWidth - cropSize, cx - cropSize / 2));
+    const cropY = Math.max(0, Math.min(naturalHeight - cropSize, cy - cropSize / 2));
+    const finalSize = Math.max(1, cropSize);
+
+    imgStyle = {
+      position: "absolute",
+      width: `${(naturalWidth / finalSize) * 100}%`,
+      height: `${(naturalHeight / finalSize) * 100}%`,
+      left: `-${(cropX / finalSize) * 100}%`,
+      top: `-${(cropY / finalSize) * 100}%`,
+      maxWidth: "none",
+      maxHeight: "none",
+      display: "block",
+    };
+  }
+
+  return (
+    <div style={{ position: "relative", width: "100%", height: "100%", overflow: "hidden" }}>
+      <img
+        src={src}
+        alt={alt}
+        onLoad={(e) => {
+          const { naturalWidth, naturalHeight } = e.currentTarget;
+          if (naturalWidth && naturalHeight) {
+            setImgDims({ naturalWidth, naturalHeight });
+          }
+        }}
+        onError={() => setHasError(true)}
+        style={imgStyle}
+      />
+    </div>
+  );
+}
+
+function FaceClusterCard({ cluster, onIdentify, onOpenPerson, onIgnore, onUnignore }) {
   const representative = cluster.representativeFace || {};
   const imageSrc = representative.thumbnailUrl || representative.url || "";
-  const identified = Boolean(cluster.personId && cluster.personName && !isPlaceholderPerson({ name: cluster.personName }));
+  const boundingBox = representative.boundingBox || representative.bounding_box;
+  const isIgnored = Boolean(cluster.isIgnored);
+  const identified = Boolean(!isIgnored && cluster.personId && cluster.personName && !isPlaceholderPerson({ name: cluster.personName }));
 
   return (
     <div
       onClick={() => {
-        if (identified) {
+        if (isIgnored) {
+          onUnignore?.(cluster);
+        } else if (identified) {
           onOpenPerson?.(cluster.personId);
         } else {
           onIdentify?.(cluster);
@@ -46,7 +144,9 @@ function FaceClusterCard({ cluster, onIdentify, onOpenPerson }) {
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
-          if (identified) {
+          if (isIgnored) {
+            onUnignore?.(cluster);
+          } else if (identified) {
             onOpenPerson?.(cluster.personId);
           } else {
             onIdentify?.(cluster);
@@ -56,69 +156,86 @@ function FaceClusterCard({ cluster, onIdentify, onOpenPerson }) {
       style={{
         textAlign: "left",
         background: "var(--bg-card)",
-        border: identified ? "1px solid var(--accent-border)" : "1px solid var(--border-color)",
+        border: isIgnored
+          ? "1px dashed var(--border-color)"
+          : identified
+          ? "1px solid var(--accent-border)"
+          : "1px solid var(--border-color)",
+        opacity: isIgnored ? 0.78 : 1,
         borderRadius: "18px",
         overflow: "hidden",
         cursor: "pointer",
         boxShadow: "0 4px 18px rgba(0,0,0,0.04)",
-        transition: "transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease",
+        transition: "transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease, opacity 0.2s ease",
       }}
       onMouseOver={(e) => {
         e.currentTarget.style.transform = "translateY(-3px)";
         e.currentTarget.style.boxShadow = "0 12px 28px rgba(0,0,0,0.08)";
+        if (isIgnored) e.currentTarget.style.opacity = "1";
       }}
       onMouseOut={(e) => {
         e.currentTarget.style.transform = "translateY(0)";
         e.currentTarget.style.boxShadow = "0 4px 18px rgba(0,0,0,0.04)";
+        if (isIgnored) e.currentTarget.style.opacity = "0.78";
       }}
     >
-      <div style={{ position: "relative", aspectRatio: "1", background: "var(--bg-tertiary)" }}>
-        {imageSrc && !imageError ? (
-          <img
-            src={imageSrc}
-            alt={cluster.personName || "Face cluster"}
-            onError={() => setImageError(true)}
-            style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "center center" }}
-          />
-        ) : (
-          <div
-            style={{
-              width: "100%",
-              height: "100%",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              background: "linear-gradient(135deg, rgba(124, 58, 237, 0.12), rgba(15, 23, 42, 0.85))",
-              color: "var(--accent-primary)",
-              flexDirection: "column",
-              gap: "8px",
-            }}
-          >
-            <UserCheck size={34} strokeWidth={1.5} />
-            <span style={{ fontSize: "0.8rem", fontWeight: "600" }}>No preview</span>
-          </div>
-        )}
+      <div style={{ position: "relative", aspectRatio: "1", background: "var(--bg-tertiary)", overflow: "hidden" }}>
+        <FaceThumbnail
+          src={imageSrc}
+          boundingBox={boundingBox}
+          alt={cluster.personName || "Face cluster"}
+        />
         <div
           style={{
             position: "absolute",
             top: "10px",
             left: "10px",
-            background: identified ? "rgba(16, 185, 129, 0.92)" : "rgba(124, 58, 237, 0.92)",
+            background: isIgnored
+              ? "rgba(100, 116, 139, 0.92)"
+              : identified
+              ? "rgba(16, 185, 129, 0.92)"
+              : "rgba(124, 58, 237, 0.92)",
             color: "#fff",
             fontSize: "11px",
             fontWeight: "700",
             padding: "4px 9px",
             borderRadius: "999px",
+            boxShadow: "0 2px 6px rgba(0,0,0,0.2)",
           }}
         >
-          {identified ? cluster.personName : "Identify"}
+          {isIgnored
+            ? "Ignored Face"
+            : identified
+            ? `${cluster.personName}${cluster.relationship ? ` (${cluster.relationship})` : ""}`
+            : "Identify Face"}
         </div>
+
+        {typeof representative.orientation === "number" && (
+          <div
+            style={{
+              position: "absolute",
+              bottom: "10px",
+              right: "10px",
+              background: representative.orientation >= 0.70 ? "rgba(15, 23, 42, 0.78)" : "rgba(220, 38, 38, 0.85)",
+              color: "#fff",
+              fontSize: "10.5px",
+              fontWeight: "700",
+              padding: "3px 8px",
+              borderRadius: "999px",
+              backdropFilter: "blur(4px)",
+              boxShadow: "0 2px 6px rgba(0,0,0,0.25)",
+              border: "1px solid rgba(255,255,255,0.18)",
+            }}
+          >
+            {Math.round(representative.orientation * 100)}% Camera
+          </div>
+        )}
       </div>
 
       <div style={{ padding: "14px 14px 16px" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", marginBottom: "8px" }}>
           <strong style={{ fontSize: "0.95rem", color: "var(--text-primary)" }}>
-            {identified ? cluster.personName : "Unidentified face cluster"}
+            {isIgnored ? (cluster.personName || "Ignored face") : identified ? cluster.personName : "Unidentified face cluster"}
           </strong>
           <span style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
             {cluster.memoryCount || 0} memories
@@ -127,34 +244,143 @@ function FaceClusterCard({ cluster, onIdentify, onOpenPerson }) {
         <p style={{ margin: "0 0 10px", fontSize: "0.84rem", color: "var(--text-secondary)" }}>
           {cluster.faceCount || 0} appearances
           {identified && cluster.relationship ? ` · ${cluster.relationship}` : ""}
+          {isIgnored && " · Won't prompt in further images"}
         </p>
-        {!identified ? (
+
+        {isIgnored ? (
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              onIdentify?.(cluster);
+              onUnignore?.(cluster);
             }}
-            className="primary-button compact"
-            style={{ width: "100%", justifyContent: "center" }}
+            className="secondary-button compact"
+            style={{ width: "100%", justifyContent: "center", display: "inline-flex", alignItems: "center", gap: "6px" }}
           >
-            Identify
+            <RotateCcw size={14} />
+            <span>Undo Ignore</span>
           </button>
+        ) : !identified ? (
+          <div style={{ display: "flex", gap: "8px" }}>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onIdentify?.(cluster);
+              }}
+              className="primary-button compact"
+              style={{ flex: 1, justifyContent: "center" }}
+            >
+              <Sparkles size={14} style={{ marginRight: "6px" }} />
+              Identify
+            </button>
+            <button
+              type="button"
+              title="Ignore this face in future images"
+              onClick={(e) => {
+                e.stopPropagation();
+                onIgnore?.(cluster);
+              }}
+              style={{
+                padding: "8px 11px",
+                borderRadius: "10px",
+                border: "1px solid var(--border-color)",
+                background: "var(--bg-tertiary)",
+                color: "var(--text-muted)",
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                transition: "all 0.15s ease",
+              }}
+              onMouseOver={(e) => {
+                e.currentTarget.style.color = "#ef4444";
+                e.currentTarget.style.borderColor = "rgba(239, 68, 68, 0.4)";
+                e.currentTarget.style.background = "rgba(239, 68, 68, 0.08)";
+              }}
+              onMouseOut={(e) => {
+                e.currentTarget.style.color = "var(--text-muted)";
+                e.currentTarget.style.borderColor = "var(--border-color)";
+                e.currentTarget.style.background = "var(--bg-tertiary)";
+              }}
+            >
+              <EyeOff size={15} />
+            </button>
+          </div>
         ) : (
-          <div
-            style={{
-              width: "100%",
-              display: "flex",
-              justifyContent: "center",
-              padding: "8px 12px",
-              borderRadius: "10px",
-              background: "var(--accent-transparent)",
-              color: "var(--accent-primary)",
-              fontSize: "0.85rem",
-              fontWeight: "600",
-            }}
-          >
-            View person
+          <div style={{ display: "flex", gap: "8px" }}>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenPerson?.(cluster.personId);
+              }}
+              style={{
+                flex: 1,
+                padding: "8px 10px",
+                borderRadius: "10px",
+                background: "var(--bg-tertiary)",
+                color: "var(--text-primary)",
+                border: "1px solid var(--border-color)",
+                fontSize: "0.82rem",
+                fontWeight: "600",
+                cursor: "pointer",
+                textAlign: "center"
+              }}
+            >
+              View
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onIdentify?.(cluster);
+              }}
+              className="primary-button compact"
+              style={{
+                flex: 1,
+                padding: "8px 10px",
+                borderRadius: "10px",
+                fontSize: "0.82rem",
+                fontWeight: "600",
+                justifyContent: "center",
+                textAlign: "center"
+              }}
+            >
+              Edit Node
+            </button>
+            <button
+              type="button"
+              title="Ignore this face in future images"
+              onClick={(e) => {
+                e.stopPropagation();
+                onIgnore?.(cluster);
+              }}
+              style={{
+                padding: "8px 10px",
+                borderRadius: "10px",
+                border: "1px solid var(--border-color)",
+                background: "var(--bg-tertiary)",
+                color: "var(--text-muted)",
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                transition: "all 0.15s ease",
+              }}
+              onMouseOver={(e) => {
+                e.currentTarget.style.color = "#ef4444";
+                e.currentTarget.style.borderColor = "rgba(239, 68, 68, 0.4)";
+                e.currentTarget.style.background = "rgba(239, 68, 68, 0.08)";
+              }}
+              onMouseOut={(e) => {
+                e.currentTarget.style.color = "var(--text-muted)";
+                e.currentTarget.style.borderColor = "var(--border-color)";
+                e.currentTarget.style.background = "var(--bg-tertiary)";
+              }}
+            >
+              <EyeOff size={14} />
+            </button>
           </div>
         )}
       </div>
@@ -230,11 +456,14 @@ function FaceIdentificationModal({ cluster, isOpen, onClose, onSubmit, isSubmitt
         }}
       >
         <div style={{ padding: "20px 22px 0" }}>
-          <h3 style={{ margin: "0 0 6px", color: "var(--text-primary)", fontSize: "1.3rem" }}>
-            Identify this person
-          </h3>
-          <p style={{ margin: 0, color: "var(--text-secondary)", fontSize: "0.9rem" }}>
-            This will create or reuse a real person record and link the memories where this face appears.
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
+            <Sparkles size={18} style={{ color: "var(--accent-primary)" }} />
+            <h3 style={{ margin: 0, color: "var(--text-primary)", fontSize: "1.25rem" }}>
+              {cluster.personName ? "Update Knowledge Graph Node" : "Identify Face & Add to Knowledge Graph"}
+            </h3>
+          </div>
+          <p style={{ margin: 0, color: "var(--text-secondary)", fontSize: "0.88rem", lineHeight: "1.4" }}>
+            Assign a <strong>Name</strong> and <strong>Relationship</strong> (e.g. <em>Sister</em>, <em>Brother</em>, <em>Friend</em>). This registers them as a Person node in your Knowledge Graph, allowing natural queries like &ldquo;Create a video journal of me and my sister&rdquo; to instantly retrieve their photos.
           </p>
         </div>
 
@@ -249,28 +478,44 @@ function FaceIdentificationModal({ cluster, isOpen, onClose, onSubmit, isSubmitt
                 border: "1px solid var(--border-color)",
                 background: "var(--bg-tertiary)",
                 flexShrink: 0,
+                position: "relative",
               }}
             >
-              {previewSrc ? (
-                <img
-                  src={previewSrc}
-                  alt="Selected face"
-                  style={{ width: "100%", height: "100%", objectFit: "cover" }}
-                />
-              ) : (
-                <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                  <UserCheck size={28} strokeWidth={1.5} style={{ color: "var(--accent-primary)" }} />
-                </div>
-              )}
+              <FaceThumbnail
+                src={previewSrc}
+                boundingBox={representative.boundingBox || representative.bounding_box}
+                alt="Selected face"
+              />
             </div>
 
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ color: "var(--text-primary)", fontWeight: "600", marginBottom: "4px" }}>
                 {cluster.faceCount || 0} appearances
               </div>
-              <div style={{ color: "var(--text-secondary)", fontSize: "0.9rem" }}>
+              <div style={{ color: "var(--text-secondary)", fontSize: "0.9rem", marginBottom: "8px" }}>
                 {cluster.memoryCount || 0} memories contain this cluster
               </div>
+              {typeof representative.orientation === "number" && (
+                <div
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "6px",
+                    fontSize: "0.82rem",
+                    fontWeight: "600",
+                    padding: "4px 10px",
+                    borderRadius: "999px",
+                    background: representative.orientation >= 0.70 ? "rgba(16, 185, 129, 0.12)" : "rgba(220, 38, 38, 0.12)",
+                    color: representative.orientation >= 0.70 ? "#059669" : "#dc2626",
+                    border: representative.orientation >= 0.70 ? "1px solid rgba(16, 185, 129, 0.25)" : "1px solid rgba(220, 38, 38, 0.25)",
+                  }}
+                >
+                  <span>{Math.round(representative.orientation * 100)}% camera facing</span>
+                  <span style={{ fontSize: "0.76rem", opacity: 0.85 }}>
+                    {representative.orientation >= 0.70 ? "(Frontal portrait)" : "(Side angle)"}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
@@ -404,6 +649,7 @@ function PeoplePage() {
   const [selectedCluster, setSelectedCluster] = useState(null);
   const [identifyError, setIdentifyError] = useState("");
   const [isIdentifying, setIsIdentifying] = useState(false);
+  const [faceOrientationFilter, setFaceOrientationFilter] = useState("frontal"); // "frontal" | "all"
 
   // Friends state
   const [friends, setFriends] = useState([]);
@@ -567,6 +813,40 @@ function PeoplePage() {
 
   const incomingCount = incomingRequests.length;
 
+  const ignoredFaceClusters = faceClusters.filter((c) => c.isIgnored);
+  const activeFaceClusters = faceClusters.filter((c) => !c.isIgnored);
+  const frontalFaceClusters = activeFaceClusters.filter((c) => {
+    const ori = c.representativeFace?.orientation;
+    return typeof ori === "number" ? ori >= 0.70 : true;
+  });
+
+  const displayedFaceClusters =
+    faceOrientationFilter === "ignored"
+      ? ignoredFaceClusters
+      : faceOrientationFilter === "all"
+      ? activeFaceClusters
+      : frontalFaceClusters;
+
+  const handleIgnoreCluster = async (cluster) => {
+    try {
+      await facesAPI.ignore(cluster.clusterId, activeMemSpaceId, true);
+      success("Face ignored. Similar faces will be ignored in future images.");
+      await loadFaces();
+    } catch (err) {
+      toastError(err.message || "Failed to ignore face");
+    }
+  };
+
+  const handleUnignoreCluster = async (cluster) => {
+    try {
+      await facesAPI.ignore(cluster.clusterId, activeMemSpaceId, false);
+      success("Face restored to active list.");
+      await loadFaces();
+    } catch (err) {
+      toastError(err.message || "Failed to restore face");
+    }
+  };
+
   const handleClusterIdentify = async ({ name, relationship, notes }) => {
     if (!selectedCluster) return;
     try {
@@ -627,7 +907,21 @@ function PeoplePage() {
             }}
           >
             <Users size={15} strokeWidth={2} />
-            <span>People</span>
+            <span>Friends</span>
+            {friends.length > 0 && (
+              <span
+                style={{
+                  background: mainTab === "people" ? "rgba(255,255,255,0.25)" : "var(--bg-tertiary)",
+                  color: mainTab === "people" ? "#ffffff" : "var(--text-primary)",
+                  padding: "1px 7px",
+                  borderRadius: "10px",
+                  fontSize: "11px",
+                  fontWeight: "700",
+                }}
+              >
+                {friends.length}
+              </span>
+            )}
           </button>
 
           <button
@@ -649,188 +943,15 @@ function PeoplePage() {
             }}
           >
             <UserCheck size={15} strokeWidth={2} />
-            <span>Faces</span>
+            <span>Faces (Knowledge Graph)</span>
           </button>
         </div>
       </div>
 
-      {mainTab === "people" && (
-        <div
-          style={{
-            background: "var(--bg-card)",
-            border: "1px solid var(--border-color)",
-            borderRadius: "18px",
-            padding: "20px",
-            boxShadow: "0 4px 18px rgba(0,0,0,0.04)",
-            marginBottom: "20px",
-          }}
-        >
-          <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", alignItems: "center", marginBottom: "14px" }}>
-            <div>
-              <h3 style={{ margin: "0 0 4px", color: "var(--text-primary)", fontSize: "1.05rem" }}>Identified people</h3>
-              <p style={{ margin: 0, color: "var(--text-secondary)", fontSize: "0.9rem" }}>
-                Confirmed people in this memory space. These are the same people used in memory details.
-              </p>
-            </div>
-            <div style={{ color: "var(--text-muted)", fontSize: "0.9rem", whiteSpace: "nowrap" }}>
-              {people.length} total
-            </div>
-          </div>
 
-          {peopleError && (
-            <div style={{ color: "var(--color-danger)", fontSize: "0.9rem", background: "var(--color-danger-bg)", border: "1px solid var(--color-danger-border)", borderRadius: "12px", padding: "12px 14px", marginBottom: "14px" }}>
-              {peopleError}
-            </div>
-          )}
-
-          {loadingPeople ? (
-            <div style={{ textAlign: "center", padding: "28px 0", color: "var(--text-secondary)", display: "flex", flexDirection: "column", alignItems: "center", gap: "10px" }}>
-              <Loader2 size={28} className="spin" style={{ color: "var(--accent-primary)" }} />
-              <p style={{ margin: 0, fontSize: "0.9rem" }}>Loading people...</p>
-            </div>
-          ) : people.length === 0 ? (
-            <div
-              style={{
-                background: "var(--bg-tertiary)",
-                border: "1px dashed var(--border-color)",
-                borderRadius: "14px",
-                padding: "24px",
-                textAlign: "center",
-                color: "var(--text-secondary)",
-              }}
-            >
-              No identified people yet. Use the Faces tab to confirm a face cluster.
-            </div>
-          ) : (
-            <div className="people-page-grid">
-              {people.map((person) => (
-                <PersonCard key={person.key || person._id} person={person} />
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Tabs Navigation */}
-      <div
-        style={{
-          display: mainTab === "people" ? "flex" : "none",
-          justifyContent: "center",
-          marginBottom: "14px"
-        }}
-      >
-        <div
-          style={{
-            display: "inline-flex",
-            background: "var(--bg-card)",
-            padding: "4px",
-            borderRadius: "14px",
-            border: "1px solid var(--border-color)",
-            boxShadow: "0 2px 10px rgba(0,0,0,0.03)",
-            gap: "4px"
-          }}
-        >
-          <button
-            type="button"
-            onClick={() => setActiveTab("friends")}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "8px",
-              padding: "7px 16px",
-              borderRadius: "10px",
-              border: "none",
-              background: activeTab === "friends" ? "var(--accent-gradient, #a855f7)" : "transparent",
-              color: activeTab === "friends" ? "#ffffff" : "var(--text-secondary)",
-              fontWeight: "600",
-              fontSize: "0.88rem",
-              cursor: "pointer",
-              transition: "all 0.15s ease"
-            }}
-          >
-            <Users size={15} strokeWidth={2} />
-            <span>Friends</span>
-            {friends.length > 0 && (
-              <span
-                style={{
-                  background: activeTab === "friends" ? "rgba(255,255,255,0.25)" : "var(--bg-tertiary)",
-                  color: activeTab === "friends" ? "#ffffff" : "var(--text-primary)",
-                  padding: "1px 7px",
-                  borderRadius: "10px",
-                  fontSize: "11px",
-                  fontWeight: "700"
-                }}
-              >
-                {friends.length}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab("requests");
-              fetchRequests();
-            }}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "8px",
-              padding: "7px 16px",
-              borderRadius: "10px",
-              border: "none",
-              background: activeTab === "requests" ? "var(--accent-gradient, #a855f7)" : "transparent",
-              color: activeTab === "requests" ? "#ffffff" : "var(--text-secondary)",
-              fontWeight: "600",
-              fontSize: "0.88rem",
-              cursor: "pointer",
-              transition: "all 0.15s ease"
-            }}
-          >
-            <Inbox size={15} strokeWidth={2} />
-            <span>Requests</span>
-            {incomingCount > 0 && (
-              <span
-                style={{
-                  background: activeTab === "requests" ? "#ffffff" : "var(--accent-primary, #a855f7)",
-                  color: activeTab === "requests" ? "var(--accent-primary, #a855f7)" : "#ffffff",
-                  padding: "1px 7px",
-                  borderRadius: "10px",
-                  fontSize: "11px",
-                  fontWeight: "700"
-                }}
-              >
-                {incomingCount}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab("discover")}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "8px",
-              padding: "7px 16px",
-              borderRadius: "10px",
-              border: "none",
-              background: activeTab === "discover" ? "var(--accent-gradient, #a855f7)" : "transparent",
-              color: activeTab === "discover" ? "#ffffff" : "var(--text-secondary)",
-              fontWeight: "600",
-              fontSize: "0.88rem",
-              cursor: "pointer",
-              transition: "all 0.15s ease"
-            }}
-          >
-            <UserPlus size={15} strokeWidth={2} />
-            <span>Find People</span>
-          </button>
-        </div>
-      </div>
 
       {/* ── TAB 1: FRIENDS ── */}
-      {mainTab === "people" && activeTab === "friends" && (
+      {mainTab === "people" && (
         <>
           {friendsError && (
             <div
@@ -1325,21 +1446,46 @@ function PeoplePage() {
           >
             <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", alignItems: "center", flexWrap: "wrap" }}>
               <div>
-                <h3 style={{ margin: "0 0 4px", color: "var(--text-primary)", fontSize: "1.1rem" }}>Faces</h3>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
+                  <Sparkles size={18} style={{ color: "var(--accent-primary)" }} />
+                  <h3 style={{ margin: 0, color: "var(--text-primary)", fontSize: "1.15rem" }}>Knowledge Graph Face Nodes</h3>
+                </div>
                 <p style={{ margin: 0, color: "var(--text-secondary)", fontSize: "0.9rem" }}>
-                  AI-derived face clusters from actual stored detections. Identify a cluster to attach it to a real person.
+                  AI-detected faces from your memory photos. Identify them and specify their relationship (e.g. Sister, Friend) to power entity queries in your Knowledge Graph.
                 </p>
               </div>
-              <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+              <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center" }}>
                 <span style={{ background: "var(--accent-transparent)", color: "var(--accent-primary)", padding: "6px 10px", borderRadius: "999px", fontSize: "0.8rem", fontWeight: "700" }}>
-                  {faceCounts.total} clusters
+                  {activeFaceClusters.length} active
                 </span>
                 <span style={{ background: "rgba(16, 185, 129, 0.12)", color: "#10b981", padding: "6px 10px", borderRadius: "999px", fontSize: "0.8rem", fontWeight: "700" }}>
-                  {faceCounts.identified} identified
+                  {activeFaceClusters.filter((c) => c.personId).length} identified
                 </span>
                 <span style={{ background: "rgba(245, 158, 11, 0.12)", color: "#d97706", padding: "6px 10px", borderRadius: "999px", fontSize: "0.8rem", fontWeight: "700" }}>
-                  {faceCounts.unidentified} pending
+                  {activeFaceClusters.filter((c) => !c.personId).length} pending
                 </span>
+                {ignoredFaceClusters.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setFaceOrientationFilter("ignored")}
+                    style={{
+                      background: faceOrientationFilter === "ignored" ? "rgba(100, 116, 139, 0.25)" : "rgba(100, 116, 139, 0.12)",
+                      color: "#64748b",
+                      border: "none",
+                      padding: "6px 10px",
+                      borderRadius: "999px",
+                      fontSize: "0.8rem",
+                      fontWeight: "700",
+                      cursor: "pointer",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "5px",
+                    }}
+                  >
+                    <EyeOff size={13} />
+                    <span>{ignoredFaceClusters.length} ignored</span>
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -1429,25 +1575,180 @@ function PeoplePage() {
           )}
 
           {!loadingFaces && !facesError && faceClusters.length > 0 && (
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))",
-                gap: "16px",
-              }}
-            >
-              {faceClusters.map((cluster) => (
-                <FaceClusterCard
-                  key={cluster.clusterId}
-                  cluster={cluster}
-                  onIdentify={(nextCluster) => {
-                    setSelectedCluster(nextCluster);
-                    setIdentifyError("");
+            <>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  marginBottom: "16px",
+                  flexWrap: "wrap",
+                  gap: "12px",
+                }}
+              >
+                <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    onClick={() => setFaceOrientationFilter("frontal")}
+                    style={{
+                      padding: "7px 14px",
+                      borderRadius: "10px",
+                      border: faceOrientationFilter === "frontal" ? "1px solid var(--accent-primary)" : "1px solid var(--border-color)",
+                      background: faceOrientationFilter === "frontal" ? "var(--accent-transparent)" : "var(--bg-tertiary)",
+                      color: faceOrientationFilter === "frontal" ? "var(--accent-primary)" : "var(--text-secondary)",
+                      fontSize: "0.84rem",
+                      fontWeight: "600",
+                      cursor: "pointer",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "6px",
+                      transition: "all 0.15s ease",
+                    }}
+                  >
+                    <span>Facing Camera (70%–100%)</span>
+                    <span
+                      style={{
+                        background: faceOrientationFilter === "frontal" ? "var(--accent-primary)" : "var(--border-color)",
+                        color: faceOrientationFilter === "frontal" ? "#ffffff" : "var(--text-primary)",
+                        padding: "1px 7px",
+                        borderRadius: "10px",
+                        fontSize: "11px",
+                        fontWeight: "700",
+                      }}
+                    >
+                      {frontalFaceClusters.length}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setFaceOrientationFilter("all")}
+                    style={{
+                      padding: "7px 14px",
+                      borderRadius: "10px",
+                      border: faceOrientationFilter === "all" ? "1px solid var(--accent-primary)" : "1px solid var(--border-color)",
+                      background: faceOrientationFilter === "all" ? "var(--accent-transparent)" : "var(--bg-tertiary)",
+                      color: faceOrientationFilter === "all" ? "var(--accent-primary)" : "var(--text-secondary)",
+                      fontSize: "0.84rem",
+                      fontWeight: "600",
+                      cursor: "pointer",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "6px",
+                      transition: "all 0.15s ease",
+                    }}
+                  >
+                    <span>All Active</span>
+                    <span
+                      style={{
+                        background: faceOrientationFilter === "all" ? "var(--accent-primary)" : "var(--border-color)",
+                        color: faceOrientationFilter === "all" ? "#ffffff" : "var(--text-primary)",
+                        padding: "1px 7px",
+                        borderRadius: "10px",
+                        fontSize: "11px",
+                        fontWeight: "700",
+                      }}
+                    >
+                      {activeFaceClusters.length}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setFaceOrientationFilter("ignored")}
+                    style={{
+                      padding: "7px 14px",
+                      borderRadius: "10px",
+                      border: faceOrientationFilter === "ignored" ? "1px solid #64748b" : "1px solid var(--border-color)",
+                      background: faceOrientationFilter === "ignored" ? "rgba(100, 116, 139, 0.18)" : "var(--bg-tertiary)",
+                      color: faceOrientationFilter === "ignored" ? "var(--text-primary)" : "var(--text-secondary)",
+                      fontSize: "0.84rem",
+                      fontWeight: "600",
+                      cursor: "pointer",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "6px",
+                      transition: "all 0.15s ease",
+                    }}
+                  >
+                    <EyeOff size={14} />
+                    <span>Ignored Faces</span>
+                    {ignoredFaceClusters.length > 0 && (
+                      <span
+                        style={{
+                          background: faceOrientationFilter === "ignored" ? "#64748b" : "var(--border-color)",
+                          color: "#ffffff",
+                          padding: "1px 7px",
+                          borderRadius: "10px",
+                          fontSize: "11px",
+                          fontWeight: "700",
+                        }}
+                      >
+                        {ignoredFaceClusters.length}
+                      </span>
+                    )}
+                  </button>
+                </div>
+
+                <div style={{ fontSize: "0.82rem", color: "var(--text-muted)" }}>
+                  {faceOrientationFilter === "ignored"
+                    ? "Viewing ignored faces. Similar faces won't be prompted in future images. Click 'Undo Ignore' to restore."
+                    : faceOrientationFilter === "frontal"
+                    ? "Showing frontal faces (70%–100% camera orientation)"
+                    : "Showing all detected active face angles"}
+                </div>
+              </div>
+
+              {displayedFaceClusters.length === 0 ? (
+                <div
+                  style={{
+                    background: "var(--bg-card)",
+                    border: "1px dashed var(--border-color)",
+                    borderRadius: "16px",
+                    padding: "36px 20px",
+                    textAlign: "center",
+                    color: "var(--text-secondary)",
                   }}
-                  onOpenPerson={(personKey) => navigate(`/people/${personKey}`)}
-                />
-              ))}
-            </div>
+                >
+                  <p style={{ margin: "0 0 12px", fontSize: "0.95rem" }}>
+                    {faceOrientationFilter === "ignored"
+                      ? "No ignored faces yet. You can click the ignore icon on any face card to hide it and ignore similar faces in future images."
+                      : "No faces found matching the 70%–100% camera orientation criteria."}
+                  </p>
+                  {faceOrientationFilter !== "all" && (
+                    <button
+                      type="button"
+                      className="secondary-button compact"
+                      onClick={() => setFaceOrientationFilter("all")}
+                    >
+                      View all active faces
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))",
+                    gap: "16px",
+                  }}
+                >
+                  {displayedFaceClusters.map((cluster) => (
+                    <FaceClusterCard
+                      key={cluster.clusterId}
+                      cluster={cluster}
+                      onIdentify={(nextCluster) => {
+                        setSelectedCluster(nextCluster);
+                        setIdentifyError("");
+                      }}
+                      onOpenPerson={(personKey) => navigate(`/people/${personKey}`)}
+                      onIgnore={handleIgnoreCluster}
+                      onUnignore={handleUnignoreCluster}
+                    />
+                  ))}
+                </div>
+              )}
+            </>
           )}
         </div>
       )}

@@ -33,7 +33,7 @@ except ImportError:
 
 
 def preload_all_models():
-    """Pre-loads all lazy AI models (Florence-2, InsightFace, PaddleOCR) into RAM at startup."""
+    """Pre-loads all lazy AI models (Florence-2, InsightFace, PaddleOCR) into RAM when explicitly called."""
     print("\n=========================================")
     print(" Pre-warming all AI models on startup...")
     print("=========================================")
@@ -54,8 +54,9 @@ def preload_all_models():
     print("All AI models pre-warmed successfully and ready in RAM!\n")
 
 
-# Warm up all models upon Celery worker startup
-preload_all_models()
+# Note: preload_all_models() is no longer called eagerly at module import time
+# so that workers not running vision extraction (e.g. video_journal worker)
+# start instantly without consuming 3GB of RAM.
 
 
 def analyze_image(image_path):

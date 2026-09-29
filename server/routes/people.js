@@ -4,6 +4,7 @@ import { protect } from "../middleware/auth.js";
 import {
   buildFaceClustersForMemSpace,
   identifyFaceCluster,
+  toggleIgnoreFaceCluster,
 } from "../utils/faceClusters.js";
 import { triggerCeleryTask } from "../services/celeryClient.js";
 
@@ -41,14 +42,42 @@ router.get("/faces", protect, async (req, res) => {
 
   try {
     const clusters = await buildFaceClustersForMemSpace({ userId, memSpaceId });
+    const active = clusters.filter((c) => !c.isIgnored);
     return res.json({
       clusters,
       counts: {
-        total: clusters.length,
-        identified: clusters.filter((cluster) => cluster.personId).length,
-        unidentified: clusters.filter((cluster) => !cluster.personId).length,
+        total: active.length,
+        identified: active.filter((cluster) => cluster.personId).length,
+        unidentified: active.filter((cluster) => !cluster.personId).length,
+        ignored: clusters.filter((cluster) => cluster.isIgnored).length,
       },
     });
+  } catch (error) {
+    return res.status(error.status || 500).json({ message: error.message });
+  }
+});
+
+// @desc    Ignore or unignore a face cluster
+// @route   POST /api/people/faces/:clusterId/ignore
+// @access  Private
+router.post("/faces/:clusterId/ignore", protect, async (req, res) => {
+  const userId = req.user._id.toString();
+  const { clusterId } = req.params;
+  const { memSpaceId } = req.query;
+  const { isIgnored = true } = req.body || {};
+
+  if (!memSpaceId) {
+    return res.status(400).json({ message: "memSpaceId is required" });
+  }
+
+  try {
+    const result = await toggleIgnoreFaceCluster({
+      userId,
+      memSpaceId,
+      clusterId,
+      isIgnored,
+    });
+    return res.json(result);
   } catch (error) {
     return res.status(error.status || 500).json({ message: error.message });
   }
