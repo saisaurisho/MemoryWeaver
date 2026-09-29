@@ -4,56 +4,59 @@ import torch.nn as nn
 import open_clip
 from PIL import Image
 from urllib.request import urlretrieve
-from image_loader import load_image
+try:
+    from core.image_loader import load_image
+except ImportError:
+    from image_loader import load_image
 
 # -----------------------------------------
-# 1. Load CLIP
+# Load CLIP & LAION aesthetic predictor (lazy singleton)
 # -----------------------------------------
 
-print("Loading CLIP for aesthetic scoring...")
-
-model, _, preprocess = open_clip.create_model_and_transforms(
-    "ViT-B-32",
-    pretrained="openai"
-)
-
-model.eval()
+_clip_model = None
+_clip_preprocess = None
+_aesthetic_model = None
 
 
-# -----------------------------------------
-# 2. Load LAION aesthetic predictor
-# -----------------------------------------
-
-print("Loading aesthetic predictor...")
-
-EXTRACTORS_DIR = os.path.dirname(os.path.abspath(__file__))
-AI_DIR = os.path.dirname(EXTRACTORS_DIR)
-model_path = os.path.join(AI_DIR, "models", "sa_0_4_vit_b_32_linear.pth")
-
-if not os.path.exists(model_path):
-    if os.path.exists("sa_0_4_vit_b_32_linear.pth"):
-        model_path = "sa_0_4_vit_b_32_linear.pth"
-    else:
-        url = (
-            "https://github.com/LAION-AI/"
-            "aesthetic-predictor/blob/main/"
-            "sa_0_4_vit_b_32_linear.pth?raw=true"
+def _get_aesthetic_models():
+    global _clip_model, _clip_preprocess, _aesthetic_model
+    if _clip_model is None or _aesthetic_model is None:
+        import open_clip
+        print("Loading CLIP for aesthetic scoring (lazy)...")
+        _clip_model, _, _clip_preprocess = open_clip.create_model_and_transforms(
+            "ViT-B-32",
+            pretrained="openai"
         )
-        urlretrieve(url, model_path)
-        print("Aesthetic model downloaded.")
+        _clip_model.eval()
 
+        print("Loading aesthetic predictor (lazy)...")
+        EXTRACTORS_DIR = os.path.dirname(os.path.abspath(__file__))
+        AI_DIR = os.path.dirname(EXTRACTORS_DIR)
+        model_path = os.path.join(AI_DIR, "models", "sa_0_4_vit_b_32_linear.pth")
 
-# Linear model: 512 → 1
-aesthetic_model = nn.Linear(512, 1)
+        if not os.path.exists(model_path):
+            if os.path.exists("sa_0_4_vit_b_32_linear.pth"):
+                model_path = "sa_0_4_vit_b_32_linear.pth"
+            else:
+                url = (
+                    "https://github.com/LAION-AI/"
+                    "aesthetic-predictor/blob/main/"
+                    "sa_0_4_vit_b_32_linear.pth?raw=true"
+                )
+                urlretrieve(url, model_path)
+                print("Aesthetic model downloaded.")
 
-weights = torch.load(
-    model_path,
-    map_location="cpu"
-)
+        linear = nn.Linear(512, 1)
+        weights = torch.load(
+            model_path,
+            map_location="cpu"
+        )
+        linear.load_state_dict(weights)
+        linear.eval()
+        _aesthetic_model = linear
+        print("Aesthetic predictor loaded successfully!")
 
-aesthetic_model.load_state_dict(weights)
-
-aesthetic_model.eval()
+    return _clip_model, _clip_preprocess, _aesthetic_model
 
 
 # -----------------------------------------
@@ -63,6 +66,7 @@ aesthetic_model.eval()
 def calculate_aesthetic_score(image):
 
     print("Running Aesthetic Scoring...")
+    clip_model, preprocess, aesthetic_model = _get_aesthetic_models()
 
     image_path = image
 
@@ -80,7 +84,7 @@ def calculate_aesthetic_score(image):
 
     with torch.no_grad():
 
-        embedding = model.encode_image(
+        embedding = clip_model.encode_image(
             image_input
         )
 
@@ -116,6 +120,16 @@ def calculate_aesthetic_score(image):
     return {
         "score": round(score, 2)
     }
+
+
+def __getattr__(name):
+    if name == "model":
+        return _get_aesthetic_models()[0]
+    if name == "preprocess":
+        return _get_aesthetic_models()[1]
+    if name == "aesthetic_model":
+        return _get_aesthetic_models()[2]
+    raise AttributeError(f"module '{__name__}' has no attribute '{name}'")
 
 
 # -----------------------------------------

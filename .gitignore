@@ -105,9 +105,13 @@ public/uploads/
 
 tmp/
 temp/
+server/.document-preview-cache/
 *.pid
 *.seed
 *.pid.lock
+dump.rdb
+*.rdb
+server/e2e_verification_result.json
 
 # ===========================================
 # Database
@@ -115,6 +119,8 @@ temp/
 
 *.sqlite
 *.sqlite3
+**/*.db/
+**/test_tmp.db/
 
 # ===========================================
 # Operating System

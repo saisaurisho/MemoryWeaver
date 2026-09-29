@@ -1201,17 +1201,21 @@ function AddMemoryModal({ isOpen, onClose, onAdd, selectedDraft }) {
             <div
               style={{
                 padding: "12px",
-                background: "rgba(239, 68, 68, 0.1)",
-                border: "1px solid #ef4444",
+                background: submitError.startsWith("Uploading batch") ? "rgba(99, 102, 241, 0.1)" : "rgba(239, 68, 68, 0.1)",
+                border: submitError.startsWith("Uploading batch") ? "1px solid #6366f1" : "1px solid #ef4444",
                 borderRadius: "8px",
                 fontSize: "13px",
-                color: "#ef4444",
+                color: submitError.startsWith("Uploading batch") ? "#6366f1" : "#ef4444",
                 display: "flex",
                 alignItems: "center",
                 gap: "8px",
               }}
             >
-              <AlertCircle size={16} strokeWidth={2} />
+              {submitError.startsWith("Uploading batch") ? (
+                <Loader2 size={16} className="animate-spin" />
+              ) : (
+                <AlertCircle size={16} strokeWidth={2} />
+              )}
               {submitError}
             </div>
           )}

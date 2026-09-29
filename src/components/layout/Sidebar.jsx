@@ -4,7 +4,6 @@ import { Home, Clock3, UsersRound, MapPin, ChevronDown, Pencil, Shuffle, Plus, T
 import { useAuth } from "../../context/AuthContext";
 import { useMemSpace } from "../../context/MemSpaceContext";
 import { useToast } from "../../context/ToastContext";
-import { authAPI } from "../../services/api";
 import CustomDialog from "../common/CustomDialog";
 import BrandLogo from "../BrandLogo";
 
@@ -24,7 +23,7 @@ function Sidebar() {
     isLoading
   } = useMemSpace();
 
-  const { user, isInitializing, userName: authUserName, userEmail: authUserEmail, userInitials: authUserInitials, logout } = useAuth();
+  const { isInitializing, userName: authUserName, userEmail: authUserEmail, userInitials: authUserInitials, logout } = useAuth();
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 

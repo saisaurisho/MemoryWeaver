@@ -9,6 +9,9 @@ import exifr from "exifr";
  * @param {string} originalName - Original filename
  * @returns {Promise<{
  *   capturedAt: string|null,
+ *   capturedAtSource: string|null,
+ *   capturedAtPrecision: string|null,
+ *   timezoneKnown: boolean,
  *   gps: { lat: number, lng: number }|null,
  *   cameraMake: string|null,
  *   cameraModel: string|null,
@@ -18,6 +21,9 @@ import exifr from "exifr";
 export async function extractMediaMetadata(buffer, mimeType = "", originalName = "") {
   const result = {
     capturedAt: null,
+    capturedAtSource: null,
+    capturedAtPrecision: null,
+    timezoneKnown: false,
     gps: null,
     cameraMake: null,
     cameraModel: null,
@@ -48,12 +54,34 @@ export async function extractMediaMetadata(buffer, mimeType = "", originalName =
       });
 
       if (data) {
-        // 1. Captured date extraction (DateTimeOriginal > CreateDate > ModifyDate)
-        const dateRaw = data.DateTimeOriginal || data.CreateDate || data.ModifyDate;
+        // 1. Captured date extraction (DateTimeOriginal > CreateDate > ModifyDate).
+        //
+        //    IMPORTANT: EXIF timestamps carry NO timezone information -
+        //    exifr constructs its Date object from the raw (year, month,
+        //    day, hour, minute, second) components using the JS Date
+        //    constructor's LOCAL-time overload, so dateObj.getFullYear()/
+        //    getHours()/etc. below give back exactly what the camera
+        //    wrote, unshifted. The previous implementation called
+        //    dateObj.toISOString(), which converts through UTC using the
+        //    SERVER's timezone offset - that silently mislabels the
+        //    instant (e.g. a camera in India writing "14:30" would come
+        //    out as a different wall-clock hour if the server runs in a
+        //    different timezone). We keep the naive wall-clock reading
+        //    instead and say so explicitly via capturedAtPrecision/
+        //    timezoneKnown, rather than claiming false UTC precision.
+        let dateRaw = null;
+        let dateSource = null;
+        if (data.DateTimeOriginal) { dateRaw = data.DateTimeOriginal; dateSource = "exif_datetimeoriginal"; }
+        else if (data.CreateDate) { dateRaw = data.CreateDate; dateSource = "exif_createdate"; }
+        else if (data.ModifyDate) { dateRaw = data.ModifyDate; dateSource = "exif_modifydate"; }
+
         if (dateRaw) {
           const dateObj = new Date(dateRaw);
           if (!isNaN(dateObj.getTime())) {
-            result.capturedAt = dateObj.toISOString();
+            result.capturedAt = formatNaiveLocalIso(dateObj);
+            result.capturedAtSource = dateSource;
+            result.capturedAtPrecision = "naive_local";
+            result.timezoneKnown = false; // no OffsetTimeOriginal/provider tz in this EXIF read
           }
         }
 
@@ -83,4 +111,19 @@ export async function extractMediaMetadata(buffer, mimeType = "", originalName =
   }
 
   return result;
+}
+
+/**
+ * Formats a Date object using its LOCAL getters (year/month/day/hour/
+ * minute/second) with no trailing "Z"/offset - i.e. a naive ISO-8601
+ * string. Deliberately NOT dateObj.toISOString(), which would convert
+ * through UTC using the server's timezone and silently shift the value -
+ * see the capturedAt comment above.
+ */
+function formatNaiveLocalIso(dateObj) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return (
+    `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())}` +
+    `T${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}:${pad(dateObj.getSeconds())}`
+  );
 }

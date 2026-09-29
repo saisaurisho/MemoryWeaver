@@ -2,15 +2,17 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Sparkles, Send, Loader2, Play, Download, X,
-  ChevronDown, ChevronUp, Mic, Square, Paperclip, FileText
+  ChevronDown, ChevronUp, Mic, Square, Paperclip, FileText, Bookmark, Eye
 } from "lucide-react";
 import AppLayout from "../components/layout/AppLayout";
 import { useMemSpace } from "../context/MemSpaceContext";
+import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
-import { memoriesAPI, authAPI, voiceAPI, documentsAPI, askAPI } from "../services/api";
+import { authAPI, voiceAPI, documentsAPI, askAPI } from "../services/api";
 import { DOCUMENT_ACCEPT } from "../utils/documents";
 import DocumentSourcePicker from "../components/documents/DocumentSourcePicker";
 import DocumentImportModal from "../components/documents/DocumentImportModal";
+import DocumentPreviewModal from "../components/documents/DocumentPreviewModal";
 import MemoryContextBar from "../components/ai/MemoryContextBar";
 import MemoryPickerModal from "../components/ai/MemoryPickerModal";
 import VideoConfigPanel from "../components/ai/VideoConfigPanel";
@@ -146,8 +148,9 @@ function AskMemoryWeaverPage() {
   const scopedDocumentId = searchParams.get("document");
   const [scopedDocument, setScopedDocument] = useState(null);
   const { resolvedActiveMemSpaceId } = useMemSpace();
+  const { user } = useAuth();
   const { warning, success } = useToast();
-  const [currentUserId, setCurrentUserId] = useState(null);
+  const currentUserId = user?._id || user?.id || null;
 
   // Scoped document resolution from ?document= query param
   useEffect(() => {
@@ -169,7 +172,7 @@ function AskMemoryWeaverPage() {
 
   // ── Chat state ────────────────────────────────────────────────────────────
   const [messages,           setMessages]           = useState([]);
-  const [inputValue,         setInputValue]         = useState("");
+  const [inputValue,         setInputValue]         = useState(() => searchParams.get("q") || "");
   const [isProcessing,       setIsProcessing]       = useState(false);
   const [loadingMessageIndex,setLoadingMessageIndex]= useState(0);
 
@@ -182,6 +185,7 @@ function AskMemoryWeaverPage() {
   const [showDocumentSources, setShowDocumentSources] = useState(false);
   const [showDocumentSave,   setShowDocumentSave]   = useState(false);
   const documentInputRef = useRef(null);
+  const [previewDocInfo, setPreviewDocInfo] = useState(null);
 
   // ── Video generation state ─────────────────────────────────────────────────
   const [showVideoConfig,       setShowVideoConfig]       = useState(false);
@@ -190,9 +194,8 @@ function AskMemoryWeaverPage() {
   const [isGeneratingVideo,     setIsGeneratingVideo]     = useState(false);
   const [videoStage,            setVideoStage]            = useState(0);
 
-  // ── Retrieved memories state ───────────────────────────────────────────────
-  const [retrievedMemories, setRetrievedMemories] = useState([]);
-  const [accessibleMemories,setAccessibleMemories]= useState([]);
+  // ── Retrieved memories ─────────────────────────────────────────────────────
+  const retrievedMemories = [];
   const [expandedMemoriesUsed, setExpandedMemoriesUsed] = useState({});
 
   // ── Voice / audio state ────────────────────────────────────────────────────
@@ -228,30 +231,8 @@ function AskMemoryWeaverPage() {
     el.style.height = `${TEXTAREA_MIN_HEIGHT}px`;
   }, []);
 
-  // ── Data loading ───────────────────────────────────────────────────────────
-  useEffect(() => {
-    const fetchMemories = async () => {
-      if (!resolvedActiveMemSpaceId) { setAccessibleMemories([]); return; }
-      try {
-        const data = await memoriesAPI.list(resolvedActiveMemSpaceId);
-        setAccessibleMemories(data || []);
-      } catch (err) {
-        console.error("Failed to fetch memories for AI workspace", err);
-        setAccessibleMemories([]);
-      }
-    };
-    fetchMemories();
-  }, [resolvedActiveMemSpaceId]);
 
-  useEffect(() => {
-    const fetchCurrentUser = async () => {
-      try {
-        const profile = await authAPI.getProfile();
-        setCurrentUserId(profile.user.id);
-      } catch (err) { console.error("Failed to fetch current user", err); }
-    };
-    fetchCurrentUser();
-  }, []);
+
 
   useEffect(() => {
     if (messages.length > 0) {
@@ -316,115 +297,70 @@ function AskMemoryWeaverPage() {
     setIsProcessing(true);
 
     try {
-      const isDocumentScoped = Boolean(scopedDocumentId);
-      const memoriesToUse = selectedMemories.length > 0
-        ? selectedMemories
-        : (isDocumentScoped ? [] : await simulateRAGRetrieval(trimmed));
+      const targetDocId = scopedDocument?._id || (scopedDocumentId && scopedDocumentId.length === 24 ? scopedDocumentId : null);
 
-      let groundedAnswer = null;
-      let documentSources = [];
-      let isGrounded = false;
-
-      if (resolvedActiveMemSpaceId) {
-        try {
-          const targetDocId = scopedDocument?._id || (scopedDocumentId && scopedDocumentId.length === 24 ? scopedDocumentId : null);
-          const grounded = await askAPI.groundedQuery(trimmed, resolvedActiveMemSpaceId, 8, targetDocId);
-          if (grounded?.status === "grounded") {
-            groundedAnswer = grounded.answer;
-            isGrounded = true;
-            documentSources = (grounded.sources || []).map((source) => ({
-              document_id: source.documentId,
-              document_name: source.documentName,
-              page_start: source.pageStart,
-              page_end: source.pageEnd,
-              chunk_index: source.chunkIndex,
-              source: source.source,
-            }));
-          } else if (grounded?.status === "no_context" && isDocumentScoped) {
-            groundedAnswer = grounded.answer || "I couldn't find enough information in your documents to answer that.";
-            isGrounded = true;
-          }
-        } catch (askError) {
-          console.warn("[Ask] Grounded document query unavailable:", askError.message || askError);
-          if (isDocumentScoped) {
-            groundedAnswer = `Document-grounded answer unavailable: ${askError.message || "Provider offline"}`;
-            isGrounded = true;
-          }
-        }
+      if (!resolvedActiveMemSpaceId) {
+        setMessages(prev => [...prev, {
+          role: "assistant",
+          content: "Please select an active MemSpace to ask questions about your memories and documents.",
+        }]);
+        return;
       }
 
-      const response = isGrounded
-        ? { intent: "document", content: groundedAnswer, actions: [] }
-        : generateAIResponse(trimmed, memoriesToUse);
+      let grounded;
+      try {
+        grounded = await askAPI.groundedQuery(trimmed, resolvedActiveMemSpaceId, 8, targetDocId);
+      } catch (askError) {
+        console.warn("[Ask] Unified query failed:", askError.message || askError);
+        setMessages(prev => [...prev, {
+          role: "assistant",
+          content: `Memory-grounded answer unavailable: ${askError.message || "Provider offline"}`,
+          error: true,
+        }]);
+        return;
+      }
 
-      setRetrievedMemories(isGrounded ? [] : memoriesToUse);
+      if (grounded?.status === "grounded") {
+        const rawSources = grounded.sources || [];
+        const documentSources = rawSources
+          .filter((s) => s.type === "document")
+          .map((source) => ({
+            document_id: source.documentId,
+            document_name: source.documentName,
+            page_start: source.pageStart,
+            page_end: source.pageEnd,
+            chunk_index: source.chunkIndex,
+          }));
+        const memorySources = rawSources.filter((s) => s.type === "memory");
 
-      setMessages(prev => [...prev, {
-        role: "assistant",
-        content: groundedAnswer || response.content,
-        retrievedMemories: isGrounded ? [] : memoriesToUse,
-        retrievedDocuments: documentSources,
-        isGroundedDocumentAnswer: isGrounded,
-        intent: response.intent,
-        actions: response.actions
-      }]);
+        setMessages(prev => [...prev, {
+          role: "assistant",
+          content: grounded.answer,
+          retrievedDocuments: documentSources,
+          retrievedMemorySources: memorySources,
+          isGrounded: true,
+        }]);
+      } else {
+        setMessages(prev => [...prev, {
+          role: "assistant",
+          content: grounded?.answer || "I couldn't find enough information in your memories or documents to answer that.",
+          retrievedDocuments: [],
+          retrievedMemorySources: [],
+          isGrounded: true,
+        }]);
+      }
     } catch (error) {
       console.error("Failed to process query:", error);
       setMessages(prev => [...prev, {
         role: "assistant",
         content: "I'm sorry, I encountered an error while processing your request. Please try again.",
-        error: true
+        error: true,
       }]);
     } finally {
       setIsProcessing(false);
     }
   };
 
-  const simulateRAGRetrieval = async (query) => {
-    const searchTerms = query.toLowerCase().split(" ");
-    return accessibleMemories.map(memory => {
-      const title       = memory.title?.toLowerCase()       || "";
-      const description = memory.description?.toLowerCase() || "";
-      const location    = memory.location?.toLowerCase()    || "";
-      let score = 0;
-      searchTerms.forEach(term => {
-        if (title.includes(term))       score += 3;
-        if (description.includes(term)) score += 2;
-        if (location.includes(term))    score += 1;
-      });
-      const reasons = [];
-      searchTerms.forEach(term => {
-        if (title.includes(term))       reasons.push(`matches "${term}" in title`);
-        if (description.includes(term)) reasons.push(`matches "${term}" in description`);
-        if (location.includes(term))    reasons.push(`matches "${term}" in location`);
-      });
-      return {
-        ...memory,
-        relevance: score,
-        relevanceReason: reasons.length > 0 ? reasons.slice(0, 2).join(", ") : "similar content"
-      };
-    }).filter(m => m.relevance > 0)
-      .sort((a, b) => b.relevance - a.relevance)
-      .slice(0, 6);
-  };
-
-  const generateAIResponse = (query, memories) => {
-    const lq = query.toLowerCase();
-    if (lq.includes("video") || lq.includes("create")) {
-      if (!memories.length) return { intent: "video", content: "I couldn't find specific memories for that request. Try selecting memories manually or asking about a specific time, person, or place.", actions: [] };
-      return { intent: "video", content: `I found ${memories.length} memories that would work great for a video. These include moments from ${memories.slice(0, 3).map(m => m.dateFormatted).join(", ")}.`, actions: ["create_video"] };
-    }
-    if (lq.includes("story") || lq.includes("narrative")) {
-      if (!memories.length) return { intent: "story", content: "I'd love to help create a story! Select specific memories or ask about a topic.", actions: [] };
-      return { intent: "story", content: `I found ${memories.length} memories that could form a wonderful story spanning ${memories.length} different occasions.`, actions: ["create_story"] };
-    }
-    if (lq.includes("find") || lq.includes("show") || lq.includes("search")) {
-      if (!memories.length) return { intent: "search", content: "I couldn't find memories matching that request. Try different keywords or select memories manually.", actions: [] };
-      return { intent: "search", content: `I found ${memories.length} memories that match your request. You can select specific ones or ask me to create something from them.`, actions: [] };
-    }
-    if (!memories.length) return { intent: "general", content: "I'm here to help you explore your memories! Ask me to find specific moments, create videos, write stories, or discover connections.", actions: [] };
-    return { intent: "general", content: `I found ${memories.length} relevant memories. What would you like to do with them? I can create a video, write a story, or explore connections between these moments.`, actions: [] };
-  };
 
   // ── Suggested prompts — insert only ───────────────────────────────────────
   const handleSuggestedPrompt = (prompt) => {
@@ -803,11 +739,50 @@ function AskMemoryWeaverPage() {
                         Sources from your documents
                       </p>
                       {message.retrievedDocuments.map((document) => (
-                        <div key={`${document.document_id}-${document.chunk_index}`} style={{ padding: "8px 0", borderTop: "1px solid var(--border-color-subtle)", display: "flex", gap: "8px", alignItems: "flex-start" }}>
-                          <FileText size={15} color="var(--accent-primary)" style={{ flexShrink: 0, marginTop: "2px" }} />
+                        <div key={`${document.document_id}-${document.chunk_index}`} style={{ padding: "8px 0", borderTop: "1px solid var(--border-color-subtle)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+                          <div style={{ display: "flex", gap: "8px", alignItems: "flex-start", minWidth: 0 }}>
+                            <FileText size={15} color="var(--accent-primary)" style={{ flexShrink: 0, marginTop: "2px" }} />
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontSize: "0.85rem", color: "var(--text-primary)", fontWeight: "500" }}>{document.document_name}</div>
+                              {document.page_start != null && (
+                                <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                                  Page {document.page_start}{document.page_end && document.page_end !== document.page_start ? `–${document.page_end}` : ""}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            className="text-button"
+                            onClick={() => {
+                              setPreviewDocInfo({
+                                id: document.document_id,
+                                chunkIndex: document.chunk_index,
+                                page: document.page_start,
+                              });
+                            }}
+                            style={{ fontSize: "12px", display: "inline-flex", alignItems: "center", gap: "4px", flexShrink: 0 }}
+                          >
+                            <Eye size={13} /> Open Document
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {message.retrievedMemorySources?.length > 0 && (
+                    <div style={{ width: "100%", padding: "12px", background: "var(--bg-tertiary)", border: "1px solid var(--border-color)", borderRadius: "10px" }}>
+                      <p style={{ margin: "0 0 8px", fontSize: "0.8rem", color: "var(--text-muted)", fontWeight: "600" }}>
+                        Sources from your memories
+                      </p>
+                      {message.retrievedMemorySources.map((mem) => (
+                        <div key={mem.citationId || mem.memoryId} style={{ padding: "8px 0", borderTop: "1px solid var(--border-color-subtle)", display: "flex", gap: "8px", alignItems: "flex-start" }}>
+                          <Bookmark size={15} color="var(--accent-primary)" style={{ flexShrink: 0, marginTop: "2px" }} />
                           <div style={{ minWidth: 0 }}>
-                            <div style={{ fontSize: "0.85rem", color: "var(--text-primary)", fontWeight: "500" }}>{document.document_name}</div>
-                            <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Page {document.page_start}{document.page_end !== document.page_start ? `–${document.page_end}` : ""} (chunk {document.chunk_index})</div>
+                            <div style={{ fontSize: "0.85rem", color: "var(--text-primary)", fontWeight: "500" }}>{mem.title}</div>
+                            <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                              {mem.date || "Date unknown"}{mem.location ? ` • ${mem.location}` : ""}{mem.matchType ? ` (${mem.matchType.replace(/_/g, " ")})` : ""}
+                            </div>
                           </div>
                         </div>
                       ))}
@@ -1181,6 +1156,16 @@ function AskMemoryWeaverPage() {
         isGenerating={isGeneratingVideo}
         currentUserId={currentUserId}
       />
+
+      {previewDocInfo && (
+        <DocumentPreviewModal
+          documentId={previewDocInfo.id}
+          memSpaceId={activeMemSpaceId}
+          initialChunkIndex={previewDocInfo.chunkIndex}
+          initialPage={previewDocInfo.page}
+          onClose={() => setPreviewDocInfo(null)}
+        />
+      )}
     </AppLayout>
   );
 }

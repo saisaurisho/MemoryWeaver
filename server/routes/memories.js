@@ -11,9 +11,11 @@ import {
   uploadBufferToCloudinary,
 } from "../middleware/upload.js";
 import Document from "../models/Document.js";
+import Event from "../models/Event.js";
 import { getMediaItems, selectBestCoverMedia, countUniqueMediaItems, getMediaKind } from "../utils/media.js";
 import { extractMediaMetadata } from "../utils/exif.js";
 import { buildTimelineEvents } from "../utils/timeline.js";
+import { triggerCeleryTask } from "../services/celeryClient.js";
 
 const router = express.Router();
 
@@ -351,7 +353,7 @@ router.patch("/:id/restrictions", protect, async (req, res) => {
     res.status(400).json({ message: error.message });
   }
 });
-// @desc    Create a new memory (no media - JSON body only)
+// @desc    Create a new memory (JSON body)
 // @route   POST /api/memories
 // @access  Private
 router.post("/", protect, async (req, res) => {
@@ -362,13 +364,77 @@ router.post("/", protect, async (req, res) => {
     return res.status(400).json({ message: "memSpaceId is required" });
   }
 
-  const memoryData = { ...rest, userId, memSpaceId };
+  const memoryData = {
+    ...rest,
+    userId,
+    memSpaceId,
+    status: (rest.media && rest.media.length > 0) ? "Processing" : (rest.status || "Ready"),
+  };
 
   try {
     const memory = await Memory.create(memoryData);
+
+    if (memory.media && memory.media.length > 0) {
+      try {
+        await triggerAiPipeline(memory._id);
+        memory.status = "Processing";
+        memory.pipelineProgress = {
+          stage: "processing",
+          stageProgress: 10,
+          overallProgress: 20,
+          message: "Media detected. AI pipeline dispatched.",
+          updatedAt: new Date(),
+        };
+        await memory.save();
+      } catch (err) {
+        console.error(`[AI Pipeline] Trigger failed for memory ${memory._id}:`, err.message || err);
+        memory.status = "Failed";
+        memory.processingError = `AI trigger failed: ${(err.message || "Unknown trigger error").slice(0, 500)}`;
+        memory.pipelineProgress = {
+          stage: "failed",
+          failedStage: "processing",
+          overallProgress: 20,
+          message: `AI service dispatch failed: ${(err.message || "trigger unavailable").slice(0, 200)}`,
+          updatedAt: new Date(),
+        };
+        await memory.save();
+      }
+    }
+
     return res.status(201).json(memory);
   } catch (error) {
     res.status(400).json({ message: error.message });
+  }
+});
+
+// @desc    Manually trigger or retry AI pipeline for a memory
+// @route   POST /api/memories/:id/trigger
+// @access  Private
+router.post("/:id/trigger", protect, async (req, res) => {
+  const userId = req.user._id.toString();
+  const { id } = req.params;
+
+  try {
+    const memory = await Memory.findOne({ _id: id, userId });
+    if (!memory) {
+      return res.status(404).json({ message: "Memory not found" });
+    }
+
+    await triggerAiPipeline(memory._id);
+    memory.status = "Processing";
+    memory.processingError = undefined;
+    memory.pipelineProgress = {
+      stage: "processing",
+      stageProgress: 10,
+      overallProgress: 20,
+      message: "AI pipeline dispatched.",
+      updatedAt: new Date(),
+    };
+    await memory.save();
+
+    return res.json({ message: "AI pipeline triggered", memory });
+  } catch (err) {
+    return res.status(500).json({ message: err.message || "Failed to trigger pipeline" });
   }
 });
 
@@ -437,8 +503,10 @@ router.post(
         if (result.public_id) {
           uploadedAssets.push({ publicId: result.public_id, url: result.secure_url || "" });
         }
-        const resourceType = result.resource_type || "auto";
-        const isVideo = resourceType === "video" || (file.mimetype || "").startsWith("video/");
+        const rawResourceType = result.resource_type || "auto";
+        const isAudio = (file.mimetype || "").startsWith("audio/") || [".mp3", ".wav", ".m4a", ".flac", ".aac", ".ogg", ".wma"].some(ext => (file.originalname || "").toLowerCase().endsWith(ext));
+        const isVideo = !isAudio && (rawResourceType === "video" || (file.mimetype || "").startsWith("video/"));
+        const resourceType = isAudio ? "audio" : (isVideo ? "video" : "image");
         
         // 3. Generate Cloudinary video poster URL using transformation
         let thumbnailUrl = "";
@@ -475,6 +543,22 @@ router.post(
           googleItem?.creationTime ||
           new Date().toISOString();
 
+        // Track WHERE capturedAt came from and how much to trust it as
+        // an absolute instant - see server/utils/exif.js's comment on
+        // why a naive EXIF reading must not be presented as if it were
+        // as precise as a real UTC instant (Google's creationTime and
+        // the upload-time fallback both ARE real instants, unlike EXIF).
+        let capturedAtSource = "upload_time";
+        let capturedAtPrecision = "utc_instant";
+        let timezoneKnown = true;
+        if (exifData.capturedAt) {
+          capturedAtSource = exifData.capturedAtSource;
+          capturedAtPrecision = exifData.capturedAtPrecision;
+          timezoneKnown = exifData.timezoneKnown;
+        } else if (googleItem?.creationTime) {
+          capturedAtSource = "google_photos_creationtime";
+        }
+
         const importedAt = new Date().toISOString();
         
         return {
@@ -488,6 +572,9 @@ router.post(
           sourceMediaId: googleItem?.sourceMediaId || googleItem?.id || undefined,
           timestamp: capturedAt,
           capturedAt,
+          capturedAtSource,
+          capturedAtPrecision,
+          timezoneKnown,
           importedAt,
           mimeType: file.mimetype,
           resourceType,
@@ -594,28 +681,34 @@ router.post(
         throw err;
       }
 
-      // Trigger the dedup + metadata pipeline via Celery on port 6001.
-      // The upload is already persisted, so a trigger failure is represented
-      // as a terminal Failed memory rather than an apparently active job.
-      try {
-        await triggerAiPipeline(memory._id);
-        memory.status = "Processing";
-        memory.processingError = undefined;
-        await memory.save();
-        console.info(`[AI Pipeline] Trigger accepted for memory ${memory._id}`);
-      } catch (err) {
-        console.error(`[AI Pipeline] Trigger failed for memory ${memory._id}:`, err.message || err);
-        memory.status = "Failed";
-        memory.processingError = `AI trigger failed: ${(err.message || "Unknown trigger error").slice(0, 500)}`;
-        await memory.save();
-      }
+      // Directly dispatch Celery task to RabbitMQ queue 'celery'
+      console.log(`Triggered Celery of memory "${memory.album}"`);
+      memory.status = "Processing";
+      memory.processingError = undefined;
+      memory.pipelineProgress = {
+        stage: "processing",
+        stageProgress: 10,
+        overallProgress: 20,
+        message: "Upload complete. Processing pipeline dispatched.",
+        updatedAt: new Date(),
+      };
+      await memory.save();
+
+      triggerCeleryTask("process_album", [memory._id.toString()]).catch(async (err) => {
+        console.warn("[AI Pipeline] Direct RabbitMQ trigger failed:", err.message || err);
+        try {
+          memory.processingError = `AI trigger queued/waiting: ${err.message}`;
+          await memory.save();
+        } catch (saveErr) {
+          console.error("Failed to update status on trigger issue:", saveErr);
+        }
+      });
 
       const documentRecords = await createDocumentRecords(memory, allMediaItems, userId);
       await Promise.all(documentRecords.map(async (document) => {
         try { await triggerDocumentPipeline(document._id); }
         catch (error) { console.warn(`[Document Pipeline] Trigger deferred for ${document._id}:`, error.message); }
       }));
-
       return res.status(201).json(memory);
     } catch (error) {
       await cleanupUploadedAssets(uploadedAssets);
@@ -682,6 +775,9 @@ router.post(
         }
         
         const capturedAt = exifData.capturedAt || new Date().toISOString();
+        const capturedAtSource = exifData.capturedAt ? exifData.capturedAtSource : "upload_time";
+        const capturedAtPrecision = exifData.capturedAt ? exifData.capturedAtPrecision : "utc_instant";
+        const timezoneKnown = exifData.capturedAt ? exifData.timezoneKnown : true;
         const importedAt = new Date().toISOString();
 
         return {
@@ -694,6 +790,9 @@ router.post(
           source: "Memory Detail Upload",
           timestamp: capturedAt,
           capturedAt,
+          capturedAtSource,
+          capturedAtPrecision,
+          timezoneKnown,
           importedAt,
           mimeType: file.mimetype,
           resourceType,
@@ -720,19 +819,22 @@ router.post(
 
       await memory.save();
 
-      // Trigger AI pipeline for new media
-      try {
-        await triggerAiPipeline(memory._id);
-        memory.status = "Processing";
-        memory.processingError = undefined;
-        await memory.save();
-        console.info(`[AI Pipeline] Trigger accepted after adding media to ${memory._id}`);
-      } catch (err) {
-        console.error(`[AI Pipeline] Trigger failed after adding media to ${memory._id}:`, err.message || err);
-        memory.status = "Failed";
-        memory.processingError = `AI trigger failed: ${(err.message || "Unknown trigger error").slice(0, 500)}`;
-        await memory.save();
-      }
+      // Directly dispatch Celery task to RabbitMQ queue 'celery'
+      console.log(`Triggered Celery of memory "${memory.album}"`);
+      memory.status = "Processing";
+      memory.processingError = undefined;
+      memory.pipelineProgress = {
+        stage: "processing",
+        stageProgress: 10,
+        overallProgress: 20,
+        message: "Media upload complete. Processing pipeline dispatched.",
+        updatedAt: new Date(),
+      };
+      await memory.save();
+
+      triggerCeleryTask("process_album", [memory._id.toString()]).catch((err) => {
+        console.warn("[AI Pipeline] Direct RabbitMQ trigger on added media failed:", err.message);
+      });
 
       const documentRecords = await createDocumentRecords(memory, uploadedMedia, userId);
       await Promise.all(documentRecords.map(async (document) => {
@@ -881,6 +983,15 @@ router.delete("/:id/media/:mediaId", protect, async (req, res) => {
       console.warn(`[Document Cleanup] Failed to cleanup document for media ${mediaId}:`, docErr.message);
     }
 
+    // Fire-and-forget Neo4j cleanup for this media item (audit case 1 -
+    // previously nothing triggered this at all, so a deleted photo's
+    // Media/ObjectDetection nodes and edges were permanently stale).
+    // Never blocks or fails the response - Neo4j stays off the
+    // user-facing delete path, same as the upload path.
+    triggerCeleryTask("delete_media_graph", [mediaId, memory.userId.toString(), memory.memSpaceId]).catch((err) => {
+      console.warn(`[Graph Cleanup] Failed to enqueue media deletion cleanup for ${mediaId}:`, err.message);
+    });
+
     return res.json({ message: "Media deleted", memory });
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -944,6 +1055,13 @@ router.delete("/:id", protect, async (req, res) => {
     await ImageMetadata.deleteMany({ memoryId: id });
     await UniquePics.deleteMany({ userId, memSpaceId: memory.memSpaceId, albumName: memory.title });
 
+    // Delete the Event documents that belonged to this Memory (audit
+    // case 2 - these were previously left behind forever, referencing a
+    // memoryId that no longer resolves to anything). A plain, fast
+    // Mongo-only operation, so it's done synchronously here alongside
+    // the other Mongo cleanup above, not deferred to the async Neo4j job.
+    await Event.deleteMany({ memoryId: id, userId });
+
     // 3. Delete files from Cloudinary
     const processedPublicIds = new Set();
 
@@ -959,6 +1077,14 @@ router.delete("/:id", protect, async (req, res) => {
     // 4. Remove the now-empty Cloudinary folder for this album
     const folder = `memoryweaver/${getAlbumUrlPath(userId, memory.title)}`;
     await deleteCloudinaryFolder(folder);
+
+    // Fire-and-forget Neo4j cleanup for this Memory's whole subgraph
+    // (audit case 2 - previously nothing triggered this at all, so a
+    // deleted Memory's entire Event/Media/ObjectDetection subgraph was
+    // permanently stale). Never blocks or fails the response.
+    triggerCeleryTask("delete_memory_graph", [id, memory.userId.toString(), memory.memSpaceId]).catch((err) => {
+      console.warn(`[Graph Cleanup] Failed to enqueue memory deletion cleanup for ${id}:`, err.message);
+    });
 
     return res.json({ message: "Memory and associated media deleted successfully" });
   } catch (error) {

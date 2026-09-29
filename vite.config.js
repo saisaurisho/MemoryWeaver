@@ -5,9 +5,18 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
 
-  assetsInclude: ['**/*.png', '**/*.jpg', '**/*.jpeg', '**/*.webp', '**/*.avif'],
-
   server: {
+    watch: {
+      ignored: [
+        '**/.venv/**',
+        '**/AI/**',
+        '**/server/**',
+        '**/dist/**',
+        '**/memory.db/**',
+        '**/Documents/**',
+        '**/.git/**',
+      ],
+    },
     proxy: {
       "/api": {
         target: "http://localhost:5000",
@@ -15,5 +24,4 @@ export default defineConfig({
       },
     },
   },
-
 })

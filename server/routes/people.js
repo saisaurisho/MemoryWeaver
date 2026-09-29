@@ -5,6 +5,7 @@ import {
   buildFaceClustersForMemSpace,
   identifyFaceCluster,
 } from "../utils/faceClusters.js";
+import { triggerCeleryTask } from "../services/celeryClient.js";
 
 const router = express.Router();
 
@@ -75,6 +76,20 @@ router.post("/faces/:clusterId/identify", protect, async (req, res) => {
       relationship,
       notes,
     });
+
+    // Fire-and-forget graph resync for every Memory this face cluster
+    // touches (audit case 3 - previously nothing triggered this at all,
+    // so identifying/re-identifying a face never updated Neo4j's
+    // APPEARS_IN/FEATURED_IN edges until some unrelated future upload
+    // happened to that same Memory). Reuses the existing
+    // sync_memory_graph task - no new sync logic, just a trigger for it.
+    // Never blocks or fails the response.
+    const affectedMemoryIds = [...new Set(result?.cluster?.memoryIds || [])];
+    for (const memoryId of affectedMemoryIds) {
+      triggerCeleryTask("sync_memory_graph", [memoryId, userId, memSpaceId]).catch((err) => {
+        console.warn(`[Graph Cleanup] Failed to enqueue graph resync for memory ${memoryId}:`, err.message);
+      });
+    }
 
     return res.json(result);
   } catch (error) {

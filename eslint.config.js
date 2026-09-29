@@ -6,7 +6,7 @@ import { defineConfig } from 'eslint/config'
 
 export default defineConfig([
   {
-    ignores: ['dist/**', 'server/**', 'AI/**', 'node_modules/**'],
+    ignores: ['dist/**', 'server/**', 'AI/**', 'node_modules/**', '.venv/**', 'venv/**'],
   },
   {
     files: ['src/**/*.{js,jsx}'],

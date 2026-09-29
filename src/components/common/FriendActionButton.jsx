@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { UserPlus, UserCheck, Clock, Check, X, UserMinus, Loader2 } from "lucide-react";
+import { UserPlus, Clock, Check, X, UserMinus, Loader2 } from "lucide-react";
 import { friendsAPI, getCurrentUserId } from "../../services/api";
 import { useToast } from "../../context/ToastContext";
 import CustomDialog from "./CustomDialog";

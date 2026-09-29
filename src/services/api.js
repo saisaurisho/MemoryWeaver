@@ -536,10 +536,35 @@ export const documentsAPI = {
     const response = await fetch(`${API_URL}/documents?memSpaceId=${encodeURIComponent(memSpaceId)}`, { headers: { Authorization: `Bearer ${token}` } });
     return handleResponse(response);
   },
-  get: async (id) => {
+  get: async (id, memSpaceId = null) => {
     const token = getToken();
-    const response = await fetch(`${API_URL}/documents/${id}`, { headers: { Authorization: `Bearer ${token}` } });
+    const query = memSpaceId ? `?memSpaceId=${encodeURIComponent(memSpaceId)}` : "";
+    const response = await fetch(`${API_URL}/documents/${id}${query}`, { headers: { Authorization: `Bearer ${token}` } });
     return handleResponse(response);
+  },
+  getFileBlob: async (id, memSpaceId = null) => {
+    const token = getToken();
+    const query = memSpaceId ? `?memSpaceId=${encodeURIComponent(memSpaceId)}` : "";
+    const response = await fetch(`${API_URL}/documents/${id}/file${query}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      throw new Error(errData.message || `Failed to fetch document file (${response.status})`);
+    }
+    const blob = await response.blob();
+    const contentType = response.headers.get("content-type") || "application/octet-stream";
+    return { blob, contentType };
+  },
+  getPreviewBlob: async (id, memSpaceId = null) => {
+    const token = getToken();
+    const query = memSpaceId ? `?memSpaceId=${encodeURIComponent(memSpaceId)}` : "";
+    const response = await fetch(`${API_URL}/documents/${id}/preview${query}`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      throw new Error(errData.message || `Failed to fetch preview (${response.status})`);
+    }
+    return { blob: await response.blob() };
   },
   retrieve: async (query, memSpaceId, limit = 8) => {
     const token = getToken();
@@ -840,9 +865,6 @@ export const eventsAPI = {
     return handleResponse(response);
   }
 };
-
-// RAG (Retrieval-Augmented Generation) API - for AI workspace
-export { ragAPI } from "./ragAPI";
 
 // Voice / Speech-to-Text API
 // POST /api/voice/transcribe  → { transcript, language, duration }

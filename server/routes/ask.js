@@ -3,44 +3,34 @@ import mongoose from "mongoose";
 import MemSpace from "../models/MemSpace.js";
 import Document from "../models/Document.js";
 import { protect } from "../middleware/auth.js";
-import { buildDocumentContext } from "../services/documentContext.js";
-import { generateGroundedAnswer } from "../services/llmProvider.js";
+import { retrieveMemoryContext } from "../services/unifiedRetrieval.js";
+import { buildUnifiedContext } from "../services/memoryContext.js";
+import { generateGroundedAnswer, refineQuery } from "../services/llmProvider.js";
 
 const router = express.Router();
-
-async function retrieveDocuments(query, userId, memSpaceId, limit, documentId = null) {
-  const triggerUrl = process.env.PYTHON_TRIGGER_URL || "http://127.0.0.1:6001";
-  const payload = {
-    query,
-    user_id: userId,
-    mem_space_id: memSpaceId,
-    limit,
-  };
-  if (documentId) {
-    payload.document_id = documentId.toString();
-  }
-  const response = await fetch(`${triggerUrl}/retrieve/documents`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(process.env.SERVICE_API_KEY ? { "X-Service-Key": process.env.SERVICE_API_KEY } : {}),
-    },
-    body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(30000),
-  });
-  if (!response.ok) throw new Error("Document retrieval unavailable");
-  const data = await response.json();
-  return data.results || [];
-}
 
 router.post("/", protect, async (req, res) => {
   const question = req.body.question?.trim();
   const memSpaceId = req.body.memSpaceId;
-  if (!question || !memSpaceId) return res.status(400).json({ message: "question and memSpaceId are required" });
+  if (!question || !memSpaceId) {
+    return res.status(400).json({ message: "question and memSpaceId are required" });
+  }
+
+  if (!mongoose.isValidObjectId(memSpaceId)) {
+    return res.status(400).json({ message: "Invalid memSpaceId" });
+  }
 
   try {
-    const space = await MemSpace.findOne({ _id: memSpaceId, userId: req.user._id.toString() }).select("_id").lean();
-    if (!space) return res.status(403).json({ message: "You do not have access to this MemSpace" });
+    const space = await MemSpace.findOne({
+      _id: memSpaceId,
+      $or: [
+        { userId: req.user._id.toString() },
+        { "contributors.email": req.user.email, "contributors.status": "accepted" },
+      ],
+    }).select("_id").lean();
+    if (!space) {
+      return res.status(403).json({ message: "You do not have access to this MemSpace" });
+    }
 
     let targetDocId = null;
     if (req.body.documentId) {
@@ -55,19 +45,29 @@ router.post("/", protect, async (req, res) => {
       targetDocId = doc._id.toString();
     }
 
-    const results = await retrieveDocuments(
-      question,
-      req.user._id.toString(),
-      memSpaceId,
-      req.body.limit,
-      targetDocId
-    );
+    // Refine the query for retrieval (one refinement per request).
+    // Falls back to the original question on any error so Ask is never blocked.
+    // The original question is preserved for the LLM answer-generation step.
+    const retrievalQuery = await refineQuery(question);
+    if (retrievalQuery !== question) {
+      console.log(`[Ask] Query refined: "${question}" → "${retrievalQuery}"`);
+    }
 
-    const built = buildDocumentContext(results);
-    if (!built.chunks.length) {
+    const retrievalResult = await retrieveMemoryContext({
+      userId: req.user._id.toString(),
+      memSpaceId,
+      query: retrievalQuery,
+      filters: {
+        documentId: targetDocId,
+      },
+      limit: req.body.limit || 8,
+    });
+
+    const built = buildUnifiedContext(retrievalResult.results);
+    if (!built.hasContext) {
       return res.json({
         status: "no_context",
-        answer: "I couldn't find enough information in your documents to answer that.",
+        answer: "I couldn't find enough information in your memories or documents to answer that.",
         sources: [],
       });
     }
@@ -79,10 +79,16 @@ router.post("/", protect, async (req, res) => {
       console.warn("[Ask] LLM provider error:", llmErr.message || llmErr);
       return res.status(503).json({ message: llmErr.message || "LLM provider is currently unavailable" });
     }
-    return res.json({ status: "grounded", answer, sources: built.sources });
+
+    return res.json({
+      status: "grounded",
+      answer,
+      sources: built.sources,
+      matchTypes: retrievalResult.matchTypes,
+    });
   } catch (err) {
     console.warn("[Ask] Processing error:", err.message || err);
-    return res.status(503).json({ message: err.message || "Document-grounded answers are currently unavailable" });
+    return res.status(503).json({ message: err.message || "Memory-grounded answers are currently unavailable" });
   }
 });
 

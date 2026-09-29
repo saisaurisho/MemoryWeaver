@@ -4,6 +4,10 @@ import UniquePics from "../models/UniquePics.js";
 import { protectService } from "../middleware/auth.js";
 import ImageMetadata from "../models/ImageMetadata.js";
 import Document from "../models/Document.js";
+import Event from "../models/Event.js";
+import FaceCluster from "../models/FaceCluster.js";
+import Person from "../models/Person.js";
+import { buildFaceClustersForMemSpace } from "../utils/faceClusters.js";
 const router = express.Router();
 
 router.get("/documents/:id", protectService, async (req, res) => {
@@ -72,8 +76,8 @@ router.get("/memories/:id/media-list", protectService, async (req, res) => {
 
     const mediaList = allMedia
       .filter((m) => m.url)
-      .map((m) => ({
-        id: m.id,
+      .map((m, idx) => ({
+        id: m.id || m._id?.toString() || `media-${Date.now()}-${idx}`,
         url: m.url,
         thumbnailUrl: m.thumbnailUrl || "",
         resourceType: m.resourceType || (m.mimeType?.startsWith("video/") ? "video" : "image"),
@@ -125,7 +129,7 @@ router.post("/uniquepics", protectService, async (req, res) => {
 // @route   POST /api/internal/image-metadata
 // @access  Service key required
 router.post("/image-metadata", protectService, async (req, res) => {
-  const { userId, memoryId, imageId, url, metadata } = req.body;
+  const { userId, memSpaceId, memoryId, imageId, url, metadata } = req.body;
 
   if (!userId || !memoryId || !imageId || !metadata) {
     return res.status(400).json({
@@ -134,21 +138,24 @@ router.post("/image-metadata", protectService, async (req, res) => {
   }
 
   try {
+    const update = {
+      userId,
+      memoryId,
+      imageId,
+      url,
+      caption: metadata.caption,
+      clip: metadata.clip,
+      objects: metadata.objects,
+      faces: metadata.faces,
+      emotions: metadata.emotions,
+      ocr: metadata.ocr,
+      aesthetic: metadata.aesthetic,
+    };
+    if (memSpaceId) update.memSpaceId = memSpaceId;
+
     const result = await ImageMetadata.findOneAndUpdate(
       { memoryId, imageId },
-      {
-        userId,
-        memoryId,
-        imageId,
-        url,
-        caption: metadata.caption,
-        clip: metadata.clip,
-        objects: metadata.objects,
-        faces: metadata.faces,
-        emotions: metadata.emotions,
-        ocr: metadata.ocr,
-        aesthetic: metadata.aesthetic,
-      },
+      update,
       { new: true, upsert: true, runValidators: true }
     );
 
@@ -163,16 +170,30 @@ router.post("/image-metadata", protectService, async (req, res) => {
 // @access  Service key required
 router.put("/memories/:id/status", protectService, async (req, res) => {
   const { id } = req.params;
-  const { status, errorMessage } = req.body;
+  const { status, errorMessage, coverImage, pipelineProgress } = req.body;
 
   if (!status) {
     return res.status(400).json({ message: "status is required" });
   }
 
   try {
+    const updateData = {
+      status,
+      processingError: errorMessage !== undefined ? errorMessage : undefined,
+    };
+    if (coverImage) {
+      updateData.coverImage = coverImage;
+    }
+    if (pipelineProgress && typeof pipelineProgress === "object") {
+      updateData.pipelineProgress = {
+        ...pipelineProgress,
+        updatedAt: new Date(),
+      };
+    }
+
     const memory = await Memory.findByIdAndUpdate(
       id,
-      { status, processingError: errorMessage || undefined },
+      updateData,
       { new: true }
     );
     if (!memory) {
@@ -195,6 +216,245 @@ router.get("/memories/:id/processed-image-ids", protectService, async (req, res)
     return res.json({ memoryId: id, processedImageIds: imageIds });
   } catch (error) {
     res.status(500).json({ message: error.message });
+  }
+});
+
+// @desc    Refresh face clusters for a MemSpace (wraps the existing
+//          live clustering implementation - see server/utils/faceClusters.js).
+//          Called by the graph-sync Celery task so it reads fresh
+//          FaceCluster/Person data instead of waiting for a user to open
+//          the People tab. Deliberately does NOT reimplement clustering.
+// @route   POST /api/internal/memspaces/:memSpaceId/refresh-face-clusters
+// @access  Service key required
+router.post("/memspaces/:memSpaceId/refresh-face-clusters", protectService, async (req, res) => {
+  const { memSpaceId } = req.params;
+  const { userId } = req.body;
+
+  if (!userId) {
+    return res.status(400).json({ message: "userId is required" });
+  }
+
+  try {
+    const clusters = await buildFaceClustersForMemSpace({ userId, memSpaceId });
+    return res.json({ clusterCount: clusters.length });
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+});
+
+// @desc    Canonical, joined read-time context AI/kg/event_detection.py
+//          needs for one Memory: the Memory itself, every media item
+//          (Memory.media[] EXIF/GPS/camera fields joined with
+//          ImageMetadata's AI fields by memoryId+imageId), each item's
+//          resolved person_keys (from FaceCluster, scoped to this
+//          MemSpace), and any already-existing Event docs for this
+//          Memory (for stable-ID reconciliation). This is the ONE new
+//          canonical read-time shape from the architecture proposal -
+//          not a new persisted collection, just this join.
+// @route   GET /api/internal/memories/:id/event-detection-context
+// @access  Service key required
+router.get("/memories/:id/event-detection-context", protectService, async (req, res) => {
+  const { id } = req.params;
+
+  try {
+    const memory = await Memory.findById(id).lean();
+    if (!memory) {
+      return res.status(404).json({ message: "Memory not found" });
+    }
+
+    const { userId, memSpaceId } = memory;
+
+    const [imageMetadataDocs, faceClusters, people, existingEvents] = await Promise.all([
+      ImageMetadata.find({ memoryId: id }).lean(),
+      FaceCluster.find({ userId, memSpaceId, personId: { $ne: "" } }).lean(),
+      Person.find({ userId, memSpaceId }).lean(),
+      Event.find({ userId, memSpaceId, memoryId: id }).lean(),
+    ]);
+
+    const metadataByImageId = new Map(imageMetadataDocs.map((doc) => [doc.imageId, doc]));
+
+    // personKeysByMediaId: which identified Person.key(s) appear in each
+    // media item, derived from FaceCluster.occurrences (the live,
+    // authoritative source of face->person identity - NOT
+    // ImageMetadata.faces[].person_id, which this app never writes to).
+    const personKeysByMediaId = new Map();
+    for (const cluster of faceClusters) {
+      for (const occurrence of cluster.occurrences || []) {
+        if (occurrence.memoryId !== id || !cluster.personId) continue;
+        const set = personKeysByMediaId.get(occurrence.imageId) || new Set();
+        set.add(cluster.personId);
+        personKeysByMediaId.set(occurrence.imageId, set);
+      }
+    }
+
+    const media = (memory.media || [])
+      .filter((m) => m.url)
+      .map((m) => {
+        const ai = metadataByImageId.get(m.id) || {};
+        return {
+          media_id: m.id,
+          file_name: m.originalname || "",
+          media_type: m.resourceType === "video" ? "Video" : "Image",
+          file_size: m.size ?? null,
+          captured_at: m.capturedAt || m.timestamp || null,
+          captured_at_source: m.capturedAtSource || null,
+          captured_at_precision: m.capturedAtPrecision || null,
+          imported_at: m.importedAt || null,
+          latitude: m.gps?.lat ?? null,
+          longitude: m.gps?.lng ?? null,
+          location_name: m.locationName || "",
+          location_source: m.locationSource || "",
+          camera_make: m.cameraMake || null,
+          camera_model: m.cameraModel || null,
+          caption: ai.caption?.caption || "",
+          objects: (ai.objects?.objects || []).map((o) => ({
+            name: o.name, confidence: o.confidence, bbox: o.bbox,
+          })),
+          visual_embedding: ai.clip?.embedding || null,
+          caption_embedding: ai.clip?.textEmbedding || null,
+          aesthetic_score: ai.aesthetic?.score ?? null,
+          person_keys: Array.from(personKeysByMediaId.get(m.id) || []),
+        };
+      });
+
+    return res.json({
+      memoryId: id,
+      userId,
+      memSpaceId,
+      title: memory.title,
+      media,
+      people: people.map((p) => ({ key: p.key, name: p.name, relation: p.relation })),
+      existingEvents: existingEvents.map((e) => ({
+        _id: e._id.toString(),
+        media_ids: e.mediaIds || [],
+        manually_pinned_media_ids: e.manuallyPinnedMediaIds || [],
+        created_at: e.createdAt,
+      })),
+    });
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+});
+
+// @desc    Persist the resolved Event set for one Memory (output of
+//          AI/kg/event_detection.py's generate_candidate_events() +
+//          reconcile_events()): upserts each Event (creates new ones for
+//          _id: null, updates existing ones by _id), writes
+//          Memory.media[].eventId pointers (Event.mediaIds is
+//          authoritative; this is the synchronized denormalized
+//          pointer), and marks orphanedEventIds as orphaned rather than
+//          deleting them. Returns the events with their final _ids so
+//          the caller can sync Neo4j with matching identities.
+// @route   POST /api/internal/memories/:id/events/sync
+// @access  Service key required
+router.post("/memories/:id/events/sync", protectService, async (req, res) => {
+  const { id } = req.params;
+  const { events, orphanedEventIds } = req.body;
+
+  if (!Array.isArray(events)) {
+    return res.status(400).json({ message: "events[] is required" });
+  }
+
+  try {
+    const memory = await Memory.findById(id);
+    if (!memory) {
+      return res.status(404).json({ message: "Memory not found" });
+    }
+    const { userId, memSpaceId } = memory;
+
+    const finalEvents = [];
+    const eventIdByMediaId = new Map();
+    // Every event id that is no longer valid for this Memory as of this
+    // sync - merge-absorbed ids (hard-deleted below) plus orphaned ids
+    // (soft-flagged below) - returned to the caller so the Neo4j sync
+    // step can DETACH DELETE their Event nodes too instead of leaving
+    // ghosts (this is what audit cases 6/7 were missing).
+    const removedEventIds = [];
+
+    for (const event of events) {
+      const update = {
+        userId,
+        memSpaceId,
+        memoryId: id,
+        title: event.title || "Untitled event",
+        dateStart: event.date_start,
+        dateEnd: event.date_end,
+        location: event.location || "",
+        mediaIds: event.media_ids || [],
+        peopleKeys: event.person_keys || [],
+        objectConceptNames: event.object_concept_names || [],
+        centroid: {
+          visualEmbedding: event.centroid?.visual_embedding || undefined,
+          captionEmbedding: event.centroid?.caption_embedding || undefined,
+        },
+        algorithmVersion: event.algorithm_version || "v1",
+        confidence: event.confidence ?? null,
+        orphaned: false,
+      };
+
+      let doc;
+      if (event._id) {
+        doc = await Event.findByIdAndUpdate(event._id, update, { new: true, upsert: true, runValidators: true });
+        // A merge (event.merged_from) folds other Events' media into this
+        // one; the absorbed Event ids are cleaned up rather than left as
+        // duplicate/stale documents.
+        if (Array.isArray(event.merged_from) && event.merged_from.length > 0) {
+          await Event.deleteMany({ _id: { $in: event.merged_from }, userId, memSpaceId });
+          removedEventIds.push(...event.merged_from);
+        }
+      } else {
+        doc = await Event.create(update);
+      }
+
+      finalEvents.push({
+        _id: doc._id.toString(),
+        media_ids: doc.mediaIds,
+        title: doc.title,
+        date_start: doc.dateStart,
+        date_end: doc.dateEnd,
+        location: doc.location,
+        latitude: event.latitude ?? null,
+        longitude: event.longitude ?? null,
+        person_keys: doc.peopleKeys,
+        object_concept_names: doc.objectConceptNames,
+        algorithm_version: doc.algorithmVersion,
+        confidence: doc.confidence,
+      });
+
+      for (const mediaId of doc.mediaIds) {
+        eventIdByMediaId.set(mediaId, doc._id.toString());
+      }
+    }
+
+    if (Array.isArray(orphanedEventIds) && orphanedEventIds.length > 0) {
+      await Event.updateMany(
+        { _id: { $in: orphanedEventIds }, userId, memSpaceId },
+        { orphaned: true }
+      );
+      // Orphaned is a soft flag in Mongo (kept for admin review, never
+      // deleted here) but the corresponding Neo4j Event node is no
+      // longer valid and should be pruned - see graph_sync.sync_memory_graph's
+      // removed_event_ids parameter.
+      removedEventIds.push(...orphanedEventIds);
+    }
+
+    // Synchronize the denormalized Memory.media[].eventId pointer -
+    // Event.mediaIds (just written above) remains the source of truth.
+    let mutated = false;
+    for (const item of memory.media || []) {
+      const newEventId = eventIdByMediaId.get(item.id) || null;
+      if (item.eventId !== newEventId) {
+        item.eventId = newEventId;
+        mutated = true;
+      }
+    }
+    if (mutated) {
+      await memory.save();
+    }
+
+    return res.json({ events: finalEvents, removedEventIds });
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
   }
 });
 

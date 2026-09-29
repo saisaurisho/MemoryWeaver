@@ -1,13 +1,108 @@
 import express from "express";
 import mongoose from "mongoose";
+import path from "path";
+import fs from "fs";
+import { Readable } from "stream";
+import { execFile } from "child_process";
+import { promisify } from "util";
+import os from "os";
+import crypto from "crypto";
+import { fileURLToPath } from "url";
 import Document from "../models/Document.js";
 import MemSpace from "../models/MemSpace.js";
 import Memory from "../models/Memory.js";
 import { protect } from "../middleware/auth.js";
 import { cloudinary } from "../middleware/upload.js";
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
 const router = express.Router();
 const STALE_PROCESSING_THRESHOLD_MS = 5 * 60 * 1000; // 5 minutes
+const execFileAsync = promisify(execFile);
+const PREVIEW_CACHE_DIR = path.resolve(__dirname, "..", ".document-preview-cache");
+const OFFICE_EXECUTABLES = process.platform === "win32"
+  ? ["soffice.exe", "C:\\Program Files\\LibreOffice\\program\\soffice.exe", "C:\\Program Files (x86)\\LibreOffice\\program\\soffice.exe"]
+  : ["soffice", "libreoffice"];
+
+function previewSourceVersion(document) {
+  // preview generation itself updates the document record, so updatedAt cannot
+  // participate here or every open would invalidate its own cache. Replacing a
+  // stored source changes its storage reference/public id (and normally size).
+  return crypto.createHash("sha256").update(`${document.url || ""}:${document.publicId || ""}:${document.size || 0}`).digest("hex");
+}
+
+async function findOfficeExecutable() {
+  for (const executable of OFFICE_EXECUTABLES) {
+    try {
+      await execFileAsync(executable, ["--version"], { timeout: 5000, windowsHide: true });
+      return executable;
+    } catch { /* try the next supported location */ }
+  }
+  return null;
+}
+
+async function readDocumentSource(document) {
+  if (document.url?.startsWith("http://") || document.url?.startsWith("https://")) {
+    const response = await fetch(document.url);
+    if (!response.ok) throw new Error("Failed to retrieve the source document from storage");
+    return Buffer.from(await response.arrayBuffer());
+  }
+  const uploadsRoot = path.resolve(__dirname, "..", "uploads");
+  const localFilePath = path.resolve(uploadsRoot, (document.url || "").replace(/^\/?uploads\/?/, ""));
+  if (!localFilePath.startsWith(uploadsRoot) || !fs.existsSync(localFilePath)) throw new Error("Source document file not found");
+  return fs.promises.readFile(localFilePath);
+}
+
+async function getOrCreatePdfPreview(document) {
+  const sourceVersion = previewSourceVersion(document);
+  if (document.preview?.status === "ready" && document.preview.sourceVersion === sourceVersion && document.preview.path && fs.existsSync(document.preview.path)) {
+    return document.preview.path;
+  }
+
+  const office = await findOfficeExecutable();
+  if (!office) {
+    const error = "LibreOffice is not installed on this server, so a faithful preview cannot be generated.";
+    await Document.updateOne({ _id: document._id }, { $set: { preview: { status: "failed", format: "pdf", sourceVersion, error } } });
+    const previewError = new Error(error);
+    previewError.status = 503;
+    throw previewError;
+  }
+
+  const extension = path.extname(document.name || "").toLowerCase() || ".bin";
+  const workDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "memoryweaver-preview-"));
+  try {
+    const inputPath = path.join(workDir, `source${extension}`);
+    await fs.promises.writeFile(inputPath, await readDocumentSource(document));
+    await execFileAsync(office, ["--headless", "--convert-to", "pdf", "--outdir", workDir, inputPath], { timeout: 120000, windowsHide: true });
+    const outputPath = path.join(workDir, "source.pdf");
+    if (!fs.existsSync(outputPath)) throw new Error("LibreOffice did not produce a PDF preview");
+    await fs.promises.mkdir(PREVIEW_CACHE_DIR, { recursive: true });
+    const cachePath = path.join(PREVIEW_CACHE_DIR, `${document._id}-${sourceVersion}.pdf`);
+    await fs.promises.copyFile(outputPath, cachePath);
+    await Document.updateOne({ _id: document._id }, { $set: { preview: { status: "ready", format: "pdf", path: cachePath, generatedAt: new Date(), sourceVersion } } });
+    return cachePath;
+  } catch (error) {
+    await Document.updateOne({ _id: document._id }, { $set: { preview: { status: "failed", format: "pdf", sourceVersion, error: error.message } } });
+    throw error;
+  } finally {
+    await fs.promises.rm(workDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+async function findAuthorizedDocument(req) {
+  const id = req.params.id;
+  const { memSpaceId } = req.query;
+  const filter = mongoose.isValidObjectId(id)
+    ? { $or: [{ _id: id }, { mediaId: id }], userId: req.user._id.toString() }
+    : { mediaId: id, userId: req.user._id.toString() };
+  const document = await Document.findOne(filter);
+  if (!document) return { status: 404, message: "Document not found" };
+  if (memSpaceId && document.memSpaceId !== memSpaceId.toString()) return { status: 403, message: "Document does not belong to the specified MemSpace" };
+  const space = await MemSpace.findOne({ _id: document.memSpaceId, userId: req.user._id.toString() }).select("_id").lean();
+  if (!space) return { status: 403, message: "You do not have access to this document's MemSpace" };
+  return { document };
+}
 
 async function triggerDocumentPipeline(documentId) {
   const triggerUrl = process.env.PYTHON_TRIGGER_URL || "http://127.0.0.1:6001";
@@ -140,15 +235,110 @@ router.get("/", protect, async (req, res) => {
 router.get("/:id", protect, async (req, res) => {
   try {
     const id = req.params.id;
+    const { memSpaceId } = req.query;
     const filter = mongoose.isValidObjectId(id)
       ? { $or: [{ _id: id }, { mediaId: id }], userId: req.user._id.toString() }
       : { mediaId: id, userId: req.user._id.toString() };
 
     const document = await Document.findOne(filter).populate("memoryId", "title").lean();
     if (!document) return res.status(404).json({ message: "Document not found" });
+
+    if (memSpaceId && document.memSpaceId !== memSpaceId.toString()) {
+      return res.status(403).json({ message: "Document does not belong to the specified MemSpace" });
+    }
+
+    const space = await MemSpace.findOne({ _id: document.memSpaceId, userId: req.user._id.toString() }).select("_id").lean();
+    if (!space) {
+      return res.status(403).json({ message: "You do not have access to this document's MemSpace" });
+    }
+
     return res.json({ ...document, memoryTitle: document.memoryId?.title, memoryId: document.memoryId?._id || document.memoryId });
   } catch (error) {
     return res.status(500).json({ message: "Failed to retrieve document" });
+  }
+});
+
+// Authenticated visual preview. Office files are converted once and the derived
+// PDF is cached locally; it never exposes a storage URL or filesystem path.
+router.get("/:id/preview", protect, async (req, res) => {
+  try {
+    const authorized = await findAuthorizedDocument(req);
+    if (!authorized.document) return res.status(authorized.status).json({ message: authorized.message });
+    const document = authorized.document;
+    const isPdf = document.mimeType?.toLowerCase().includes("pdf") || /\.pdf$/i.test(document.name || "");
+    if (isPdf) {
+      const bytes = await readDocumentSource(document);
+      res.set({ "Content-Type": "application/pdf", "Content-Disposition": "inline", "Cache-Control": "private, no-store" });
+      return res.send(bytes);
+    }
+    if (!/\.(docx?|pptx?|xlsx?)$/i.test(document.name || "")) return res.status(422).json({ message: "This format does not have a page preview" });
+    const previewPath = await getOrCreatePdfPreview(document);
+    res.set({ "Content-Type": "application/pdf", "Content-Disposition": "inline", "Cache-Control": "private, no-store" });
+    return fs.createReadStream(previewPath).pipe(res);
+  } catch (error) {
+    console.error("Document preview failed:", error.message);
+    return res.status(error.status || 500).json({ message: "MemoryWeaver couldn't render this document for preview." });
+  }
+});
+
+router.get("/:id/file", protect, async (req, res) => {
+  try {
+    const id = req.params.id;
+    const { memSpaceId } = req.query;
+    const filter = mongoose.isValidObjectId(id)
+      ? { $or: [{ _id: id }, { mediaId: id }], userId: req.user._id.toString() }
+      : { mediaId: id, userId: req.user._id.toString() };
+
+    const document = await Document.findOne(filter).lean();
+    if (!document) return res.status(404).json({ message: "Document not found" });
+
+    if (memSpaceId && document.memSpaceId !== memSpaceId.toString()) {
+      return res.status(403).json({ message: "Document does not belong to the specified MemSpace" });
+    }
+
+    const space = await MemSpace.findOne({ _id: document.memSpaceId, userId: req.user._id.toString() }).select("_id").lean();
+    if (!space) {
+      return res.status(403).json({ message: "You do not have access to this document's MemSpace" });
+    }
+
+    if (!document.url) {
+      return res.status(404).json({ message: "Document file URL not found" });
+    }
+
+    const mimeType = document.mimeType || "application/octet-stream";
+    const filename = document.name || "document";
+
+    res.setHeader("Content-Type", mimeType);
+    res.setHeader("Content-Disposition", `inline; filename="${encodeURIComponent(filename)}"`);
+    res.setHeader("Cache-Control", "private, no-cache, no-store, must-revalidate");
+
+    if (document.url.startsWith("http://") || document.url.startsWith("https://")) {
+      const fileResponse = await fetch(document.url);
+      if (!fileResponse.ok) {
+        return res.status(502).json({ message: "Failed to retrieve file from storage provider" });
+      }
+      const contentLength = fileResponse.headers.get("content-length");
+      if (contentLength) {
+        res.setHeader("Content-Length", contentLength);
+      }
+      return Readable.fromWeb(fileResponse.body).pipe(res);
+    }
+
+    // Local file fallback
+    const uploadsRoot = path.resolve(__dirname, "..", "uploads");
+    const relativePath = document.url.replace(/^\/?uploads\/?/, "");
+    const localFilePath = path.resolve(uploadsRoot, relativePath);
+
+    if (!localFilePath.startsWith(uploadsRoot) || !fs.existsSync(localFilePath)) {
+      return res.status(404).json({ message: "Local file not found" });
+    }
+
+    const stat = fs.statSync(localFilePath);
+    res.setHeader("Content-Length", stat.size);
+    return fs.createReadStream(localFilePath).pipe(res);
+  } catch (error) {
+    console.error("Document file streaming failed:", error);
+    return res.status(500).json({ message: "Failed to stream document file" });
   }
 });
 

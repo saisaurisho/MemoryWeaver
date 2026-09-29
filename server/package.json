@@ -12,6 +12,7 @@
     "backfill:documents": "node scripts/backfillDocuments.js"
   },
   "dependencies": {
+    "amqplib": "^2.0.1",
     "bcryptjs": "^2.4.3",
     "cloudinary": "^2.10.0",
     "cors": "^2.8.5",

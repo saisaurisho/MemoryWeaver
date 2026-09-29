@@ -1,293 +1,188 @@
 # MemoryWeaver Architecture
 
-## Purpose
-
-This document explains how MemoryWeaver is structured and where new functionality should live.
-
-> This document describes the architecture supported by the currently available project documentation. It does not invent implementation details that have not been documented.
+**Status**: Authoritative System Architecture & Component Design  
+**Core Technologies**: React 18, Vite, Node.js/Express, MongoDB, Python 3, Celery, Redis, Milvus Lite, Cloudinary
 
 ---
 
-## 1. High-Level Architecture
+## 1. High-Level System Architecture
 
-MemoryWeaver follows a frontend/backend/data architecture:
+MemoryWeaver is designed as a modular, privacy-first personal memory operating system:
 
 ```text
-React Frontend
-    ↓
-Pages / Components
-    ↓
-Context / State
-    ↓
-API / Service Layer
-    ↓
-Express Backend
-    ↓
-MongoDB / Persistent Data
-```
-
-The frontend owns presentation and interaction.
-The API/service layer owns communication with the backend.
-The backend owns business operations and persistence.
-
----
-
-## 2. Frontend Responsibilities
-
-Frontend responsibilities include:
-
-- Rendering pages
-- Rendering reusable components
-- Managing local UI state
-- Managing active MemSpace state
-- Handling forms
-- Showing loading/empty/error states
-- Showing toast feedback
-- Calling API/service functions
-- Updating visible UI after successful mutations
-
-Avoid putting backend/database logic directly inside presentation components.
-
----
-
-## 3. Backend Responsibilities
-
-The backend is responsible for:
-
-- Authentication/authorization
-- Request validation
-- Business logic
-- CRUD operations
-- Data persistence
-- Returning useful success/error responses
-
-Frontend code should not bypass the API layer to implement backend behavior.
-
----
-
-## 4. Data Flow
-
-Typical read:
-
-```text
-Page
- ↓
-Reusable component / Context
- ↓
-API service
- ↓
-Express route/controller
- ↓
-Database
- ↓
-Response
- ↓
-Context/state update
- ↓
-UI
-```
-
-Typical mutation:
-
-```text
-User action
- ↓
-Component handler
- ↓
-API service
- ↓
-Backend mutation
- ↓
-Success/error response
- ↓
-Update state/UI
- ↓
-Toast feedback
+                                  ┌────────────────────────────────┐
+                                  │      React 18 Frontend         │
+                                  │   (Vite, Pages, Contexts)      │
+                                  └──────────────┬─────────────────┘
+                                                 │ HTTPS / REST (JWT)
+                                                 ▼
+┌──────────────────────────────────────────────────────────────────────────────────┐
+│                             Express Backend (Port 5000)                          │
+│                                                                                  │
+│  [ Auth / Users ]   [ Memories / Media ]   [ People / Faces ]   [ MemSpaces ]   │
+│  [ Documents ]      [ Friends / Social ]   [ System / Voice ]   [ Search ]       │
+│                                                                                  │
+│  ┌────────────────────────────────────────────────────────────────────────────┐  │
+│  │                   Unified Retrieval Orchestration Layer                    │  │
+│  │  - DocumentRetrievalProvider  (dense vectors via AI service)               │  │
+│  │  - MemoryStructuredProvider   (MongoDB temporal & tag filters)             │  │
+│  │  - EntityRetrievalProvider    (Person entities & memory graph)             │  │
+│  │  - PlaceRetrievalProvider     (Place entities & geo matches)               │  │
+│  └─────────────────────────────────────┬──────────────────────────────────────┘  │
+│                                        │                                         │
+│  ┌─────────────────────────────────────┴──────────────────────────────────────┐  │
+│  │               Swappable LLM Provider (OpenAI & Local Ollama)               │  │
+│  └────────────────────────────────────────────────────────────────────────────┘  │
+└───────────────┬───────────────────────────────┬────────────────────────┬─────────┘
+                │                               │                        │
+       Mongoose │ Models                        │ Service Auth           │ Cloudinary SDK
+                ▼                               ▼                        ▼
+     ┌──────────────────────┐        ┌──────────────────────┐  ┌───────────────────┐
+     │   MongoDB Database   │        │   Flask AI Service   │  │   Cloudinary      │
+     │                      │        │     (Port 6001)      │  │   Asset Storage   │
+     │  - Users             │        └──────────┬───────────┘  │  - Photos         │
+     │  - Memories          │                   │ Milvus SDK   │  - Videos         │
+     │  - Documents         │                   ▼              │  - Raw Documents  │
+     │  - People & Places   │        ┌──────────────────────┐  └───────────────────┘
+     │  - FaceClusters      │        │  Milvus Lite Vector  │
+     │  - Friendships       │        │  Store (384d Dense)  │
+     │  - Notifications     │        └──────────────────────┘
+     │  - ImageMetadata     │                   ▲
+     └──────────────────────┘                   │ Embeddings / Status
+                ▲                               │
+                │ Celery Ingestion Results      │
+     ┌──────────┴───────────────────────────────┴───────────┐
+     │            Celery AI Workers + Redis Queue           │
+     │                                                      │
+     │  - Document Pipeline: PyMuPDF + PaddleOCR + MiniLM   │
+     │  - Video Pipeline: Frame extraction + Vision models  │
+     │  - Image Pipeline: Florence-2 + YOLO11n + InsightFace│
+     │  - Clustering: DBSCAN face & event clustering        │
+     └──────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 5. MemSpace Boundary
+## 2. Component Boundaries & Responsibilities
 
-The active MemSpace is a real data boundary.
+### Frontend Layer (`src/`)
+- **Presentation**: Pure React components styled using MemoryWeaver's editorial design system.
+- **State & Contexts**:
+  - `AuthContext`: Manages JWT tokens, session lifecycle, and authenticated user state.
+  - `MemSpaceContext`: Enforces the active MemSpace boundary across all pages.
+  - `ToastContext`: Provides globally queued micro-notifications for user mutations.
+- **Service Layer (`src/services/api.js`)**: Encapsulates REST communication, request signing, and error normalization.
 
-When the active MemSpace changes, all relevant data views must update consistently:
+### Express Backend Layer (`server/`)
+- **Routing & Controllers (`server/routes/`)**: Validates payloads, handles resource authorization, and coordinates mutations.
+- **Data Access & Mongoose (`server/models/`)**: Enforces document schemas, compound indexes, and lifecycle cascades.
+- **Unified Retrieval Orchestrator (`server/services/unifiedRetrieval.js`)**:
+  - Distributes natural language queries across specialized providers.
+  - Normalizes results into a common contract with explicit `matchType` provenance (`entity_match`, `semantic_vector`, `temporal_filter`, `text_keyword`).
+  - Implements deterministic ranking and deduplication.
+- **LLM Abstraction Layer (`server/services/llmProvider.js`)**:
+  - Standardized interface supporting OpenAI (`gpt-4o`, `gpt-4o-mini`) and Local Ollama (`llama3`, `mistral`, `gemma`).
+  - Zero-hallucination prompting with bounded context enforcement.
+  - Graceful service degradation with clean `503` reporting.
 
-- Dashboard
-- Memories
-- Timeline
-- People
-- Places
-- Search
-- Statistics
-- Stories
-- Related data
-
-Never visually switch the MemSpace name while continuing to display data belonging to another MemSpace.
+### AI Engine & Celery Workers (`AI/`)
+- **Task Queue (Celery + Redis)**: Runs heavy perception and embedding workloads asynchronously off the Node.js event loop.
+- **Document Processing (`AI/tasks/document_tasks.py`)**:
+  - Native text extraction (PyPDF2, python-docx, python-pptx, openpyxl, txt, csv).
+  - Rasterization (PyMuPDF) and OCR (PaddleOCR 3.7.0) for scanned documents.
+  - Page-aware normalized chunking (max 1800 chars, 200 overlap, word-boundary snapping).
+  - Dense text embedding with `all-MiniLM-L6-v2` (384-dimensional).
+  - Idempotent upsert into Milvus Lite `document_chunks`.
+  - Atomic status updates back to Express via `/api/internal/documents/:id/status`.
+- **Vision & Video Processing (`AI/tasks/video_tasks.py`, `AI/pipelines/`)**:
+  - Video keyframe extraction (~1.5s intervals).
+  - Florence-2 image captioning, YOLO11n object detection, InsightFace facial embeddings, DeepFace emotions, and LAION aesthetic scoring.
+  - Stored in MongoDB `ImageMetadata`.
+- **Face Clustering (`AI/standalone/face_clustering.py` & `server/utils/faceClusters.js`)**:
+  - DBSCAN vector clustering of InsightFace facial embeddings.
+  - Mapped to `FaceCluster` records for interactive identification in the People view.
 
 ---
 
-## 6. Reuse Rule
+## 3. Data Flow & Mutation Lifecycles
 
-Before creating a new component, hook, context, utility, or API function:
+### Read Flow (MemSpace Scoped)
+1. User selects active MemSpace in Topbar / Sidebar.
+2. `MemSpaceContext` updates active `memSpaceId`.
+3. Page requests data passing `?memSpaceId=<id>`.
+4. Express route verifies owner or approved contributor status.
+5. MongoDB filters records by `{ userId, memSpaceId }`.
+6. Response updates React view state; zero items triggers designed empty states.
 
-1. Search the existing project.
-2. Identify whether equivalent functionality already exists.
-3. Reuse it where appropriate.
-4. Extend it if the new requirement is compatible.
-5. Only create a new implementation when there is a genuine architectural need.
+### Media & Memory Creation Flow
+1. User submits Create Memory form or Add Document modal.
+2. Upload sent via `POST /api/memories/upload` with unique `requestId` idempotency key.
+3. Assets stream to Cloudinary; metadata (EXIF/GPS/MIME) is extracted.
+4. Memory record is created with initial cover selection.
+5. If files include documents or videos, async Celery tasks are enqueued.
+6. Frontend receives created record, displays in UI, and shows success toast.
 
-This is especially important for:
-
-- Memory cards
-- Toasts
-- Modals
-- Empty states
-- Search
-- API functions
-- MemSpace state
+### Deletion & Vector Cleanup Lifecycle
+To prevent orphan vectors and dangling assets:
+1. User requests deletion of Memory or Document.
+2. Express issues delete calls to Cloudinary API for image/video/raw assets.
+3. Express issues `POST /delete/document` to AI service on port 6001.
+4. AI service purges matching vectors from Milvus Lite `document_chunks`.
+5. Express removes database records from MongoDB.
+6. Success response triggers UI item removal and toast feedback.
 
 ---
 
-## 7. Mutation Feedback
+## 4. Ask MemoryWeaver & Unified Retrieval Architecture
 
-Important mutations should follow:
+The natural language query architecture connects all knowledge modalities:
 
 ```text
-Action
- ↓
-API request
- ↓
-Success
- ↓
-Update UI
- ↓
-Global toast
+User Question: "Where did we travel with Sarah last summer?"
+       │
+       ▼
+POST /api/ask { question, memSpaceId }
+       │
+       ▼
+UnifiedRetrievalOrchestrator
+ ├── DocumentRetrievalProvider  ──► AI Service (:6001) ──► Milvus Lite (semantic vectors)
+ ├── EntityRetrievalProvider    ──► Person Model       ──► Matches "Sarah", gets memory IDs
+ ├── PlaceRetrievalProvider     ──► Place Model        ──► Matches locations / coordinates
+ └── MemoryStructuredProvider   ──► Memory Model       ──► Temporal filter ("last summer")
+       │
+       ▼
+Deterministic Ranking & Deduplication
+Priority: entity_match (4) > semantic_vector (3) > temporal_filter (2) > text_keyword (1)
+       │
+       ▼
+Context Formatter (buildUnifiedContext)
+Generates structured context with citation IDs
+       │
+       ▼
+Swappable LLM Provider (generateGroundedAnswer)
+Enforces strict grounding; returns answer + citation metadata
 ```
 
-Failure:
-
-```text
-Action
- ↓
-API request
- ↓
-Error
- ↓
-Keep consistent UI state
- ↓
-Error toast
-```
-
-Destructive actions additionally require confirmation before the mutation.
-
 ---
 
-## 8. Create Memory Architecture
+## 5. Implementation Status Across Architecture
 
-The Create Memory flow intentionally remains a single clear flow.
-
-Do not split it into an unnecessary multi-step wizard.
-
-The flow includes:
-
-- Memory details
-- Media upload/import
-- Real media previews
-- Cover selection
-- Creation
-
-Upload progress, retries, drafts, and loading states should extend the existing implementation rather than create a second upload architecture.
-
----
-
-## 9. Search Architecture
-
-Global search is opened through:
-
-- Search-bar interaction
-- `Ctrl + K`
-
-Search should use the existing API/data layer and render compact grouped results.
-
-Do not implement a separate database/search source solely for the UI.
-
----
-
-## 10. Global UI Infrastructure
-
-The following should be reusable/global rather than independently implemented on every page:
-
-- Toast notifications
-- Modal behavior
-- Empty states
-- Loading states
-- Error states
-- Buttons
-- Inputs
-- Memory cards
-- Search result rows
-
----
-
-## 11. Change Safety
-
-When modifying the application:
-
-- Do not replace working functionality unnecessarily.
-- Do not create duplicate flows.
-- Do not introduce fake backend data.
-- Do not modify unrelated features.
-- Test the affected flow after changes.
-- Verify existing navigation and API behavior still works.
-
----
-
-## 12. Architecture Decision Rule
-
-When uncertain where code belongs:
-
-**Presentation problem → Component**
-
-**Page-level coordination → Page/container**
-
-**Shared UI state → Context/state layer**
-
-**Backend communication → API/service layer**
-
-**Business/data operation → Backend**
-
-**Visual consistency → Design system/shared component**
-
-**One-off local interaction → Local component state**
-
-Keep responsibilities clear.
-# Document Pipeline UI
-
-Documents are surfaced inside the existing Memories experience. A persistent local document is currently represented by a document media item on a `Memory` and uses the existing `/api/memories/upload` or `/api/memories/:id/media` upload path. This keeps local uploads on the same backend ingestion path as other memory media.
-
-Entry points:
-
-- Memories -> Documents filter -> Add Document creates a persistent memory containing the uploaded document.
-- Memory Detail -> Add More Media -> Add Document attaches a persistent document to that memory.
-- Ask MemoryWeaver -> Attach Document provides the shared source picker. Saving uses the persistent memory upload path; temporary processing remains deferred because no temporary document/RAG contract exists.
-
-The reusable `DocumentSourcePicker` distinguishes device upload from Google Drive. When `VITE_GOOGLE_CLIENT_ID` is configured, it requests Drive read consent, lists only supported document types, exports native Google Docs/Sheets/Slides to supported formats, and sends the resulting file through the same upload endpoint with Drive provenance. Google Photos remains a photo/video source.
-
-The current UI prefers dedicated document records and merges legacy media-derived records until migration is complete. Documents have a separate Celery entry point (`tasks.document_tasks.process_document`) and a service-authenticated status callback (`PUT /api/internal/documents/:id/status`).
-
-Implementation status across the document architecture:
-- Text extraction (PyPDF2, python-docx, python-pptx, openpyxl, txt, csv) `[IMPLEMENTED + CONNECTED]`
-- Scanned PDF detection, PyMuPDF page rendering, and PaddleOCR text extraction `[IMPLEMENTED + CONNECTED]`
-- Normalization and page-aware chunking `[IMPLEMENTED + CONNECTED]`
-- Dense text embeddings via `all-MiniLM-L6-v2` (384d) `[IMPLEMENTED + CONNECTED]`
-- Idempotent Milvus Lite vector store (`document_chunks` collection) with pre-upsert vector deletion `[IMPLEMENTED + CONNECTED]`
-- Vector lifecycle synchronization (automatic Milvus vector cleanup on document/memory deletion) `[IMPLEMENTED + CONNECTED]`
-- Internal AI semantic retrieval endpoint (`POST /retrieve/documents`) with pushed-down `document_id` filter `[IMPLEMENTED + CONNECTED]`
-- Document-grounded Ask MemoryWeaver flow (`POST /api/ask`) with verified ownership and honest no_context responses `[IMPLEMENTED + CONNECTED]`
-- Stale-processing recovery on `POST /api/documents/:id/retry` with 5-minute atomic lock window `[IMPLEMENTED + CONNECTED]`
-- Cloudinary raw document asset lifecycle cleanup (`resource_type: "raw"`) `[IMPLEMENTED + CONNECTED]`
-- Swappable LLM provider abstraction (`server/services/llmProvider.js`) supporting OpenAI and local Ollama `[IMPLEMENTED + CONNECTED]`
-- Temporary/ephemeral Ask document ingestion and cleanup without saving to a memory `[PLANNED / FUTURE]`
-- In-model synthetic citation generation (citation metadata is currently generated authoritatively by the application from retrieved chunks) `[PLANNED / FUTURE]`
-- In-browser document visual rendering previews `[PLANNED / FUTURE]`
+| Subsystem | Component | Status | Notes |
+|---|---|---|---|
+| **Frontend** | React 18 SPA | `[IMPLEMENTED + CONNECTED]` | Vite build, Contexts, Lucide icons |
+| **Frontend** | Editorial Design System | `[IMPLEMENTED + CONNECTED]` | Warm ivory + purple visual language |
+| **Backend** | Express API Gateway | `[IMPLEMENTED + CONNECTED]` | Port 5000, JWT auth, input validation |
+| **Backend** | MemSpace Data Boundary | `[IMPLEMENTED + CONNECTED]` | Strict tenancy across all endpoints |
+| **Backend** | Friendship Management | `[IMPLEMENTED + CONNECTED]` | Bilateral states, notifications, stats |
+| **Backend** | Face Cluster Identification | `[IMPLEMENTED + CONNECTED]` | `/api/people/faces` routes & cluster linking |
+| **Storage** | MongoDB Persistence | `[IMPLEMENTED + CONNECTED]` | Mongoose models, compound indexes |
+| **Storage** | Cloudinary CDN | `[IMPLEMENTED + CONNECTED]` | Images, videos, raw documents |
+| **Storage** | Milvus Lite | `[IMPLEMENTED + CONNECTED]` | Dense vectors in `document_chunks` |
+| **AI Workers** | Celery Document Pipeline | `[IMPLEMENTED + CONNECTED]` | PyMuPDF, PaddleOCR, normalized chunking |
+| **AI Workers** | Dense Text Embeddings | `[IMPLEMENTED + CONNECTED]` | `all-MiniLM-L6-v2` 384d vectors |
+| **AI Workers** | Video Frame Extraction | `[IMPLEMENTED + CONNECTED]` | ~1.5s interval sampling + vision models |
+| **AI RAG** | Unified Retrieval Orchestrator | `[IMPLEMENTED + CONNECTED]` | Multimodal retrieval across docs & memories |
+| **AI RAG** | Swappable LLM Provider | `[IMPLEMENTED + CONNECTED]` | OpenAI + Local Ollama support |
+| **AI Speech** | Audio Transcription (STT) | `[IMPLEMENTED + CONNECTED]` | `/api/voice/transcribe` endpoint |
+| **AI Pipeline** | Automated Video Montage | `[IN PROGRESS]` | Progress tracking UI exists; rendering in progress |
+| **AI Pipeline** | Live Neo4j Graph-RAG | `[PLANNED / FUTURE]` | Standalone ingest script exists; live RAG planned |

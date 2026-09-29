@@ -1,4 +1,9 @@
 import os
+import sys
+from pathlib import Path
+
+# Ensure AI directory is in Python path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from dotenv import load_dotenv
 from flask import Flask, jsonify, request
@@ -61,6 +66,22 @@ def delete_document_route():
         return jsonify({"message": f"Vector deletion failed: {error}"}), 500
 
 
+@app.route("/index/document", methods=["POST"])
+def index_document_route():
+    data = request.get_json(force=True)
+    document = data.get("document")
+    chunks = data.get("chunks", [])
+    if not document:
+        return jsonify({"message": "document is required"}), 400
+    try:
+        from vector_store.milvus_store import index_chunks
+
+        result = index_chunks(document, chunks)
+        return jsonify(result), 200
+    except Exception as error:
+        return jsonify({"message": f"Vector indexing failed: {error}"}), 500
+
+
 @app.route("/retrieve/documents", methods=["POST"])
 def retrieve_documents_route():
     data = request.get_json(force=True)
@@ -82,6 +103,27 @@ def retrieve_documents_route():
         })
     except Exception as error:
         return jsonify({"message": f"Document retrieval is unavailable: {error}"}), 503
+
+
+@app.route("/retrieve/images", methods=["POST"])
+def retrieve_images_route():
+    data = request.get_json(force=True)
+    query = data.get("query", "").strip()
+    user_id = data.get("user_id")
+    mem_space_id = data.get("mem_space_id")
+    if not query or not user_id or not mem_space_id:
+        return jsonify({"message": "query, user_id, and mem_space_id are required"}), 400
+    try:
+        from retrieval.image.image_retrieval import retrieve_images
+        results = retrieve_images(
+            refined_query=query,
+            user_id=user_id,
+            mem_space_id=mem_space_id,
+            limit=data.get("limit", 5),
+        )
+        return jsonify({"results": results})
+    except Exception as error:
+        return jsonify({"message": f"Image retrieval is unavailable: {error}"}), 503
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@ import {
   useState,
   useEffect,
   useCallback,
+  useMemo,
   useRef,
 } from "react";
 import { memspacesAPI, memoriesAPI } from "../services/api";
@@ -147,7 +148,7 @@ export function MemSpaceProvider({ children }) {
   );
 
   // ─── CRUD operations ───────────────────────────────────────────────────────
-  const createSpace = async (name, icon = "📁") => {
+  const createSpace = useCallback(async (name, icon = "📁") => {
     try {
       const response = await memspacesAPI.create({
         name,
@@ -171,9 +172,9 @@ export function MemSpaceProvider({ children }) {
       setActiveMemSpaceId(id);
       return id;
     }
-  };
+  }, [loadSpaces, setActiveMemSpaceId]);
 
-  const deleteSpace = async (id) => {
+  const deleteSpace = useCallback(async (id) => {
     try {
       await memspacesAPI.delete(id);
       const updatedSpaces = await memspacesAPI.list();
@@ -191,9 +192,9 @@ export function MemSpaceProvider({ children }) {
         setActiveMemSpaceId(remaining.length > 0 ? (remaining[0].id || remaining[0]._id) : null);
       }
     }
-  };
+  }, [activeMemSpaceId, memSpaces, setActiveMemSpaceId]);
 
-  const renameSpace = async (id, newName) => {
+  const renameSpace = useCallback(async (id, newName) => {
     try {
       await memspacesAPI.update(id, { name: newName, tags: [newName] });
       const updatedSpaces = await memspacesAPI.list();
@@ -207,9 +208,9 @@ export function MemSpaceProvider({ children }) {
         )
       );
     }
-  };
+  }, []);
 
-  const mergeSpaces = async (sourceId, targetId) => {
+  const mergeSpaces = useCallback(async (sourceId, targetId) => {
     if (sourceId === targetId) return 0;
     let updatedCount = 0;
     try {
@@ -226,28 +227,42 @@ export function MemSpaceProvider({ children }) {
       console.error("[MemSpaceContext] Failed to merge spaces:", err);
     }
     return updatedCount;
-  };
+  }, [activeMemSpaceId, loadSpaces, setActiveMemSpaceId]);
 
-  // ─── Context value ─────────────────────────────────────────────────────────
+  // ─── Context value (memoized) ─────────────────────────────────────────────
+  const contextValue = useMemo(() => ({
+    memSpaces,
+    activeMemSpace,
+    activeMemSpaceId: resolvedActiveMemSpaceId,
+    resolvedActiveMemSpaceId,
+    setActiveMemSpaceId,
+    createSpace,
+    deleteSpace,
+    renameSpace,
+    mergeSpaces,
+    filterMemory,
+    loadSpaces,
+    isLoading,
+    initState,   // "idle" | "loading" | "ready" | "error"
+    initError,   // string | null
+  }), [
+    memSpaces,
+    activeMemSpace,
+    resolvedActiveMemSpaceId,
+    setActiveMemSpaceId,
+    createSpace,
+    deleteSpace,
+    renameSpace,
+    mergeSpaces,
+    filterMemory,
+    loadSpaces,
+    isLoading,
+    initState,
+    initError,
+  ]);
+
   return (
-    <MemSpaceContext.Provider
-      value={{
-        memSpaces,
-        activeMemSpace,
-        activeMemSpaceId: resolvedActiveMemSpaceId,
-        resolvedActiveMemSpaceId,
-        setActiveMemSpaceId,
-        createSpace,
-        deleteSpace,
-        renameSpace,
-        mergeSpaces,
-        filterMemory,
-        loadSpaces,
-        isLoading,
-        initState,   // "idle" | "loading" | "ready" | "error"
-        initError,   // string | null
-      }}
-    >
+    <MemSpaceContext.Provider value={contextValue}>
       {children}
     </MemSpaceContext.Provider>
   );

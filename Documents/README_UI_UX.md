@@ -1,364 +1,161 @@
 # MemoryWeaver UI / UX README
 
-This document is the implementation-facing companion to `DESIGN_RULES.md`.
-
-Use it when building or modifying frontend components.
+**Status**: Authoritative Frontend Implementation & UX Contract  
+**Design Companion**: Complements `DESIGN_RULES.md`
 
 ---
 
 ## 1. Page-Level Hierarchy
 
-Every page should communicate a clear hierarchy:
-
+Every page should communicate a clear visual hierarchy:
 **Page identity → primary task → supporting information → secondary actions**
 
 Do not give every element the same visual weight.
 
 ---
 
-## 2. Dashboard
+## 2. Dashboard Experience
 
-### Primary area
-The creation/empty-state experience should make **Add Memory / Create Memory** the dominant action.
+### Primary Area
+The creation and empty-state experience makes **Add Memory / Create Memory** the dominant hero action.
 
 ### Stories / In Progress
-- Left side when paired with Overview.
-- Larger visual footprint.
-- Show meaningful empty state if nothing is active.
+- Positioned on the left when paired with the Overview card on desktop.
+- Allocated a larger visual footprint than statistics.
+- Displays an intentional empty state if no story or processing item is active.
 
 ### Overview
-- Right side of Stories/In Progress.
-- Compact statistics.
-- Four-card style is acceptable where space permits.
-- Statistics should support the dashboard rather than become the dashboard.
+- Positioned on the right side of Stories.
+- Compact four-card layout showing total memories, photos, tagged people, and active MemSpace.
+- Statistics support memory discovery rather than becoming a dense analytics dashboard.
 
 ### Recent Memories
-- Full-width section beneath the upper dashboard content.
-- Strong memory covers.
-- `View all` as a secondary action.
-- Empty state required when there are zero memories.
+- Full-width grid beneath upper dashboard cards.
+- Displays high-resolution memory covers, media count badges, and dates.
+- Secondary "View all" link in the section header.
+- Designed empty state when the space has zero memories.
 
 ---
 
-## 3. Memory Grid
+## 3. Memory Grid & Cards
 
-Each memory tile should communicate:
-
+Each memory tile communicates:
 **What is it? → Where did it come from? → How much media? → What can I do with it?**
 
-Recommended structure:
-
-- Cover image
-- Source/location badge
-- Media count
-- Memory status/category
-- Title
-- Supporting metadata
-- Favorite action
-- Archive/delete/context action
-
-Avoid excessive metadata on the card itself.
+### Card Structure
+- Aspect-ratio locked cover image (`object-fit: cover`).
+- Top badges: media count badge and source indicator (`device`, `google-photos`, `google-drive`).
+- Headline title with deep indigo typography.
+- Subhead / date / location row.
+- Hover action overlay: Favorite button, privacy access manager, and contextual menu (Edit, Archive, Delete).
 
 ---
 
-## 4. Memory Cover
+## 4. Memory Cover Fallbacks & Interactions
 
-### Preferred
-Use real media.
-
-### Fallback
-Use a branded MemoryWeaver visual fallback.
-
-### Never
-- broken `<img>` appearance
-- random stock image
-- fake memory content
-- generic empty gray rectangle
-
-### Cover interaction
-Hover can reveal:
-- quick actions
-- stronger overlay
-- subtle image movement
-
-Keep the effect restrained.
+- **Preferred**: Highest aesthetic-scoring photo or video poster.
+- **Fallback**: Designed MemoryWeaver branded visual gradient fallback; never a broken image icon or random stock photo.
+- **Hover**: Subtle elevation and gentle zoom (1.02x); actions become prominent.
 
 ---
 
-## 5. Create Memory
+## 5. One-Step Create Memory Flow
 
-The flow should remain simple.
-
-### Media
-Support:
-- drag & drop
-- browse
-- supported imports
-- real thumbnails
-- remove media
-- cover behavior
-
-### Form
-Use clear grouping:
-- Name/title
-- Description
-- Media
-- optional contextual metadata
-
-Required-field indicators must match the actual validation logic.
-
-### Submission
-While saving:
-- disable duplicate submission
-- show loading state
-- preserve entered data
-- return a clear success/error state
-
-After success:
-- close/reset appropriately
-- update the visible list/dashboard
-- show a success toast
+Creation remains a unified single step:
+- **Details**: Title, date, description, location, tags, and tagged people.
+- **Media**: Drag-and-drop zone, file browser, Google Drive picker, and Google Photos picker.
+- **Live Previews**: Removable thumbnail preview row with cover selection badge.
+- **Feedback**: Submission disables the button, displays a loading spinner, updates UI immediately upon success, and triggers a success toast.
 
 ---
 
-## 6. Search / Ctrl + K
+## 6. Global Search & Command Palette (`Ctrl + K`)
 
-### Open
-- Click global search
-- `Ctrl + K`
-
-### Empty
-Show a simple instruction such as:
-
-**Search your memories, places, and people**
-
-### Results
-Group logically:
-- Memories
-- Places
-- People
-- Events
-- Tags
-
-### No results
-Show:
-- search icon
-- `No results found`
-- concise suggestion to change the query
-
-Do not show a huge blank panel.
-
-### Keyboard
-- `Ctrl + K`: open
-- `Escape`: close
-- `ArrowUp/ArrowDown`: navigate results where supported
-- `Enter`: open selected result
+- **Trigger**: Search field in Topbar or `Ctrl + K` / `Cmd + K` keybinding.
+- **Surface**: Dark indigo translucent modal with frosted backdrop blur.
+- **Results**: Grouped into Memories, Places, People, and Tags.
+- **Keyboard Navigation**: `ArrowUp` / `ArrowDown` to navigate, `Enter` to open, `Escape` to close.
+- **Empty State**: Clear instructions and "No results found" feedback when queries yield no matches.
 
 ---
 
-## 7. Toasts
+## 7. Global Toast Notification System
 
-Use one global toast provider/system.
-
-### API concept
-
-A reusable API should support the equivalent of:
-
-```js
-toast.success("Memory created successfully");
-toast.error("Upload failed");
-toast.info("No changes made");
-toast.warning("Some files could not be imported");
-```
-
-Do not create separate toast markup inside every page.
-
-### Toast behavior
-- bottom-right desktop
-- safe bottom spacing
-- auto-dismiss
-- manual close
-- stacked/queued when necessary
-- compact width
-- no page blocking
+One global toast provider (`ToastContext`):
+- **Desktop**: Compact card anchored to the bottom-right.
+- **Mobile**: Anchored to bottom-center with safe margins.
+- **Timing**: Auto-dismisses after ~3.5 seconds; includes manual close button.
+- **Variants**: Success (green accent), Error (red accent), Warning (amber accent), Info (purple accent).
+- **Rule**: Destructive actions must never rely solely on a toast; they require prior confirmation.
 
 ---
 
-## 8. Modal
+## 8. Ask MemoryWeaver & AI Workspace UX
 
-Every modal should support:
+The AI conversational workspace answers natural language questions grounded in personal memories and documents:
 
-- close button
-- Escape
-- appropriate outside-click behavior
-- internal scroll
-- visible primary/secondary actions
-- validation
-- loading
-- success/error handling
+### Layout
+- Central conversational feed with conversational bubbles.
+- Persistent bottom input bar with speech-to-text mic, file attachment picker, and send button.
+- Top context bar displaying active MemSpace scope and attached document filter chip.
 
-Never allow a modal to extend beyond the viewport.
-
----
-
-## 9. Destructive Workflow
-
-For deletion:
-
-```text
-User clicks Delete
-        ↓
-Confirmation modal
-        ↓
-User confirms
-        ↓
-API request
-        ↓
-Success
-        ↓
-Update visible UI
-        ↓
-Toast: "Memory deleted successfully"
-```
-
-On failure:
-
-```text
-API request
-    ↓
-Error
-    ↓
-Keep item visible
-    ↓
-Toast: "Couldn't delete memory"
-```
+### Source & Citation Cards
+- **Grounded Responses**: Displays verified citation pills directly underneath answers.
+- **Document Citations**: Shows document icon, file name, and exact page span (`Trail_Map.pdf • Pages 1-2`).
+- **Memory Citations**: Shows bookmark icon, memory title, formatted date, location, and match type (`entity_match`, `temporal_filter`).
+- **Honest No-Context**: When evidence is missing, clearly indicates: *"I couldn't find enough information in your memories or documents to answer that."*
+- **Provider Status**: Safe indicator chip displays active model status (`Local Ollama: llama3` or `OpenAI: gpt-4o`).
 
 ---
 
-## 10. Empty State Pattern
+## 9. People & Face Cluster Identification UX
 
-Use this structure:
-
-```text
-[Icon / illustration]
-
-Title
-
-One short explanation
-
-[Primary CTA]
-
-[Optional secondary CTA]
-```
-
-Example:
-
-```text
-[Memory icon]
-
-No memories yet
-
-Start preserving your first moment in this MemSpace.
-
-[ + Add Memory ]
-```
+- **Gallery View**: Grid of identified people alongside AI-discovered face clusters (`GET /api/people/faces`).
+- **Cluster Card**: Circular face crop from InsightFace detection, face occurrence count, and memory count badge.
+- **Identification Modal**: Clicking an unidentified cluster opens a dialog to assign a name, relationship, and notes. Upon save, updates all associated memory tags and changes the badge to "Identified".
 
 ---
 
-## 11. Loading State Pattern
+## 10. Friendship & Social Management UX
 
-Prefer contextual language.
-
-Examples:
-
-- `Gathering memories...`
-- `Finding connections...`
-- `Loading your memories...`
-- `Finding places...`
-- `Writing your story...`
-
-Do not make every loading state look like the same generic spinner.
+- **Friend Action Button**:
+  - `Add Friend`: Purple primary button.
+  - `Request Sent`: Subtle outlined button with pending clock icon; clicking allows canceling request.
+  - `Accept / Reject`: Split button row for incoming requests.
+  - `Friends`: Outlined status with dropdown to unfriend.
+- **Friends Directory**: Cards display avatar, user handle, total photos count, total albums count, and date of most recent shared memory.
+- **Privacy Access Selector**: Memory detail view includes an access management modal allowing users to exclude specific friends from viewing private memories.
 
 ---
 
-## 12. Responsive Behavior
+## 11. Documents Filter & Document Card UX
 
-### Desktop
-Use whitespace and multi-column layouts.
-
-### Tablet
-Reduce columns before reducing readability.
-
-### Mobile
-Stack:
-- hero content
-- controls
-- cards
-- dashboard columns
-- search filters
-
-Primary CTAs should remain easy to reach.
+- **Filter Tab**: Memories page includes a "Documents" tab alongside Photos and Videos.
+- **Document Card**: Displays document type badge (PDF, DOCX, XLSX), file size, page count, and chunk count.
+- **Status Indicators**:
+  - `Ready`: Green subtle badge.
+  - `Processing`: Pulsing lavender badge with extraction stage.
+  - `Failed`: Amber badge with a "Retry" button that triggers atomic recovery.
+- **Attachment Picker (`DocumentSourcePicker`)**: Distinguishes device file upload from Google Drive import.
 
 ---
 
-## 13. Component Reuse
+## 12. Voice Dictation UX
 
-Prefer shared components for:
-
-- Buttons
-- Cards
-- Inputs
-- Modal
-- Toast
-- EmptyState
-- LoadingState
-- ErrorState
-- MemoryCard
-- SearchResult
-- Avatar
-- Badge
-- Dropdown
-
-Do not create near-identical page-specific versions.
+- **Dictation Button**: Microphone icon in the Ask input bar and Memory creation form.
+- **Active State**: Pulsing red indicator with elapsed recording timer.
+- **Feedback**: Immediate speech-to-text transcription populates the input field seamlessly.
 
 ---
 
-## 14. Visual Consistency Checklist
+## 13. Visual Consistency Checklist
 
-Before considering a component finished, check:
-
-- [ ] correct palette
-- [ ] correct radius
-- [ ] correct typography
-- [ ] correct spacing
-- [ ] hover state
-- [ ] active state
-- [ ] focus state
-- [ ] disabled state
-- [ ] loading state where applicable
-- [ ] empty state where applicable
-- [ ] error state where applicable
-- [ ] responsive behavior
-- [ ] no horizontal overflow
-- [ ] no accidental clipping
-- [ ] no fake user data
-- [ ] toast feedback for meaningful mutations
-
----
-
-## 15. Do Not Regress Existing Functionality
-
-Visual changes must not break:
-
-- working media previews
-- memory cover behavior
-- search
-- `Ctrl + K`
-- MemSpace selection
-- real API data
-- memory creation
-- memory deletion
-- existing navigation
-- responsive behavior
-
-When a feature already works, improve its presentation without replacing its working behavior unnecessarily.
+Before concluding work on any frontend component, verify:
+- [ ] Correct ivory + purple color tokens used.
+- [ ] 12–24px border radiuses applied consistently.
+- [ ] Serif display typography for major headers; sans-serif for UI.
+- [ ] Complete UI state support: Loading, Populated, Empty, Error.
+- [ ] Hover, active, and visible keyboard focus states.
+- [ ] Responsive behavior checked on desktop, tablet, and mobile.
+- [ ] Zero simulated or fake user data rendered.
+- [ ] Meaningful mutations trigger global toast feedback.

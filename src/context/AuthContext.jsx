@@ -71,7 +71,9 @@ export function AuthProvider({ children }) {
         try {
           const saved = localStorage.getItem("mw-user");
           if (saved) setUser(JSON.parse(saved));
-        } catch {}
+        } catch (err) {
+          console.warn("[AuthContext] Failed to parse cached user from localStorage:", err);
+        }
         refreshUser();
       } else {
         setUser(null);

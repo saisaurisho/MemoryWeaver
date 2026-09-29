@@ -1,14 +1,16 @@
 import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate, Link, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Sparkles, Clock3, UsersRound, Image, Trash2, Lock, Loader2, X, Upload, AlertCircle, Check, Info, Plus, MapPin, ShieldOff, FileImage, Video, Music, FileText, Archive, Play } from "lucide-react";
+import { ArrowLeft, Sparkles, Clock3, UsersRound, Image, Trash2, Lock, Loader2, X, Upload, AlertCircle, Check, Info, Plus, MapPin, ShieldOff, FileImage, Video, Music, FileText, Archive, Play, Eye } from "lucide-react";
 import AppLayout from "../components/layout/AppLayout";
 import TimelineEvent from "../components/memory/TimelineEvent";
 import Lightbox from "../components/common/Lightbox";
 import ManageAccessModal from "../components/memory/ManageAccessModal";
 import { memoriesAPI, peopleAPI, authAPI, documentsAPI } from "../services/api";
 import { useMemSpace } from "../context/MemSpaceContext";
+import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import DocumentImportModal from "../components/documents/DocumentImportModal";
+import DocumentPreviewModal from "../components/documents/DocumentPreviewModal";
 import { formatFileSize, getDocumentStatus } from "../utils/documents";
 import {
   getMediaKind,
@@ -52,6 +54,7 @@ function MemoryDetailPage() {
   const [searchParams] = useSearchParams();
   const addMediaInputRef = useRef(null);
   const { activeMemSpaceId } = useMemSpace();
+  const { user } = useAuth();
   const { success, error: toastError } = useToast();
 
   const [memory, setMemory] = useState(null);
@@ -74,6 +77,8 @@ function MemoryDetailPage() {
   const [showDocumentImport, setShowDocumentImport] = useState(false);
   const [documentDetail, setDocumentDetail] = useState(null);
   const [isRetryingDocument, setIsRetryingDocument] = useState(false);
+  const [previewDocumentId, setPreviewDocumentId] = useState(null);
+  const [previewInitialDoc, setPreviewInitialDoc] = useState(null);
 
   useEffect(() => {
     addMediaFilesRef.current = addMediaFiles;
@@ -85,13 +90,13 @@ function MemoryDetailPage() {
     if (!documentId || !["uploaded", "processing"].includes(status)) return undefined;
     const interval = setInterval(async () => {
       try {
-        setDocumentDetail(await documentsAPI.get(documentId));
+        setDocumentDetail(await documentsAPI.get(documentId, activeMemSpaceId || memory?.memSpaceId));
       } catch (documentError) {
         console.warn("Document status refresh unavailable.", documentError);
       }
     }, 5000);
     return () => clearInterval(interval);
-  }, [documentDetail?.status, searchParams]);
+  }, [documentDetail?.status, searchParams, activeMemSpaceId, memory?.memSpaceId]);
 
   useEffect(() => {
     return () => revokeObjectUrls(addMediaFilesRef.current);
@@ -101,8 +106,8 @@ function MemoryDetailPage() {
     const fetchMemoryData = async () => {
       try {
         setLoading(true);
-        const profile = await authAPI.getProfile();
-        setCurrentUserId(profile.user.id);
+        const uid = user?._id || user?.id;
+        if (uid) setCurrentUserId(uid);
 
         const data = await memoriesAPI.get(id);
         const normalized = normalizeMemoryRecord({ ...data, id: data._id });
@@ -110,10 +115,14 @@ function MemoryDetailPage() {
         const documentId = searchParams.get("document");
         if (documentId) {
           try {
-            setDocumentDetail(await documentsAPI.get(documentId));
+            const fetched = await documentsAPI.get(documentId, data.memSpaceId);
+            setDocumentDetail(fetched);
+            setPreviewDocumentId(documentId);
+            setPreviewInitialDoc(fetched);
           } catch (documentError) {
             console.warn("Dedicated document detail unavailable; using memory media fallback.", documentError);
             setDocumentDetail(null);
+            setPreviewDocumentId(documentId);
           }
         } else {
           setDocumentDetail(null);
@@ -528,10 +537,39 @@ function MemoryDetailPage() {
           {documentView.source && <MetaRow label="Source" value={documentView.source === "google_drive" ? "Google Drive" : "Device upload"} />}
           <MetaRow label="Status" value={getDocumentStatus(documentView.status || documentView.processingStatus)} />
           {documentView.processingError && <p style={{ color: "#b42318", fontSize: "13px", margin: "14px 0 0" }}>{documentView.processingError}</p>}
-          <p style={{ color: "var(--text-muted)", fontSize: "13px", margin: "14px 0" }}>Preview and extracted content will appear here when the document backend provides them.</p>
-          {documentView.status === "failed" && documentDetail && <button type="button" className="secondary-button compact" onClick={handleRetryDocument} disabled={isRetryingDocument}><Loader2 size={14} className={isRetryingDocument ? "spin" : ""} /> {isRetryingDocument ? "Retrying…" : "Retry processing"}</button>}
-          <button type="button" className="primary-button compact" onClick={() => navigate(`/ask-memoryweaver?document=${documentView._id || documentView.id}`)}><Sparkles size={14} /> Ask MemoryWeaver</button>
-      </div>
+          <div style={{ display: "flex", gap: "10px", marginTop: "16px", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="primary-button compact"
+              onClick={() => {
+                setPreviewDocumentId(documentView._id || documentView.id);
+                setPreviewInitialDoc(documentDetail || null);
+              }}
+              style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
+            >
+              <Eye size={14} /> Preview Document
+            </button>
+            {documentView.status === "failed" && documentDetail && (
+              <button
+                type="button"
+                className="secondary-button compact"
+                onClick={handleRetryDocument}
+                disabled={isRetryingDocument}
+                style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
+              >
+                <Loader2 size={14} className={isRetryingDocument ? "spin" : ""} /> {isRetryingDocument ? "Retrying…" : "Retry processing"}
+              </button>
+            )}
+            <button
+              type="button"
+              className="secondary-button compact"
+              onClick={() => navigate(`/ask-memoryweaver?document=${documentView._id || documentView.id}`)}
+              style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
+            >
+              <Sparkles size={14} /> Ask MemoryWeaver
+            </button>
+          </div>
+        </div>
       )}
 
       <DocumentImportModal isOpen={showDocumentImport} onClose={() => setShowDocumentImport(false)} memoryId={id} onSaved={async (updated) => setMemory(normalizeMemoryRecord({ ...updated, id: updated._id || updated.id }))} />
@@ -590,8 +628,14 @@ function MemoryDetailPage() {
           {memory.timeline?.length > 0 ? (
             memory.timeline.map((event, idx) => (
               <TimelineEvent key={idx} event={event} onMediaClick={media => {
-                const foundIdx = allMedia.findIndex(m => m.id === media.id);
-                setSelectedIndex(foundIdx !== -1 ? foundIdx : null);
+                const kind = getMediaKind(media);
+                if (kind === "document") {
+                  setPreviewDocumentId(media.documentId || media.id);
+                  setPreviewInitialDoc(media);
+                } else {
+                  const foundIdx = allMedia.findIndex(m => m.id === media.id);
+                  setSelectedIndex(foundIdx !== -1 ? foundIdx : null);
+                }
               }} />
             ))
           ) : (
@@ -616,7 +660,14 @@ function MemoryDetailPage() {
                 return (
                   <div key={media.id || media._id}
                     style={{ position: "relative", aspectRatio: "1", borderRadius: "10px", overflow: "hidden", cursor: "pointer", border: "1px solid var(--border-color)", background: "var(--bg-tertiary)" }}
-                    onClick={() => setSelectedIndex(idx)}
+                    onClick={() => {
+                      if (kind === "document") {
+                        setPreviewDocumentId(media.documentId || media.id);
+                        setPreviewInitialDoc(media);
+                      } else {
+                        setSelectedIndex(idx);
+                      }
+                    }}
                   >
                     {kind === "image" && hasUrl ? (
                       <img
@@ -801,7 +852,29 @@ function MemoryDetailPage() {
         allItems={allMedia}
         onThumbnailClick={setSelectedIndex}
         aiMetadataMap={aiMetadataMap}
+        onOpenDocumentPreview={(docItem) => {
+          setSelectedIndex(null);
+          setPreviewDocumentId(docItem.documentId || docItem.id);
+          setPreviewInitialDoc(docItem);
+        }}
       />
+
+      {previewDocumentId && (
+        <DocumentPreviewModal
+          documentId={previewDocumentId}
+          memSpaceId={memory?.memSpaceId}
+          initialDocument={previewInitialDoc}
+          onClose={() => {
+            setPreviewDocumentId(null);
+            setPreviewInitialDoc(null);
+            if (searchParams.get("document")) {
+              const nextParams = new URLSearchParams(searchParams);
+              nextParams.delete("document");
+              navigate({ search: nextParams.toString() }, { replace: true });
+            }
+          }}
+        />
+      )}
 
       {showAccessModal && (
         <ManageAccessModal memoryId={memory.id} onClose={() => setShowAccessModal(false)} />

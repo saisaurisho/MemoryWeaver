@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { Plus, FolderOpen, Image, UsersRound, MapPin, Clock, Trash2, ArrowRight, Image as ImageIcon, Sparkles, Lock } from "lucide-react";
 import AppLayout from "../components/layout/AppLayout";
@@ -7,7 +7,7 @@ import AddMemoryModal from "../components/common/AddMemoryModal";
 import { normalizeMemoryRecord, isMemoryReady } from "../utils/media";
 import { useMemSpace } from "../context/MemSpaceContext";
 import { useToast } from "../context/ToastContext";
-import { memoriesAPI, authAPI } from "../services/api";
+import { memoriesAPI, documentsAPI, authAPI } from "../services/api";
 import ctaBackground from "../assets/CTA_Background.png";
 
 // IndexedDB helpers for draft file deletion
@@ -53,6 +53,7 @@ function DashboardPage() {
   const [statsLoading, setStatsLoading] = useState(false);
   const [drafts, setDrafts] = useState([]);
   const [backendInProgress, setBackendInProgress] = useState([]);
+  const [inProgressDocuments, setInProgressDocuments] = useState([]);
   const [selectedDraft, setSelectedDraft] = useState(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [draftToDelete, setDraftToDelete] = useState(null);
@@ -119,6 +120,15 @@ function DashboardPage() {
         const inProgressMemories = filtered.filter(m => !isMemoryReady(m));
         setMemories(readyMemories);
         setBackendInProgress(inProgressMemories);
+
+        try {
+          const docData = await documentsAPI.list(resolvedActiveMemSpaceId);
+          if (!cancelled && Array.isArray(docData)) {
+            setInProgressDocuments(docData.filter(d => ["uploaded", "processing"].includes(d.status)));
+          }
+        } catch {
+          // Documents optional fallback
+        }
       } catch (err) {
         if (cancelled) return;
         console.error("Failed to fetch memories for dashboard", err);
@@ -134,40 +144,40 @@ function DashboardPage() {
   }, [resolvedActiveMemSpaceId, initState]);
 
 
-  useEffect(() => {
-    const fetchStats = async () => {
-      if (!resolvedActiveMemSpaceId) {
-        setStats(null);
-        return;
-      }
+  const backendInProgressRef = useRef(backendInProgress);
+  useEffect(() => { backendInProgressRef.current = backendInProgress; }, [backendInProgress]);
 
-      try {
-        setStatsLoading(true);
-        const data = await authAPI.getStatistics(resolvedActiveMemSpaceId);
-        // Map API response to match expected field names
-        setStats({
-          memories: data?.totalMemories || 0,
-          media: data?.totalMediaFiles || 0,
-          people: data?.totalPeople || 0,
-          places: data?.totalPlaces || 0
-        });
-      } catch (err) {
-        console.error("Failed to fetch statistics", err);
-        // Set default stats if API fails - calculate from actual memories
-        const mediaCount = memories.reduce((acc, m) => acc + (m.mediaCount || 0), 0);
-        const peopleCount = memories.reduce((acc, m) => acc + (m.peopleIds?.length || 0), 0);
-        setStats({
-          memories: memories.length,
-          media: mediaCount,
-          people: peopleCount,
-          places: 0 // Would need additional data
-        });
-      } finally {
-        setStatsLoading(false);
-      }
-    };
-    fetchStats();
-  }, [resolvedActiveMemSpaceId, memories]);
+  const inProgressDocsRef = useRef(inProgressDocuments);
+  useEffect(() => { inProgressDocsRef.current = inProgressDocuments; }, [inProgressDocuments]);
+
+  const fetchStats = useCallback(async (spaceId = resolvedActiveMemSpaceId) => {
+    if (!spaceId) {
+      setStats(null);
+      return;
+    }
+
+    try {
+      setStatsLoading(true);
+      const data = await authAPI.getStatistics(spaceId);
+      // Map API response to match expected field names
+      setStats({
+        memories: data?.totalMemories || 0,
+        media: data?.totalMediaFiles || 0,
+        people: data?.totalPeople || 0,
+        places: data?.totalPlaces || 0
+      });
+    } catch (err) {
+      console.error("Failed to fetch statistics", err);
+      // Fallback: keep previous stats or empty counts
+      setStats(prev => prev || { memories: 0, media: 0, people: 0, places: 0 });
+    } finally {
+      setStatsLoading(false);
+    }
+  }, [resolvedActiveMemSpaceId]);
+
+  useEffect(() => {
+    fetchStats(resolvedActiveMemSpaceId);
+  }, [resolvedActiveMemSpaceId, fetchStats]);
 
   // Load drafts from localStorage
   useEffect(() => {
@@ -191,29 +201,55 @@ function DashboardPage() {
     return () => window.removeEventListener('mw-draft-changed', handleDraftChange);
   }, []);
 
-  // Poll in-progress memories until they complete processing and become ready
+  // Poll in-progress memories and documents until they complete processing and become ready
   useEffect(() => {
-    const hasActiveProcessing = backendInProgress.some(
-      (memory) => !["Ready", "Failed"].includes(memory.status)
-    );
-    if (!hasActiveProcessing || !resolvedActiveMemSpaceId) return;
+    if (!resolvedActiveMemSpaceId) return;
 
     const interval = setInterval(async () => {
+      const hasActiveMemories = backendInProgressRef.current.some(
+        (memory) => !["Ready", "Failed"].includes(memory.status)
+      );
+      const hasActiveDocs = inProgressDocsRef.current.some(
+        (doc) => ["uploaded", "processing"].includes(doc.status)
+      );
+      if (!hasActiveMemories && !hasActiveDocs) return;
+
       try {
         const data = await memoriesAPI.list(resolvedActiveMemSpaceId);
         const normalized = data.map((m) => ({ ...m, id: m._id }));
         const filtered = normalized.filter(filterMemoryRef.current);
         const readyMemories = filtered.filter(m => isMemoryReady(m));
         const inProgressMemories = filtered.filter(m => !isMemoryReady(m));
-        setMemories(readyMemories);
-        setBackendInProgress(inProgressMemories);
+
+        // Only update state if count or statuses have actually changed
+        setBackendInProgress(prev => {
+          const prevKey = prev.map(m => `${m.id || m._id}:${m.status}:${m.pipelineProgress?.overallProgress || 0}`).join('|');
+          const nextKey = inProgressMemories.map(m => `${m.id || m._id}:${m.status}:${m.pipelineProgress?.overallProgress || 0}`).join('|');
+          if (prevKey !== nextKey) {
+            // Also update ready memories and stats if an item completed
+            setMemories(readyMemories);
+            fetchStats(resolvedActiveMemSpaceId);
+            return inProgressMemories;
+          }
+          return prev;
+        });
+
+        const docData = await documentsAPI.list(resolvedActiveMemSpaceId).catch(() => []);
+        if (Array.isArray(docData)) {
+          const nextDocs = docData.filter(d => ["uploaded", "processing"].includes(d.status));
+          setInProgressDocuments(prev => {
+            const prevKey = prev.map(d => `${d._id || d.id}:${d.status}`).join('|');
+            const nextKey = nextDocs.map(d => `${d._id || d.id}:${d.status}`).join('|');
+            return prevKey !== nextKey ? nextDocs : prev;
+          });
+        }
       } catch (err) {
-        console.error("Failed to poll in-progress memories:", err);
+        console.error("Failed to poll in-progress items:", err);
       }
     }, 3000);
 
     return () => clearInterval(interval);
-  }, [backendInProgress, resolvedActiveMemSpaceId]);
+  }, [resolvedActiveMemSpaceId, fetchStats]);
 
   const handleAddMemory = (newMemory) => {
     const normalized = normalizeMemoryRecord({ ...newMemory, id: newMemory._id || newMemory.id });
@@ -801,55 +837,35 @@ function DashboardPage() {
 
                   {/* Backend In-Progress Memories */}
                   {backendInProgress.map((item) => {
-                    const renderStepProgress = (status) => {
-                      const steps = [
-                        { key: "Creating", label: "Uploading Media" },
-                        { key: "Processing", label: "Processing Media" },
-                        { key: "GeneratingPreviews", label: "Generating Previews" },
-                        { key: "BuildingTimeline", label: "Building Timeline" }
-                      ];
-                      const statusOrder = ["Creating", "Processing", "GeneratingPreviews", "BuildingTimeline", "Ready", "Failed"];
-                      const currentIndex = statusOrder.indexOf(status);
+                    const mediaStages = [
+                      { key: "uploading", label: "Uploading" },
+                      { key: "processing", label: "Processing" },
+                      { key: "ai_analysis", label: "AI Analysis" },
+                      { key: "memory_creation", label: "Memory Creation" },
+                      { key: "rag_indexing", label: "RAG Indexing" },
+                      { key: "completed", label: "Completed" },
+                    ];
 
-                      return (
-                        <div style={{ display: "flex", flexDirection: "column", gap: "4px", marginTop: "8px", borderTop: "1px dashed var(--border-color-subtle)", paddingTop: "8px" }}>
-                          {steps.map((step, idx) => {
-                            let symbol = "○";
-                            let color = "var(--text-muted)";
-                            let fontWeight = "400";
-
-                            if (status === "Failed") {
-                              symbol = "✗";
-                              color = "#ef4444";
-                            } else if (idx < currentIndex) {
-                              symbol = "✓";
-                              color = "#22c55e";
-                              fontWeight = "600";
-                            } else if (idx === currentIndex) {
-                              symbol = "●";
-                              color = "var(--accent-primary)";
-                              fontWeight = "700";
-                            }
-
-                            return (
-                              <div key={step.key} style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "0.78rem", color }}>
-                                <span style={{ fontWeight: "bold", width: "12px", display: "inline-block", textAlign: "center" }}>{symbol}</span>
-                                <span style={{ fontWeight }}>{step.label}</span>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      );
-                    };
+                    const currentStage = item.pipelineProgress?.stage || (
+                      item.status === "Ready" ? "completed" :
+                      item.status === "BuildingTimeline" ? "rag_indexing" :
+                      item.status === "GeneratingPreviews" ? "memory_creation" :
+                      item.status === "Processing" ? "processing" :
+                      "uploading"
+                    );
+                    const failedStage = item.pipelineProgress?.failedStage || (item.status === "Failed" ? "processing" : null);
+                    const stageKeys = mediaStages.map(s => s.key);
+                    const currentIndex = stageKeys.indexOf(currentStage);
+                    const failedIndex = failedStage ? stageKeys.indexOf(failedStage) : -1;
 
                     return (
                       <div
                         key={item.id}
                         onClick={() => {
                           if (item.status === "Failed") {
-                            success("This memory failed to process: " + (item.processingError || "Unknown error"));
+                            success("This memory failed to process: " + (item.pipelineProgress?.message || item.processingError || "Unknown error"));
                           } else {
-                            success(`Memory "${item.title}" is processing: ${item.status || "Processing"}...`);
+                            success(`Memory "${item.title}" is processing: ${item.pipelineProgress?.message || item.status || "Processing"}...`);
                           }
                         }}
                         style={{
@@ -920,10 +936,63 @@ function DashboardPage() {
                             <span>{item.mediaCount || 0} file{item.mediaCount !== 1 ? "s" : ""}</span>
                             <span>•</span>
                             <span style={{ color: item.status === "Failed" ? "#ef4444" : "var(--accent-primary)", fontWeight: "600" }}>
-                              {item.status === "Failed" ? "Failed" : (item.status || "Processing")}
+                              {item.status === "Failed" ? "Failed" : (item.pipelineProgress?.stage ? item.pipelineProgress.stage.replace(/_/g, " ").toUpperCase() : (item.status || "Processing"))}
                             </span>
+                            {item.pipelineProgress?.overallProgress > 0 && (
+                              <>
+                                <span>•</span>
+                                <span style={{ color: "var(--text-muted)" }}>{item.pipelineProgress.overallProgress}%</span>
+                              </>
+                            )}
                           </div>
-                          {renderStepProgress(item.status)}
+
+                          {/* Media Real Pipeline Stages */}
+                          <div style={{ display: "flex", flexDirection: "column", gap: "4px", marginTop: "8px", borderTop: "1px dashed var(--border-color-subtle)", paddingTop: "8px" }}>
+                            {mediaStages.map((step, idx) => {
+                              let symbol = "○";
+                              let color = "var(--text-muted)";
+                              let fontWeight = "400";
+
+                              if (item.status === "Failed") {
+                                if (idx < failedIndex) {
+                                  symbol = "✓";
+                                  color = "#22c55e";
+                                  fontWeight = "600";
+                                } else if (idx === failedIndex) {
+                                  symbol = "✗";
+                                  color = "#ef4444";
+                                  fontWeight = "700";
+                                } else {
+                                  symbol = "○";
+                                  color = "var(--text-muted)";
+                                }
+                              } else if (item.status === "Ready" || currentStage === "completed") {
+                                symbol = "✓";
+                                color = "#22c55e";
+                                fontWeight = "600";
+                              } else if (idx < currentIndex) {
+                                symbol = "✓";
+                                color = "#22c55e";
+                                fontWeight = "600";
+                              } else if (idx === currentIndex) {
+                                symbol = "●";
+                                color = "var(--accent-primary)";
+                                fontWeight = "700";
+                              }
+
+                              return (
+                                <div key={step.key} style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "0.78rem", color }}>
+                                  <span style={{ fontWeight: "bold", width: "12px", display: "inline-block", textAlign: "center" }}>{symbol}</span>
+                                  <span style={{ fontWeight }}>{step.label}</span>
+                                </div>
+                              );
+                            })}
+                            {item.pipelineProgress?.message && (
+                              <div style={{ fontSize: "0.74rem", color: item.status === "Failed" ? "#ef4444" : "var(--text-secondary)", marginTop: "4px", fontStyle: "italic" }}>
+                                {item.pipelineProgress.message}
+                              </div>
+                            )}
+                          </div>
                         </div>
                         <button
                           onClick={(e) => {
@@ -951,6 +1020,156 @@ function DashboardPage() {
                         >
                           <Trash2 size={16} strokeWidth={2} />
                         </button>
+                      </div>
+                    );
+                  })}
+
+                  {/* Backend In-Progress Documents */}
+                  {inProgressDocuments.map((doc) => {
+                    const docStages = [
+                      { key: "uploading", label: "Uploading" },
+                      { key: "extraction_ocr", label: "Extraction / OCR" },
+                      { key: "chunking", label: "Chunking" },
+                      { key: "embedding", label: "Embedding" },
+                      { key: "rag_indexing", label: "RAG Indexing" },
+                      { key: "ready", label: "Ready" },
+                    ];
+
+                    let currentStage = "uploading";
+                    if (doc.status === "ready") currentStage = "ready";
+                    else if (doc.indexStatus === "processing") currentStage = "rag_indexing";
+                    else if (doc.embeddingStatus === "processing") currentStage = "embedding";
+                    else if (doc.chunkingStatus === "processing") currentStage = "chunking";
+                    else if (doc.extractionStatus === "processing" || doc.ocrStatus === "processing") currentStage = "extraction_ocr";
+                    else if (doc.status === "processing") currentStage = "extraction_ocr";
+
+                    let failedStage = null;
+                    if (doc.status === "failed") {
+                      if (doc.indexStatus === "failed") failedStage = "rag_indexing";
+                      else if (doc.embeddingStatus === "failed") failedStage = "embedding";
+                      else if (doc.chunkingStatus === "failed") failedStage = "chunking";
+                      else if (doc.extractionStatus === "failed") failedStage = "extraction_ocr";
+                      else failedStage = "extraction_ocr";
+                    }
+
+                    const stageKeys = docStages.map(s => s.key);
+                    const currentIndex = stageKeys.indexOf(currentStage);
+                    const failedIndex = failedStage ? stageKeys.indexOf(failedStage) : -1;
+
+                    return (
+                      <div
+                        key={doc._id || doc.id}
+                        onClick={() => success(`Document "${doc.name}" status: ${doc.status}`)}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "16px",
+                          padding: "16px",
+                          background: "var(--bg-tertiary)",
+                          border: "1px solid var(--border-color)",
+                          borderRadius: "12px",
+                          cursor: "pointer",
+                          transition: "all 0.2s ease"
+                        }}
+                      >
+                        <div style={{
+                          width: "48px",
+                          height: "48px",
+                          borderRadius: "10px",
+                          background: "var(--accent-transparent)",
+                          border: "1px solid var(--accent-border)",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          flexShrink: 0
+                        }}>
+                          {doc.status === "failed" ? (
+                            <span style={{ color: "#ef4444", fontWeight: "bold" }}>✗</span>
+                          ) : (
+                            <div style={{
+                              width: "16px",
+                              height: "16px",
+                              border: "2px solid var(--border-color-subtle)",
+                              borderTopColor: "var(--accent-primary)",
+                              borderRadius: "50%",
+                              animation: "spin 1s linear infinite"
+                            }} />
+                          )}
+                        </div>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{
+                            fontSize: "0.95rem",
+                            fontWeight: "600",
+                            color: "var(--text-primary)",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                            marginBottom: "4px"
+                          }}>
+                            {doc.name}
+                          </div>
+                          <div style={{
+                            fontSize: "0.8rem",
+                            color: "var(--text-secondary)",
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "8px"
+                          }}>
+                            <span>Document</span>
+                            <span>•</span>
+                            <span style={{ color: doc.status === "failed" ? "#ef4444" : "var(--accent-primary)", fontWeight: "600" }}>
+                              {doc.status === "failed" ? "Failed" : (currentStage.replace(/_/g, " ").toUpperCase())}
+                            </span>
+                          </div>
+
+                          {/* Document Real Pipeline Stages */}
+                          <div style={{ display: "flex", flexDirection: "column", gap: "4px", marginTop: "8px", borderTop: "1px dashed var(--border-color-subtle)", paddingTop: "8px" }}>
+                            {docStages.map((step, idx) => {
+                              let symbol = "○";
+                              let color = "var(--text-muted)";
+                              let fontWeight = "400";
+
+                              if (doc.status === "failed") {
+                                if (idx < failedIndex) {
+                                  symbol = "✓";
+                                  color = "#22c55e";
+                                  fontWeight = "600";
+                                } else if (idx === failedIndex) {
+                                  symbol = "✗";
+                                  color = "#ef4444";
+                                  fontWeight = "700";
+                                } else {
+                                  symbol = "○";
+                                  color = "var(--text-muted)";
+                                }
+                              } else if (doc.status === "ready") {
+                                symbol = "✓";
+                                color = "#22c55e";
+                                fontWeight = "600";
+                              } else if (idx < currentIndex) {
+                                symbol = "✓";
+                                color = "#22c55e";
+                                fontWeight = "600";
+                              } else if (idx === currentIndex) {
+                                symbol = "●";
+                                color = "var(--accent-primary)";
+                                fontWeight = "700";
+                              }
+
+                              return (
+                                <div key={step.key} style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "0.78rem", color }}>
+                                  <span style={{ fontWeight: "bold", width: "12px", display: "inline-block", textAlign: "center" }}>{symbol}</span>
+                                  <span style={{ fontWeight }}>{step.label}</span>
+                                </div>
+                              );
+                            })}
+                            {doc.processingError && doc.status === "failed" && (
+                              <div style={{ fontSize: "0.74rem", color: "#ef4444", marginTop: "4px", fontStyle: "italic" }}>
+                                {doc.processingError}
+                              </div>
+                            )}
+                          </div>
+                        </div>
                       </div>
                     );
                   })}

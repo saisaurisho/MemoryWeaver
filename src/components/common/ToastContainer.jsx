@@ -62,21 +62,23 @@ function ToastContainer() {
       {toasts.map((toast) => (
         <div
           key={toast.id}
+          className={`toast-notification-item toast-${toast.type}`}
           style={{
             pointerEvents: "auto",
-            background: "rgba(255, 255, 255, 0.95)",
+            background: "var(--bg-card)",
             backdropFilter: "blur(12px)",
             border: `1px solid ${getBorderColor(toast.type)}`,
             borderRadius: "12px",
             padding: "12px 16px",
-            boxShadow: "0 8px 24px rgba(0, 0, 0, 0.12), 0 0 0 1px rgba(124, 58, 237, 0.1)",
+            boxShadow: "0 8px 24px rgba(0, 0, 0, 0.18), 0 0 0 1px var(--accent-border)",
             display: "flex",
             alignItems: "center",
             gap: "12px",
             minWidth: "300px",
             maxWidth: "360px",
             animation: "toastSlideIn 0.3s ease",
-            transition: "all 0.3s ease"
+            transition: "all 0.3s ease",
+            color: "var(--text-primary)"
           }}
         >
           <div style={{

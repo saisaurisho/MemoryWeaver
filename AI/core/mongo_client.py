@@ -34,7 +34,7 @@ def fetch_document(document_id):
     return response.json()
 
 
-def save_image_metadata(user_id, memory_id, image_id, url, metadata):
+def save_image_metadata(user_id, memory_id, image_id, url, metadata, mem_space_id=None):
     url_endpoint = f"{API_BASE_URL}/internal/image-metadata"
     payload = {
         "userId": user_id,
@@ -43,6 +43,8 @@ def save_image_metadata(user_id, memory_id, image_id, url, metadata):
         "url": url,
         "metadata": metadata,
     }
+    if mem_space_id:
+        payload["memSpaceId"] = mem_space_id
     try:
         response = requests.post(url_endpoint, json=payload, headers=_headers(), timeout=30)
         response.raise_for_status()
@@ -52,12 +54,16 @@ def save_image_metadata(user_id, memory_id, image_id, url, metadata):
         return {"imageId": image_id, "warning": str(err)}
 
 
-def update_memory_status(memory_id, status, error_message=None):
+def update_memory_status(memory_id, status, error_message=None, cover_image=None, pipeline_progress=None):
     url_endpoint = f"{API_BASE_URL}/internal/memories/{memory_id}/status"
     payload = {
         "status": status,
         "errorMessage": error_message,
     }
+    if cover_image:
+        payload["coverImage"] = cover_image
+    if pipeline_progress:
+        payload["pipelineProgress"] = pipeline_progress
     try:
         response = requests.put(url_endpoint, json=payload, headers=_headers(), timeout=15)
         response.raise_for_status()
@@ -144,6 +150,58 @@ def update_document_status(
     except Exception as err:
         print(f"[mongo_client] Warning: Failed to update document status for {document_id} ({err})")
         return {"documentId": document_id, "status": status, "warning": str(err)}
+
+
+def refresh_face_clusters(user_id, mem_space_id):
+    """
+    Triggers the LIVE face-clustering pass (server/utils/faceClusters.js
+    -> buildFaceClustersForMemSpace) so the graph job reads fresh
+    FaceCluster/Person data instead of whatever the last time a user
+    happened to open the People tab left behind. Deliberately reuses the
+    existing JS clustering implementation via one HTTP call rather than
+    reimplementing clustering in Python - see the architecture proposal's
+    §H reasoning (avoids a second, incompatible identity system).
+    """
+    url = f"{API_BASE_URL}/internal/memspaces/{mem_space_id}/refresh-face-clusters"
+    try:
+        response = requests.post(url, json={"userId": user_id}, headers=_headers(), timeout=30)
+        response.raise_for_status()
+        return response.json()
+    except Exception as err:
+        print(f"[mongo_client] Warning: Failed to refresh face clusters for {mem_space_id} ({err})")
+        return {"clusterCount": 0, "warning": str(err)}
+
+
+def fetch_event_detection_context(memory_id):
+    """
+    Returns the canonical, joined read-time view AI/kg/event_detection.py
+    and AI/kg/graph_sync.py need for one Memory: the Memory itself, every
+    media item (Memory.media[] EXIF/GPS/camera fields + ImageMetadata AI
+    fields, joined by memoryId+imageId), resolved person_keys per media
+    (from FaceCluster, scoped), and any already-existing Event documents
+    for this Memory (for reconcile_events()'s stable-ID matching).
+    """
+    url = f"{API_BASE_URL}/internal/memories/{memory_id}/event-detection-context"
+    response = requests.get(url, headers=_headers(), timeout=30)
+    response.raise_for_status()
+    return response.json()
+
+
+def sync_events(memory_id, events, orphaned_event_ids):
+    """
+    Persists the resolved Event set (output of
+    event_detection.reconcile_events, after graph_sync has nothing left
+    to add) back to MongoDB: upserts each Event doc (creating new ones
+    for events with _id: None, updating existing ones by _id), writes
+    Memory.media[].eventId pointers, and marks orphaned_event_ids as
+    Event.orphaned = true (never deletes them). Returns the events with
+    their now-final _ids, so the caller can pass them into graph_sync.py.
+    """
+    url = f"{API_BASE_URL}/internal/memories/{memory_id}/events/sync"
+    payload = {"events": events, "orphanedEventIds": orphaned_event_ids}
+    response = requests.post(url, json=payload, headers=_headers(), timeout=30)
+    response.raise_for_status()
+    return response.json()
 
 
 def fetch_processed_image_ids(memory_id):

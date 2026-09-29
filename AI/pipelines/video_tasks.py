@@ -18,7 +18,7 @@ except ImportError:
     from mongo_client import save_image_metadata
 
 
-def _download_cloudinary_frames(video_url, frames_dir, sample_interval=2.0, max_duration=60.0):
+def _download_cloudinary_frames(video_url, frames_dir, sample_interval=0.5, max_duration=60.0):
     """
     Attempts to download keyframe images directly from Cloudinary using URL transformations
     so we don't need to download the full video binary.
@@ -29,7 +29,8 @@ def _download_cloudinary_frames(video_url, frames_dir, sample_interval=2.0, max_
     os.makedirs(frames_dir, exist_ok=True)
     sampled_frames = []
     
-    timestamps = [round(t, 2) for t in list(range(0, int(max_duration), int(sample_interval)))]
+    # Generate timestamp sequence at 0.5s intervals (0.0, 0.5, 1.0, 1.5, ...)
+    timestamps = [round(t * 0.5, 2) for t in range(int(max_duration * 2))]
     saved = 0
 
     for idx, ts in enumerate(timestamps):
@@ -97,7 +98,7 @@ def process_video_from_url(video_item, memory_id, user_id):
         video_info = None
 
         try:
-            sampled_frames, video_info = _download_cloudinary_frames(video_url, frames_dir)
+            sampled_frames, video_info = _download_cloudinary_frames(video_url, frames_dir, sample_interval=0.5)
         except Exception as e:
             print(f"[video_tasks] Cloudinary frame extraction fallback: {e}")
 
@@ -109,7 +110,7 @@ def process_video_from_url(video_item, memory_id, user_id):
                     for chunk in r.iter_content(chunk_size=65536):
                         f.write(chunk)
 
-            sampled_frames, video_info = extract_frames(temp_video_path, frames_dir, sample_interval_seconds=2.0)
+            sampled_frames, video_info = extract_frames(temp_video_path, frames_dir, sample_interval_seconds=0.5)
 
         if not sampled_frames:
             print(f"[video_tasks] No frames could be sampled for {video_id}")
@@ -135,6 +136,8 @@ def process_video_from_url(video_item, memory_id, user_id):
             "objects": {"objects": document.get("objects", []), "count": len(document.get("objects", []))},
             "faces": {"faces": document.get("faces", []), "face_count": document.get("face_count", 0)},
             "trackedPersons": document.get("tracked_persons", []),
+            "spatialMovements": document.get("spatial_movements", []),
+            "spatialRelationships": document.get("spatial_relationships", []),
             "emotions": {"emotions": document.get("emotions", [])},
             "ocr": {"text": [{"text": t, "confidence": 1.0} for t in document.get("ocr_text", [])], "text_count": len(document.get("ocr_text", []))},
             "aesthetic": {"score": document.get("aesthetic_score")},
