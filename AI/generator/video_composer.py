@@ -301,15 +301,8 @@ def compile_video_journal(
         base_frame = _create_padded_base_frame(pil_img, target_w, target_h)
         base_frame = _apply_style_filter(base_frame, style)
 
-        caption = item.get("snippet") or item.get("caption") or ""
-        if isinstance(caption, dict):
-            caption = caption.get("caption", "")
-        title = item.get("memoryTitle") or item.get("title") or f"Memory #{idx + 1}"
-        date_str = item.get("date") or item.get("dateFormatted") or ""
-        loc_str = item.get("location") or ""
-
-        slide_card = _draw_lower_third_card(base_frame, title, caption, date_str, loc_str)
-        prepared_slides.append(slide_card)
+        # Clean video slides without irritating caption/title overlays
+        prepared_slides.append(base_frame)
 
     if not prepared_slides:
         raise RuntimeError("[video_composer] Failed to prepare any video slides.")
