@@ -11,6 +11,7 @@ import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { authAPI, voiceAPI, documentsAPI, askAPI, videoJournalsAPI, memoriesAPI, memspacesAPI, friendsAPI } from "../services/api";
 import { DOCUMENT_ACCEPT } from "../utils/documents";
+import { formatTargetFeedback, annotateMemorySourcesWithCategories } from "../utils/targetContextHelper";
 import DocumentSourcePicker from "../components/documents/DocumentSourcePicker";
 import DocumentImportModal from "../components/documents/DocumentImportModal";
 import DocumentPreviewModal from "../components/documents/DocumentPreviewModal";
@@ -140,8 +141,6 @@ function LiveWaveform({ analyserRef }) {
     />
   );
 }
-
-// AudioPreview removed — transcript goes straight into textarea after STT.
 
 // ─── Main Page ─────────────────────────────────────────────────────────────────
 function AskMemoryWeaverPage() {
@@ -660,7 +659,7 @@ function AskMemoryWeaverPage() {
   }, []);
 
   // ── Message submission ─────────────────────────────────────────────────────
-  const handleSendMessage = async (text = inputValue) => {
+  const handleSendMessage = async (text = inputValue, explicitTargetContext = null) => {
     const trimmed = text.trim();
     if (!trimmed) return;
     if (isProcessing) return;
@@ -701,7 +700,7 @@ function AskMemoryWeaverPage() {
 
       let grounded;
       try {
-        grounded = await askAPI.groundedQuery(trimmed, resolvedActiveMemSpaceId, 8, targetDocId);
+        grounded = await askAPI.groundedQuery(trimmed, resolvedActiveMemSpaceId, 8, targetDocId, explicitTargetContext);
       } catch (askError) {
         console.warn("[Ask] Unified query failed:", askError.message || askError);
         setMessages(prev => [...prev, {
@@ -711,6 +710,8 @@ function AskMemoryWeaverPage() {
         }]);
         return;
       }
+
+      const targetResult = grounded?.targetContextResult || null;
 
       if (grounded?.status === "grounded") {
         const rawSources = grounded.sources || [];
@@ -723,13 +724,19 @@ function AskMemoryWeaverPage() {
             page_end: source.pageEnd,
             chunk_index: source.chunkIndex,
           }));
-        const memorySources = rawSources.filter((s) => s.type === "memory");
+        const memorySources = annotateMemorySourcesWithCategories(
+          rawSources.filter((s) => s.type === "memory"),
+          targetResult
+        );
+        const imageSources = rawSources.filter((s) => s.type === "image");
 
         setMessages(prev => [...prev, {
           role: "assistant",
           content: grounded.answer,
           retrievedDocuments: documentSources,
           retrievedMemorySources: memorySources,
+          retrievedImageSources: imageSources,
+          targetContextResult: targetResult,
           isGrounded: true,
         }]);
       } else {
@@ -738,6 +745,7 @@ function AskMemoryWeaverPage() {
           content: grounded?.answer || "I couldn't find enough information in your memories or documents to answer that.",
           retrievedDocuments: [],
           retrievedMemorySources: [],
+          targetContextResult: targetResult,
           isGrounded: true,
         }]);
       }
@@ -1205,22 +1213,76 @@ function AskMemoryWeaverPage() {
                     </div>
                   )}
 
+                  {/* Target-Aware Retrieval Feedback */}
+                  {message.targetContextResult?.targets?.length > 0 && (
+                    <div
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "6px",
+                        padding: "5px 12px",
+                        background: "rgba(124, 58, 237, 0.12)",
+                        border: "1px solid rgba(124, 58, 237, 0.28)",
+                        borderRadius: "16px",
+                        fontSize: "0.8rem",
+                        color: "var(--accent-primary, #a855f7)",
+                        fontWeight: "500",
+                        marginBottom: "10px",
+                      }}
+                    >
+                      <Sparkles size={13} strokeWidth={2} style={{ color: "var(--accent-primary, #a855f7)" }} />
+                      <span>{formatTargetFeedback(message.targetContextResult, user?.name || user?.displayName)}</span>
+                    </div>
+                  )}
+
                   {message.retrievedMemorySources?.length > 0 && (
                     <div style={{ width: "100%", padding: "12px", background: "var(--bg-tertiary)", border: "1px solid var(--border-color)", borderRadius: "10px" }}>
                       <p style={{ margin: "0 0 8px", fontSize: "0.8rem", color: "var(--text-muted)", fontWeight: "600" }}>
                         Sources from your memories
                       </p>
                       {message.retrievedMemorySources.map((mem) => (
-                        <div key={mem.citationId || mem.memoryId} style={{ padding: "8px 0", borderTop: "1px solid var(--border-color-subtle)", display: "flex", gap: "8px", alignItems: "flex-start" }}>
+                        <div key={mem.citationId || mem.memoryId} style={{ padding: "8px 0", borderTop: "1px solid var(--border-color-subtle)", display: "flex", gap: "8px", alignItems: "flex-start", cursor: mem.memoryId ? "pointer" : "default" }} onClick={() => mem.memoryId && handleMemoryClick(mem.memoryId)}>
                           <Bookmark size={15} color="var(--accent-primary)" style={{ flexShrink: 0, marginTop: "2px" }} />
                           <div style={{ minWidth: 0 }}>
                             <div style={{ fontSize: "0.85rem", color: "var(--text-primary)", fontWeight: "500" }}>{mem.title}</div>
                             <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                              {mem.date || "Date unknown"}{mem.location ? ` • ${mem.location}` : ""}{mem.matchType ? ` (${mem.matchType.replace(/_/g, " ")})` : ""}
+                              {mem.date || "Date unknown"}{mem.location ? ` • ${mem.location}` : ""}
+                              {mem.category === "DIRECT_SHARED" ? " • Both in photo" :
+                               mem.category === "SHARED_EVENT" ? " • Shared event" :
+                               mem.category === "TARGET_CONTEXT" ? " • Joint context" :
+                               mem.matchType ? ` (${mem.matchType.replace(/_/g, " ")})` : ""}
                             </div>
                           </div>
                         </div>
                       ))}
+                    </div>
+                  )}
+
+                  {message.retrievedImageSources?.length > 0 && (
+                    <div style={{ width: "100%", padding: "12px", background: "var(--bg-tertiary)", border: "1px solid var(--border-color)", borderRadius: "10px" }}>
+                      <p style={{ margin: "0 0 8px", fontSize: "0.8rem", color: "var(--text-muted)", fontWeight: "600" }}>
+                        Sources from your images
+                      </p>
+                      <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginTop: "8px" }}>
+                        {message.retrievedImageSources.map((img) => (
+                          <div
+                            key={img.citationId || img.imageId}
+                            style={{ display: "flex", flexDirection: "column", gap: "4px", maxWidth: "120px", cursor: img.memoryId ? "pointer" : "default" }}
+                            onClick={() => img.memoryId && handleMemoryClick(img.memoryId)}
+                          >
+                            {img.imageUrl && (
+                              <img
+                                src={img.imageUrl}
+                                alt="Source"
+                                style={{ width: "120px", height: "80px", objectFit: "cover", borderRadius: "6px", border: "1px solid var(--border-color)" }}
+                              />
+                            )}
+                            <span style={{ fontSize: "0.75rem", color: "var(--text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                              {img.citationId || "Image Source"}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   )}
 
@@ -2711,7 +2773,7 @@ function AskMemoryWeaverPage() {
       {previewDocInfo && (
         <DocumentPreviewModal
           documentId={previewDocInfo.id}
-          memSpaceId={activeMemSpaceId}
+          memSpaceId={resolvedActiveMemSpaceId}
           initialChunkIndex={previewDocInfo.chunkIndex}
           initialPage={previewDocInfo.page}
           onClose={() => setPreviewDocInfo(null)}

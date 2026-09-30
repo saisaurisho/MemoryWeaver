@@ -1,0 +1,106 @@
+[
+  {
+    "id": "Q_PERSON_01",
+    "category": "PERSON",
+    "query": "Show me photos of Tulasi",
+    "target_people": ["Tulasi"],
+    "relationship_type": "sister",
+    "intent": "Retrieve all media and memories featuring sister Tulasi"
+  },
+  {
+    "id": "Q_PERSON_02",
+    "category": "PERSON",
+    "query": "Show me photos of Surya",
+    "target_people": ["Surya"],
+    "relationship_type": "brother",
+    "intent": "Retrieve media featuring brother Surya"
+  },
+  {
+    "id": "Q_PERSON_03",
+    "category": "PERSON",
+    "query": "Show me photos of me",
+    "target_people": ["Me"],
+    "relationship_type": "self",
+    "intent": "Retrieve solo and featured photos of the authenticated user"
+  },
+  {
+    "id": "Q_REL_01",
+    "category": "RELATIONSHIP",
+    "query": "Show me photos of me and my sister",
+    "target_people": ["Me", "Tulasi"],
+    "relationship_type": "sister",
+    "intent": "Retrieve joint co-presence photos of user and sister"
+  },
+  {
+    "id": "Q_REL_02",
+    "category": "RELATIONSHIP",
+    "query": "Show me memories of me and Tulasi",
+    "target_people": ["Me", "Tulasi"],
+    "relationship_type": "sister",
+    "intent": "Retrieve memories containing shared moments with Tulasi"
+  },
+  {
+    "id": "Q_REL_03",
+    "category": "RELATIONSHIP",
+    "query": "Show me memories of me and Surya",
+    "target_people": ["Me", "Surya"],
+    "relationship_type": "brother",
+    "intent": "Retrieve shared moments with brother Surya"
+  },
+  {
+    "id": "Q_MULTI_01",
+    "category": "MULTI_PERSON",
+    "query": "Show me photos of Tulasi and Surya",
+    "target_people": ["Tulasi", "Surya"],
+    "relationship_type": "siblings",
+    "intent": "Retrieve photos featuring both Tulasi and Surya"
+  },
+  {
+    "id": "Q_MULTI_02",
+    "category": "MULTI_PERSON",
+    "query": "Show me photos of Srujana and Varshini",
+    "target_people": ["Srujana", "Varshini"],
+    "relationship_type": "friends",
+    "intent": "Retrieve photos featuring friend group Srujana and Varshini"
+  },
+  {
+    "id": "Q_EVENT_01",
+    "category": "EVENT",
+    "query": "Show me birthday memories",
+    "target_people": [],
+    "relationship_type": "event",
+    "intent": "Retrieve birthday event celebrations"
+  },
+  {
+    "id": "Q_PLACE_01",
+    "category": "PLACE",
+    "query": "Show me photos from Hyderabad",
+    "target_people": [],
+    "relationship_type": "place",
+    "intent": "Retrieve location-bound photos from Hyderabad"
+  },
+  {
+    "id": "Q_TEMP_01",
+    "category": "TEMPORAL",
+    "query": "Show me photos from 2025",
+    "target_people": [],
+    "relationship_type": "temporal",
+    "intent": "Retrieve photos captured in calendar year 2025"
+  },
+  {
+    "id": "Q_NEG_01",
+    "category": "NEGATIVE",
+    "query": "Show me photos of Sarah",
+    "target_people": ["Sarah"],
+    "relationship_type": "unknown",
+    "intent": "Verify clean zero-result/fallback handling for unknown entity"
+  },
+  {
+    "id": "Q_NEG_02",
+    "category": "NEGATIVE",
+    "query": "Show me photos of an unknown person XYZ",
+    "target_people": ["XYZ"],
+    "relationship_type": "unknown",
+    "intent": "Verify no false hallucinated target match"
+  }
+]

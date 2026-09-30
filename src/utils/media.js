@@ -1,8 +1,15 @@
-const IMAGE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic", ".heif", ".avif", ".svg", ".bmp"];
-const VIDEO_EXTENSIONS = [".mp4", ".webm", ".mov", ".m4v", ".avi", ".mkv"];
-const AUDIO_EXTENSIONS = [".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac"];
-const DOCUMENT_EXTENSIONS = [".pdf", ".docx", ".pptx", ".xlsx", ".txt", ".csv"];
-const ARCHIVE_EXTENSIONS = [".zip", ".rar"];
+export const IMAGE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic", ".heif", ".avif", ".svg", ".bmp"];
+export const VIDEO_EXTENSIONS = [".mp4", ".webm", ".mov", ".m4v", ".avi", ".mkv"];
+export const AUDIO_EXTENSIONS = [".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac"];
+export const DOCUMENT_EXTENSIONS = [".pdf", ".docx", ".pptx", ".xlsx", ".txt", ".csv"];
+export const ARCHIVE_EXTENSIONS = [".zip", ".rar"];
+export const ALL_MEDIA_EXTENSIONS = [
+  ...IMAGE_EXTENSIONS,
+  ...VIDEO_EXTENSIONS,
+  ...AUDIO_EXTENSIONS,
+  ...DOCUMENT_EXTENSIONS,
+  ...ARCHIVE_EXTENSIONS,
+];
 
 const normalizeString = (value) => (value ?? "").toString().trim().toLowerCase();
 
@@ -303,14 +310,17 @@ export const getBestMemoryDate = (memory = {}) => {
   return null;
 };
 
-export const formatMemoryDate = (dateInput) => {
-  if (!dateInput) return "Date unavailable";
+export const formatMemoryDate = (dateInput, options = {}) => {
+  const fallback = options?.fallback ?? "Date unavailable";
+  if (!dateInput) return fallback;
   const date = new Date(dateInput);
-  if (isNaN(date.getTime())) return "Date unavailable";
+  if (isNaN(date.getTime())) return fallback;
+  const { fallback: _f, ...intlOptions } = options;
   return date.toLocaleDateString("en-US", {
     year: "numeric",
     month: "short",
     day: "numeric",
+    ...intlOptions,
   });
 };
 

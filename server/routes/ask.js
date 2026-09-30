@@ -6,6 +6,7 @@ import { protect } from "../middleware/auth.js";
 import { retrieveMemoryContext } from "../services/unifiedRetrieval.js";
 import { buildUnifiedContext } from "../services/memoryContext.js";
 import { generateGroundedAnswer, refineQuery } from "../services/llmProvider.js";
+import { resolveTargetContext } from "../services/targetResolver.js";
 
 const router = express.Router();
 
@@ -53,10 +54,31 @@ router.post("/", protect, async (req, res) => {
       console.log(`[Ask] Query refined: "${question}" → "${retrievalQuery}"`);
     }
 
+    // Target-Aware Resolution:
+    // If targetContext was provided explicitly by caller, use it.
+    // Otherwise, automatically resolve targets from the raw user question via canonical TargetResolver.
+    let targetContext = req.body.targetContext;
+    if (!targetContext) {
+      try {
+        const autoResolved = await resolveTargetContext({
+          query: question,
+          userId: req.user._id.toString(),
+          memSpaceId,
+          currentUser: req.user,
+        });
+        if (autoResolved?.resolved && autoResolved?.targets?.length > 0) {
+          targetContext = autoResolved;
+        }
+      } catch (resolverErr) {
+        console.warn("[Ask] Auto target resolution failed:", resolverErr.message || resolverErr);
+      }
+    }
+
     const retrievalResult = await retrieveMemoryContext({
       userId: req.user._id.toString(),
       memSpaceId,
       query: retrievalQuery,
+      targetContext: targetContext || undefined,
       filters: {
         documentId: targetDocId,
       },
@@ -69,6 +91,7 @@ router.post("/", protect, async (req, res) => {
         status: "no_context",
         answer: "I couldn't find enough information in your memories or documents to answer that.",
         sources: [],
+        targetContextResult: retrievalResult.targetContextResult,
       });
     }
 
@@ -86,6 +109,7 @@ router.post("/", protect, async (req, res) => {
       answer,
       sources: built.sources,
       matchTypes: retrievalResult.matchTypes,
+      targetContextResult: retrievalResult.targetContextResult,
     });
 
   } catch (err) {

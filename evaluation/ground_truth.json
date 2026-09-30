@@ -1,0 +1,141 @@
+{
+  "dataset_metadata": {
+    "userId": "6a7888cf198c00b714d6e6b6",
+    "memSpaceId": "6a7888f5198c00b714d6e701",
+    "total_memories": 1,
+    "total_media": 31,
+    "scoring_scale": {
+      "0": "irrelevant / unrelated",
+      "1": "weak contextual relevance / same album",
+      "2": "relevant / single target present or related event",
+      "3": "directly relevant / target co-presence or direct person appearance"
+    }
+  },
+  "ground_truth": [
+    {
+      "query_id": "Q_PERSON_01",
+      "query": "Show me photos of Tulasi",
+      "target_people": ["Tulasi"],
+      "expected_memories": [
+        {
+          "memoryId": "6ab78c1fe67f6bb8da285434",
+          "relevance_grade": 3,
+          "evidence_type": "DIRECT_PERSON"
+        }
+      ],
+      "expected_media": [
+        { "mediaId": "media-1790413811764-1-670593", "relevance_grade": 3, "evidence_type": "FACE_CLUSTER_OCCURRENCE" },
+        { "mediaId": "media-1790413811973-2-962854", "relevance_grade": 3, "evidence_type": "FACE_CLUSTER_OCCURRENCE" },
+        { "mediaId": "media-1790413814550-4-327875", "relevance_grade": 3, "evidence_type": "FACE_CLUSTER_OCCURRENCE" },
+        { "mediaId": "media-1790413814551-5-487814", "relevance_grade": 3, "evidence_type": "FACE_CLUSTER_OCCURRENCE" },
+        { "mediaId": "media-1790413817683-6-267047", "relevance_grade": 3, "evidence_type": "FACE_CLUSTER_OCCURRENCE" },
+        { "mediaId": "media-1790413816701-8-639744", "relevance_grade": 3, "evidence_type": "FACE_CLUSTER_OCCURRENCE" },
+        { "mediaId": "media-1790413841848-16-442249", "relevance_grade": 3, "evidence_type": "FACE_CLUSTER_OCCURRENCE" },
+        { "mediaId": "media-1790413842476-17-25745", "relevance_grade": 3, "evidence_type": "FACE_CLUSTER_OCCURRENCE" },
+        { "mediaId": "media-1790413847995-18-332607", "relevance_grade": 3, "evidence_type": "FACE_CLUSTER_OCCURRENCE" }
+      ]
+    },
+    {
+      "query_id": "Q_PERSON_02",
+      "query": "Show me photos of Surya",
+      "target_people": ["Surya"],
+      "expected_memories": [
+        {
+          "memoryId": "6ab78c1fe67f6bb8da285434",
+          "relevance_grade": 3,
+          "evidence_type": "DIRECT_PERSON"
+        }
+      ],
+      "expected_media": [
+        { "mediaId": "media-1790413866058-2-997571", "relevance_grade": 3, "evidence_type": "FACE_CLUSTER_OCCURRENCE" }
+      ]
+    },
+    {
+      "query_id": "Q_PERSON_03",
+      "query": "Show me photos of me",
+      "target_people": ["Me"],
+      "expected_memories": [
+        {
+          "memoryId": "6ab78c1fe67f6bb8da285434",
+          "relevance_grade": 3,
+          "evidence_type": "SELF_PRESENCE"
+        }
+      ],
+      "expected_media": [
+        { "mediaId": "media-1790413810932-0-733581", "relevance_grade": 3, "evidence_type": "FACE_CLUSTER_OCCURRENCE" },
+        { "mediaId": "media-1790413811764-1-670593", "relevance_grade": 3, "evidence_type": "FACE_CLUSTER_OCCURRENCE" },
+        { "mediaId": "media-1790413811973-2-962854", "relevance_grade": 3, "evidence_type": "FACE_CLUSTER_OCCURRENCE" }
+      ]
+    },
+    {
+      "query_id": "Q_REL_01",
+      "query": "Show me photos of me and my sister",
+      "target_people": ["Me", "Tulasi"],
+      "expected_memories": [
+        {
+          "memoryId": "6ab78c1fe67f6bb8da285434",
+          "relevance_grade": 3,
+          "evidence_type": "DIRECT_SHARED"
+        }
+      ],
+      "expected_media": [
+        { "mediaId": "media-1790413814551-5-487814", "relevance_grade": 3, "evidence_type": "DIRECT_CO_PRESENCE" },
+        { "mediaId": "media-1790413842476-17-25745", "relevance_grade": 3, "evidence_type": "DIRECT_CO_PRESENCE" },
+        { "mediaId": "media-1790413816701-8-639744", "relevance_grade": 3, "evidence_type": "DIRECT_CO_PRESENCE" },
+        { "mediaId": "media-1790413811973-2-962854", "relevance_grade": 3, "evidence_type": "DIRECT_CO_PRESENCE" },
+        { "mediaId": "media-1790413811764-1-670593", "relevance_grade": 3, "evidence_type": "DIRECT_CO_PRESENCE" },
+        { "mediaId": "media-1790413817683-6-267047", "relevance_grade": 3, "evidence_type": "DIRECT_CO_PRESENCE" },
+        { "mediaId": "media-1790413847995-18-332607", "relevance_grade": 3, "evidence_type": "DIRECT_CO_PRESENCE" },
+        { "mediaId": "media-1790413814550-4-327875", "relevance_grade": 3, "evidence_type": "DIRECT_CO_PRESENCE" },
+        { "mediaId": "media-1790413810932-0-733581", "relevance_grade": 3, "evidence_type": "DIRECT_CO_PRESENCE" },
+        { "mediaId": "media-1790413842494-15-998697", "relevance_grade": 3, "evidence_type": "DIRECT_CO_PRESENCE" },
+        { "mediaId": "media-1790413841848-16-442249", "relevance_grade": 3, "evidence_type": "DIRECT_CO_PRESENCE" }
+      ]
+    },
+    {
+      "query_id": "Q_REL_02",
+      "query": "Show me memories of me and Tulasi",
+      "target_people": ["Me", "Tulasi"],
+      "expected_memories": [
+        {
+          "memoryId": "6ab78c1fe67f6bb8da285434",
+          "relevance_grade": 3,
+          "evidence_type": "DIRECT_SHARED"
+        }
+      ],
+      "expected_media": [
+        { "mediaId": "media-1790413811764-1-670593", "relevance_grade": 3, "evidence_type": "DIRECT_CO_PRESENCE" },
+        { "mediaId": "media-1790413811973-2-962854", "relevance_grade": 3, "evidence_type": "DIRECT_CO_PRESENCE" }
+      ]
+    },
+    {
+      "query_id": "Q_REL_03",
+      "query": "Show me memories of me and Surya",
+      "target_people": ["Me", "Surya"],
+      "expected_memories": [
+        {
+          "memoryId": "6ab78c1fe67f6bb8da285434",
+          "relevance_grade": 3,
+          "evidence_type": "SHARED_EVENT"
+        }
+      ],
+      "expected_media": [
+        { "mediaId": "media-1790413866058-2-997571", "relevance_grade": 3, "evidence_type": "DIRECT_CO_PRESENCE" }
+      ]
+    },
+    {
+      "query_id": "Q_NEG_01",
+      "query": "Show me photos of Sarah",
+      "target_people": ["Sarah"],
+      "expected_memories": [],
+      "expected_media": []
+    },
+    {
+      "query_id": "Q_NEG_02",
+      "query": "Show me photos of an unknown person XYZ",
+      "target_people": ["XYZ"],
+      "expected_memories": [],
+      "expected_media": []
+    }
+  ]
+}

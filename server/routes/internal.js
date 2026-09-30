@@ -129,7 +129,7 @@ router.post("/uniquepics", protectService, async (req, res) => {
 // @route   POST /api/internal/image-metadata
 // @access  Service key required
 router.post("/image-metadata", protectService, async (req, res) => {
-  const { userId, memSpaceId, memoryId, imageId, url, metadata } = req.body;
+  const { userId, memSpaceId, memoryId, imageId, url, capturedAt, metadata } = req.body;
 
   if (!userId || !memoryId || !imageId || !metadata) {
     return res.status(400).json({
@@ -138,6 +138,41 @@ router.post("/image-metadata", protectService, async (req, res) => {
   }
 
   try {
+    // Resolve capturedAt:
+    // 1. req.body.capturedAt
+    // 2. matching Memory.media[].capturedAt
+    // 3. matching Memory.media[].timestamp
+    // 4. undefined
+    let resolvedCapturedAt = (typeof capturedAt === "string" && capturedAt.trim()) ? capturedAt.trim() : undefined;
+
+    if (!resolvedCapturedAt) {
+      try {
+        const parentMemory = await Memory.findById(memoryId).select("media timeline").lean();
+        if (parentMemory) {
+          const allMedia = [
+            ...(Array.isArray(parentMemory.media) ? parentMemory.media : []),
+            ...(Array.isArray(parentMemory.timeline) ? parentMemory.timeline.flatMap((t) => t.media || []) : []),
+          ];
+
+          const match = allMedia.find((m) => {
+            if (m.id && m.id === imageId) return true;
+            if (m._id && m._id.toString() === imageId) return true;
+            return false;
+          }) || (url ? allMedia.find((m) => m.url && m.url === url) : null);
+
+          if (match) {
+            if (typeof match.capturedAt === "string" && match.capturedAt.trim()) {
+              resolvedCapturedAt = match.capturedAt.trim();
+            } else if (typeof match.timestamp === "string" && match.timestamp.trim()) {
+              resolvedCapturedAt = match.timestamp.trim();
+            }
+          }
+        }
+      } catch (lookupErr) {
+        console.warn(`[internal/image-metadata] Parent memory media lookup skipped for ${imageId}:`, lookupErr.message);
+      }
+    }
+
     const update = {
       userId,
       memoryId,
@@ -152,6 +187,9 @@ router.post("/image-metadata", protectService, async (req, res) => {
       aesthetic: metadata.aesthetic,
     };
     if (memSpaceId) update.memSpaceId = memSpaceId;
+    if (resolvedCapturedAt) {
+      update.capturedAt = resolvedCapturedAt;
+    }
 
     const result = await ImageMetadata.findOneAndUpdate(
       { memoryId, imageId },

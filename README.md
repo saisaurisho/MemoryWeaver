@@ -171,9 +171,13 @@ MemoryWeaver/
 │   ├── context/                 # AuthContext, MemSpaceContext, ToastContext
 │   ├── pages/                   # Application pages (Dashboard, Memories, Ask, People...)
 │   ├── services/                # Frontend API client layer (api.js)
+│   ├── styles/                  # CSS modules with design tokens and themes
+│   ├── utils/                   # Shared utility functions (media, documents, avatar, etc.)
 │   └── main.jsx                 # React root entry point
+├── public/                      # Static assets and public files
 ├── package.json                 # Frontend dependencies & scripts
-└── vite.config.js               # Vite configuration
+├── vite.config.js               # Vite configuration
+└── eslint.config.js             # ESLint configuration
 ```
 
 ---
@@ -359,6 +363,34 @@ Contributions are welcome! Please follow these steps:
 
 ---
 
-## 📄 License
+## � Code Quality & Maintenance
+
+### Anti-Pattern Prevention
+MemoryWeaver maintains strict code quality standards to prevent technical debt:
+
+- **No Duplicate Utilities**: Shared functions (date formatting, media detection, etc.) are centralized in `src/utils/`
+- **Single Source of Truth**: Constants like file extension lists are defined once and imported where needed
+- **Client/Server Parity**: Similar functionality across frontend and backend is explicitly managed
+- **Design System Adherence**: All UI components follow the established design tokens in `src/styles/design-tokens.css`
+
+### Regular Maintenance
+The codebase undergoes periodic redundancy analysis to identify:
+- Duplicate constant definitions
+- Repeated utility functions
+- Similar component patterns that could be abstracted
+- Unused imports and dead code
+- Redundant configuration files
+
+### Recent Improvements
+- Consolidated document extension constants across utility files
+- Standardized date formatting functions to use shared utilities
+- Identified client/server media utility duplication for future consolidation
+- Optimized CSS import structure in global styles
+
+For detailed development guidelines, see [DEVELOPMENT_RULES.md](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/Documents/DEVELOPMENT_RULES.md).
+
+---
+
+## �📄 License
 
 This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.

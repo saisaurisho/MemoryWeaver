@@ -1,0 +1,629 @@
+[
+  {
+    "id": "A01",
+    "category": "Single person",
+    "query": "Show me photos of Tulasi",
+    "expectedMode": "person",
+    "actualMode": "person",
+    "expectedTargets": [
+      "Tulasi"
+    ],
+    "actualTargets": [
+      "Tulasi"
+    ],
+    "correct": true,
+    "reason": "Direct reference to known person Tulasi with conversational prefix stripped",
+    "status": "PASS"
+  },
+  {
+    "id": "A02",
+    "category": "Single person",
+    "query": "Photos of Surya",
+    "expectedMode": "person",
+    "actualMode": "person",
+    "expectedTargets": [
+      "Surya"
+    ],
+    "actualTargets": [
+      "Surya"
+    ],
+    "correct": true,
+    "reason": "Direct reference to known person Surya",
+    "status": "PASS"
+  },
+  {
+    "id": "A03",
+    "category": "Single person",
+    "query": "Find pictures of Karthik",
+    "expectedMode": "person",
+    "actualMode": "person",
+    "expectedTargets": [
+      "Karthik"
+    ],
+    "actualTargets": [
+      "Karthik"
+    ],
+    "correct": true,
+    "reason": "Direct reference to known person Karthik",
+    "status": "PASS"
+  },
+  {
+    "id": "A04",
+    "category": "Single person",
+    "query": "Show me photos of Varshini",
+    "expectedMode": "person",
+    "actualMode": "person",
+    "expectedTargets": [
+      "Varshini"
+    ],
+    "actualTargets": [
+      "Varshini"
+    ],
+    "correct": true,
+    "reason": "Direct reference to known person Varshini",
+    "status": "PASS"
+  },
+  {
+    "id": "A05",
+    "category": "Single person",
+    "query": "Can you show photos of Srujana?",
+    "expectedMode": "person",
+    "actualMode": "person",
+    "expectedTargets": [
+      "Srujana"
+    ],
+    "actualTargets": [
+      "Srujana"
+    ],
+    "correct": true,
+    "reason": "Direct reference to known person Srujana",
+    "status": "PASS"
+  },
+  {
+    "id": "A06",
+    "category": "Single person",
+    "query": "Find Raju",
+    "expectedMode": "person",
+    "actualMode": "person",
+    "expectedTargets": [
+      "Raju"
+    ],
+    "actualTargets": [
+      "Raju"
+    ],
+    "correct": true,
+    "reason": "Direct reference to known person Raju",
+    "status": "PASS"
+  },
+  {
+    "id": "A07",
+    "category": "Single person",
+    "query": "Photos of Tejashwini",
+    "expectedMode": "person",
+    "actualMode": "person",
+    "expectedTargets": [
+      "Tejashwini"
+    ],
+    "actualTargets": [
+      "Tejashwini"
+    ],
+    "correct": true,
+    "reason": "Direct reference to known person Tejashwini",
+    "status": "PASS"
+  },
+  {
+    "id": "A08",
+    "category": "Single person",
+    "query": "Show me photos of my sister",
+    "expectedMode": "person",
+    "actualMode": "person",
+    "expectedTargets": [
+      "Tulasi"
+    ],
+    "actualTargets": [
+      "Tulasi"
+    ],
+    "correct": true,
+    "reason": "Direct reference to single relation sister mapping to Tulasi",
+    "status": "PASS"
+  },
+  {
+    "id": "A09",
+    "category": "Single person",
+    "query": "Find memories of my brother",
+    "expectedMode": "person",
+    "actualMode": "person",
+    "expectedTargets": [
+      "Surya"
+    ],
+    "actualTargets": [
+      "Surya"
+    ],
+    "correct": true,
+    "reason": "Direct reference to single relation brother mapping to Surya",
+    "status": "PASS"
+  },
+  {
+    "id": "A10",
+    "category": "Single person",
+    "query": "Photos of my relative",
+    "expectedMode": "person",
+    "actualMode": "person",
+    "expectedTargets": [
+      "Karthik"
+    ],
+    "actualTargets": [
+      "Karthik"
+    ],
+    "correct": true,
+    "reason": "Direct reference to single relation relative mapping to Karthik",
+    "status": "PASS"
+  },
+  {
+    "id": "B01",
+    "category": "Relationship pair",
+    "query": "Show me photos with my sister",
+    "expectedMode": "relationship",
+    "actualMode": "person",
+    "expectedTargets": [
+      "self",
+      "Tulasi"
+    ],
+    "actualTargets": [
+      "Tulasi"
+    ],
+    "correct": false,
+    "reason": "Co-presence phrasing 'with my sister' implies user + sister",
+    "status": "FAIL"
+  },
+  {
+    "id": "B02",
+    "category": "Relationship pair",
+    "query": "Show me memories of me and my sister",
+    "expectedMode": "relationship",
+    "actualMode": "relationship",
+    "expectedTargets": [
+      "self",
+      "Tulasi"
+    ],
+    "actualTargets": [
+      "self",
+      "Tulasi"
+    ],
+    "correct": true,
+    "reason": "Explicit joint targets: self + sister",
+    "status": "PASS"
+  },
+  {
+    "id": "B03",
+    "category": "Relationship pair",
+    "query": "Photos of me and Tulasi",
+    "expectedMode": "relationship",
+    "actualMode": "relationship",
+    "expectedTargets": [
+      "self",
+      "Tulasi"
+    ],
+    "actualTargets": [
+      "self",
+      "Tulasi"
+    ],
+    "correct": true,
+    "reason": "Explicit joint targets: self + Tulasi",
+    "status": "PASS"
+  },
+  {
+    "id": "B04",
+    "category": "Relationship pair",
+    "query": "Show me photos with my brother",
+    "expectedMode": "relationship",
+    "actualMode": "person",
+    "expectedTargets": [
+      "self",
+      "Surya"
+    ],
+    "actualTargets": [
+      "Surya"
+    ],
+    "correct": false,
+    "reason": "Co-presence phrasing 'with my brother' implies user + brother",
+    "status": "FAIL"
+  },
+  {
+    "id": "B05",
+    "category": "Relationship pair",
+    "query": "Memories of me and Surya",
+    "expectedMode": "relationship",
+    "actualMode": "relationship",
+    "expectedTargets": [
+      "self",
+      "Surya"
+    ],
+    "actualTargets": [
+      "self",
+      "Surya"
+    ],
+    "correct": true,
+    "reason": "Explicit joint targets: self + Surya",
+    "status": "PASS"
+  },
+  {
+    "id": "B06",
+    "category": "Relationship pair",
+    "query": "Photos of me and Srujana",
+    "expectedMode": "relationship",
+    "actualMode": "relationship",
+    "expectedTargets": [
+      "self",
+      "Srujana"
+    ],
+    "actualTargets": [
+      "self",
+      "Srujana"
+    ],
+    "correct": true,
+    "reason": "Explicit joint targets: self + Srujana",
+    "status": "PASS"
+  },
+  {
+    "id": "B07",
+    "category": "Relationship pair",
+    "query": "Memories with Varshini",
+    "expectedMode": "relationship",
+    "actualMode": "person",
+    "expectedTargets": [
+      "self",
+      "Varshini"
+    ],
+    "actualTargets": [
+      "Varshini"
+    ],
+    "correct": false,
+    "reason": "Co-presence phrasing 'with Varshini' implies user + Varshini",
+    "status": "FAIL"
+  },
+  {
+    "id": "B08",
+    "category": "Relationship pair",
+    "query": "Photos of me and Raju",
+    "expectedMode": "relationship",
+    "actualMode": "relationship",
+    "expectedTargets": [
+      "self",
+      "Raju"
+    ],
+    "actualTargets": [
+      "self",
+      "Raju"
+    ],
+    "correct": true,
+    "reason": "Explicit joint targets: self + Raju",
+    "status": "PASS"
+  },
+  {
+    "id": "B09",
+    "category": "Relationship pair",
+    "query": "Photos with Karthik",
+    "expectedMode": "relationship",
+    "actualMode": "person",
+    "expectedTargets": [
+      "self",
+      "Karthik"
+    ],
+    "actualTargets": [
+      "Karthik"
+    ],
+    "correct": false,
+    "reason": "Co-presence phrasing 'with Karthik' implies user + Karthik",
+    "status": "FAIL"
+  },
+  {
+    "id": "B10",
+    "category": "Relationship pair",
+    "query": "Memories of me and Tejashwini",
+    "expectedMode": "relationship",
+    "actualMode": "relationship",
+    "expectedTargets": [
+      "self",
+      "Tejashwini"
+    ],
+    "actualTargets": [
+      "self",
+      "Tejashwini"
+    ],
+    "correct": true,
+    "reason": "Explicit joint targets: self + Tejashwini",
+    "status": "PASS"
+  },
+  {
+    "id": "C01",
+    "category": "Multiple people",
+    "query": "Show me photos of Tulasi and Surya",
+    "expectedMode": "relationship",
+    "actualMode": "relationship",
+    "expectedTargets": [
+      "Tulasi",
+      "Surya"
+    ],
+    "actualTargets": [
+      "Tulasi",
+      "Surya"
+    ],
+    "correct": true,
+    "reason": "Multiple distinct known third-party people",
+    "status": "PASS"
+  },
+  {
+    "id": "C02",
+    "category": "Multiple people",
+    "query": "Photos of Srujana and Varshini",
+    "expectedMode": "relationship",
+    "actualMode": "relationship",
+    "expectedTargets": [
+      "Srujana",
+      "Varshini"
+    ],
+    "actualTargets": [
+      "Srujana",
+      "Varshini"
+    ],
+    "correct": true,
+    "reason": "Multiple distinct known third-party people",
+    "status": "PASS"
+  },
+  {
+    "id": "C03",
+    "category": "Multiple people",
+    "query": "Memories with Tulasi and Karthik",
+    "expectedMode": "relationship",
+    "actualMode": "relationship",
+    "expectedTargets": [
+      "self",
+      "Tulasi",
+      "Karthik"
+    ],
+    "actualTargets": [
+      "Tulasi",
+      "Karthik"
+    ],
+    "correct": false,
+    "reason": "Co-presence with two distinct known people",
+    "status": "FAIL"
+  },
+  {
+    "id": "C04",
+    "category": "Multiple people",
+    "query": "Photos of me, Tulasi and Surya",
+    "expectedMode": "relationship",
+    "actualMode": "relationship",
+    "expectedTargets": [
+      "self",
+      "Tulasi",
+      "Surya"
+    ],
+    "actualTargets": [
+      "self",
+      "Tulasi",
+      "Surya"
+    ],
+    "correct": true,
+    "reason": "Three-way joint target query",
+    "status": "PASS"
+  },
+  {
+    "id": "C05",
+    "category": "Multiple people",
+    "query": "Show me Raju and Tejashwini together",
+    "expectedMode": "relationship",
+    "actualMode": "relationship",
+    "expectedTargets": [
+      "Raju",
+      "Tejashwini"
+    ],
+    "actualTargets": [
+      "Raju",
+      "Tejashwini"
+    ],
+    "correct": true,
+    "reason": "Two distinct third-party targets",
+    "status": "PASS"
+  },
+  {
+    "id": "D01",
+    "category": "Self references",
+    "query": "Show me photos of me",
+    "expectedMode": "person",
+    "actualMode": "person",
+    "expectedTargets": [
+      "self"
+    ],
+    "actualTargets": [
+      "self"
+    ],
+    "correct": true,
+    "reason": "Direct self presence request",
+    "status": "PASS"
+  },
+  {
+    "id": "D02",
+    "category": "Self references",
+    "query": "Pictures of myself",
+    "expectedMode": "person",
+    "actualMode": "person",
+    "expectedTargets": [
+      "self"
+    ],
+    "actualTargets": [
+      "self"
+    ],
+    "correct": true,
+    "reason": "Direct self presence request",
+    "status": "PASS"
+  },
+  {
+    "id": "D03",
+    "category": "Self references",
+    "query": "Photos where I am present",
+    "expectedMode": "person",
+    "actualMode": null,
+    "expectedTargets": [
+      "self"
+    ],
+    "actualTargets": [],
+    "correct": false,
+    "reason": "Direct self presence request",
+    "status": "FAIL"
+  },
+  {
+    "id": "D04",
+    "category": "Self references",
+    "query": "Memories of me alone",
+    "expectedMode": "person",
+    "actualMode": "person",
+    "expectedTargets": [
+      "self"
+    ],
+    "actualTargets": [
+      "self"
+    ],
+    "correct": true,
+    "reason": "Direct self presence request",
+    "status": "PASS"
+  },
+  {
+    "id": "D05",
+    "category": "Self references",
+    "query": "Find photos of myself smiling",
+    "expectedMode": "person",
+    "actualMode": "person",
+    "expectedTargets": [
+      "self"
+    ],
+    "actualTargets": [
+      "self"
+    ],
+    "correct": true,
+    "reason": "Direct self presence request",
+    "status": "PASS"
+  },
+  {
+    "id": "E01",
+    "category": "Normal non-person",
+    "query": "Show me photos from Hyderabad",
+    "expectedMode": null,
+    "actualMode": null,
+    "expectedTargets": [],
+    "actualTargets": [],
+    "correct": true,
+    "reason": "Location query, must not resolve person targets",
+    "status": "PASS"
+  },
+  {
+    "id": "E02",
+    "category": "Normal non-person",
+    "query": "Photos from 2025",
+    "expectedMode": null,
+    "actualMode": null,
+    "expectedTargets": [],
+    "actualTargets": [],
+    "correct": true,
+    "reason": "Temporal query, must not resolve person targets",
+    "status": "PASS"
+  },
+  {
+    "id": "E03",
+    "category": "Normal non-person",
+    "query": "Show me birthday memories",
+    "expectedMode": null,
+    "actualMode": null,
+    "expectedTargets": [],
+    "actualTargets": [],
+    "correct": true,
+    "reason": "Event query, must not resolve person targets",
+    "status": "PASS"
+  },
+  {
+    "id": "E04",
+    "category": "Normal non-person",
+    "query": "Find sunset photos",
+    "expectedMode": null,
+    "actualMode": null,
+    "expectedTargets": [],
+    "actualTargets": [],
+    "correct": true,
+    "reason": "Visual concept query, must not resolve person targets",
+    "status": "PASS"
+  },
+  {
+    "id": "E05",
+    "category": "Normal non-person",
+    "query": "Beach vacation pictures",
+    "expectedMode": null,
+    "actualMode": null,
+    "expectedTargets": [],
+    "actualTargets": [],
+    "correct": true,
+    "reason": "Theme query, must not resolve person targets",
+    "status": "PASS"
+  },
+  {
+    "id": "F01",
+    "category": "Unknown people",
+    "query": "Show me photos of Sarah",
+    "expectedMode": null,
+    "actualMode": null,
+    "expectedTargets": [],
+    "actualTargets": [],
+    "correct": true,
+    "reason": "Sarah does not exist in dataset; must cleanly fall back",
+    "status": "PASS"
+  },
+  {
+    "id": "F02",
+    "category": "Unknown people",
+    "query": "Photos of John",
+    "expectedMode": null,
+    "actualMode": null,
+    "expectedTargets": [],
+    "actualTargets": [],
+    "correct": true,
+    "reason": "John does not exist in dataset; must cleanly fall back",
+    "status": "PASS"
+  },
+  {
+    "id": "F03",
+    "category": "Unknown people",
+    "query": "Find pictures of Michael",
+    "expectedMode": null,
+    "actualMode": null,
+    "expectedTargets": [],
+    "actualTargets": [],
+    "correct": true,
+    "reason": "Michael does not exist in dataset; must cleanly fall back",
+    "status": "PASS"
+  },
+  {
+    "id": "F04",
+    "category": "Unknown people",
+    "query": "Show me memories of Alice",
+    "expectedMode": null,
+    "actualMode": null,
+    "expectedTargets": [],
+    "actualTargets": [],
+    "correct": true,
+    "reason": "Alice does not exist in dataset; must cleanly fall back",
+    "status": "PASS"
+  },
+  {
+    "id": "F05",
+    "category": "Unknown people",
+    "query": "Photos of an unknown person XYZ",
+    "expectedMode": null,
+    "actualMode": null,
+    "expectedTargets": [],
+    "actualTargets": [],
+    "correct": true,
+    "reason": "XYZ does not exist in dataset; must cleanly fall back",
+    "status": "PASS"
+  }
+]

@@ -141,6 +141,65 @@
 }
 .landing-login:hover { opacity: 1; }
 
+.landing-nav-user {
+  min-height: 46px;
+  padding: 5px 18px 5px 8px;
+  border-radius: 999px;
+  background: rgba(123, 79, 210, 0.08);
+  border: 1px solid rgba(123, 79, 210, 0.22);
+  color: #27244F;
+  font-size: 0.93rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  box-shadow: 0 4px 12px rgba(123, 79, 210, 0.08);
+}
+
+.landing-nav-user:hover {
+  background: rgba(123, 79, 210, 0.14);
+  border-color: rgba(123, 79, 210, 0.38);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 18px rgba(123, 79, 210, 0.16);
+  color: #172049;
+}
+
+.landing-nav-user-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #7b4fd2, #a85ad4);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.landing-nav-user-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.landing-nav-user-name {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.landing-nav-auth-loading {
+  min-width: 100px;
+  height: 44px;
+}
+
 .landing-start {
   min-height: 48px;
   padding: 0 20px;
@@ -804,7 +863,7 @@
     gap: 2px;
   }
 
-  .landing-nav-actions > a:first-child {
+  .landing-nav-actions > .landing-login {
     display: none;
   }
 
@@ -850,8 +909,14 @@
 
   .landing-brand small,
   .landing-nav-links,
-  .landing-nav-actions > a:first-child {
+  .landing-nav-actions > .landing-login {
     display: none;
+  }
+
+  .landing-nav-user {
+    padding: 4px 14px 4px 6px;
+    font-size: 13px !important;
+    min-height: 40px;
   }
 
   .landing-start {

@@ -326,6 +326,7 @@ def _mongo_entity_fallback(keywords, rel_terms, user_id, mem_space_id, top_k=10,
                 filter_q["$or"] = [{"memSpaceId": str(mem_space_id)}, {"memSpaceId": {"$exists": False}}]
 
             for mem in db["memories"].find(filter_q):
+                mem_id = str(mem.get("_id") or "")
                 mem_title = mem.get("title", "")
                 mem_loc = mem.get("location", "")
                 for m in mem.get("media", []):
@@ -370,7 +371,9 @@ def _mongo_entity_fallback(keywords, rel_terms, user_id, mem_space_id, top_k=10,
                     if score > 0:
                         seen_urls.add(url)
                         matched_items.append({
+                            "id": m_id or url,
                             "mediaId": m_id,
+                            "memoryId": mem_id,
                             "url": url,
                             "fileName": m.get("originalname") or url,
                             "caption": caption,
@@ -424,6 +427,7 @@ def retrieve_knowledge_graph(query_text: str, user_id: str = "", mem_space_id: s
 
                 // Event containment
                 OPTIONAL MATCH (m)-[:PART_OF]->(e:Event)
+                OPTIONAL MATCH (e)-[:PART_OF]->(mem:Memory)
 
                 // Location on media or event
                 OPTIONAL MATCH (m)-[:LOCATED_AT]->(pl1:Place)
@@ -436,7 +440,7 @@ def retrieve_knowledge_graph(query_text: str, user_id: str = "", mem_space_id: s
                 // Persons who directly appear in THIS photo
                 OPTIONAL MATCH (p1:Person)-[:APPEARS_IN]->(m)
 
-                WITH m, e,
+                WITH m, e, mem,
                      coalesce(pl1.name, pl2.name, "") AS loc_name,
                      collect(DISTINCT coalesce(t.name, oc.name, od.name, "")) AS raw_tags,
                      collect(DISTINCT {
@@ -447,13 +451,13 @@ def retrieve_knowledge_graph(query_text: str, user_id: str = "", mem_space_id: s
                      $words AS keywords,
                      $rel_terms AS rel_terms
 
-                WITH m, e, loc_name,
+                WITH m, e, mem, loc_name,
                      [x IN raw_tags WHERE x <> ""] AS tags,
                      [p IN raw_people WHERE p.name <> "" OR p.relation <> "" OR p.key <> ""] AS people,
                      keywords, rel_terms
 
                 // Calculate graph match score based on keyword and relation hits
-                WITH m, e, loc_name, tags, people,
+                WITH m, e, mem, loc_name, tags, people,
                      reduce(score = 0.0, kw IN keywords |
                             score +
                             CASE WHEN toLower(coalesce(m.caption, "")) CONTAINS kw THEN 2.0 ELSE 0 END +
@@ -472,6 +476,7 @@ def retrieve_knowledge_graph(query_text: str, user_id: str = "", mem_space_id: s
                 WHERE graph_score > 0 OR size(keywords) = 0
 
                 RETURN coalesce(m.mediaId, m.media_id, m.graphKey) AS mediaId,
+                       coalesce(mem.memoryId, e.eventId, m.memoryId, "") AS memoryId,
                        coalesce(m.url, m.fileName, m.file_name, "") AS url,
                        coalesce(m.fileName, m.file_name, m.caption, "") AS fileName,
                        coalesce(m.caption, "") AS caption,
@@ -505,6 +510,7 @@ def retrieve_knowledge_graph(query_text: str, user_id: str = "", mem_space_id: s
 
                     for rec in records:
                         media_id = rec["mediaId"]
+                        mem_id = rec.get("memoryId") or ""
                         item_url = rec["url"] or rec["fileName"]
                         if not item_url or item_url in seen_kg_urls:
                             continue
@@ -521,6 +527,7 @@ def retrieve_knowledge_graph(query_text: str, user_id: str = "", mem_space_id: s
                         media_results.append({
                             "id": media_id,
                             "mediaId": media_id,
+                            "memoryId": mem_id,
                             "url": item_url,
                             "fileName": rec["fileName"] or item_url,
                             "caption": caption,

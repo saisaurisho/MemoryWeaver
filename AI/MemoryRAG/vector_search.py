@@ -122,7 +122,34 @@ def search_similar_images(
         if results:
             return results
     except Exception as e:
-        print(f"[vector_search] Atlas $vectorSearch unavailable ({e}). Falling back to local vector calculation...")
+        if "needs to be indexed as filter" in str(e):
+            fallback_pipeline = [
+                {
+                    "$vectorSearch": {
+                        "index": ATLAS_VECTOR_INDEX,
+                        "path": "clip.embedding",
+                        "queryVector": query_vector,
+                        "numCandidates": max(num_candidates, 100),
+                        "limit": max(top_k * 5, 25),
+                    }
+                },
+                {
+                    "$match": {
+                        "userId": user_id,
+                        "memSpaceId": mem_space_id,
+                    }
+                },
+                pipeline[1],
+                {"$limit": top_k},
+            ]
+            try:
+                results = list(collection.aggregate(fallback_pipeline))
+                if results:
+                    return results
+            except Exception as e2:
+                print(f"[vector_search] Atlas $vectorSearch fallback failed: {e2}")
+        else:
+            print(f"[vector_search] Atlas $vectorSearch unavailable ({e}). Falling back to local vector calculation...")
 
     return _local_vector_search_fallback(collection, query_vector, user_id, mem_space_id, top_k, album_names, album_ids)
 

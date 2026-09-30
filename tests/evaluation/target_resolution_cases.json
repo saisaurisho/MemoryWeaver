@@ -1,0 +1,322 @@
+[
+  {
+    "id": "A01",
+    "category": "Single person",
+    "query": "Show me photos of Tulasi",
+    "expectedMode": "person",
+    "expectedTargets": ["Tulasi"],
+    "reason": "Direct reference to known person Tulasi with conversational prefix stripped"
+  },
+  {
+    "id": "A02",
+    "category": "Single person",
+    "query": "Photos of Surya",
+    "expectedMode": "person",
+    "expectedTargets": ["Surya"],
+    "reason": "Direct reference to known person Surya"
+  },
+  {
+    "id": "A03",
+    "category": "Single person",
+    "query": "Find pictures of Karthik",
+    "expectedMode": "person",
+    "expectedTargets": ["Karthik"],
+    "reason": "Direct reference to known person Karthik"
+  },
+  {
+    "id": "A04",
+    "category": "Single person",
+    "query": "Show me photos of Varshini",
+    "expectedMode": "person",
+    "expectedTargets": ["Varshini"],
+    "reason": "Direct reference to known person Varshini"
+  },
+  {
+    "id": "A05",
+    "category": "Single person",
+    "query": "Can you show photos of Srujana?",
+    "expectedMode": "person",
+    "expectedTargets": ["Srujana"],
+    "reason": "Direct reference to known person Srujana"
+  },
+  {
+    "id": "A06",
+    "category": "Single person",
+    "query": "Find Raju",
+    "expectedMode": "person",
+    "expectedTargets": ["Raju"],
+    "reason": "Direct reference to known person Raju"
+  },
+  {
+    "id": "A07",
+    "category": "Single person",
+    "query": "Photos of Tejashwini",
+    "expectedMode": "person",
+    "expectedTargets": ["Tejashwini"],
+    "reason": "Direct reference to known person Tejashwini"
+  },
+  {
+    "id": "A08",
+    "category": "Single person",
+    "query": "Show me photos of my sister",
+    "expectedMode": "person",
+    "expectedTargets": ["Tulasi"],
+    "reason": "Direct reference to single relation sister mapping to Tulasi"
+  },
+  {
+    "id": "A09",
+    "category": "Single person",
+    "query": "Find memories of my brother",
+    "expectedMode": "person",
+    "expectedTargets": ["Surya"],
+    "reason": "Direct reference to single relation brother mapping to Surya"
+  },
+  {
+    "id": "A10",
+    "category": "Single person",
+    "query": "Photos of my relative",
+    "expectedMode": "person",
+    "expectedTargets": ["Karthik"],
+    "reason": "Direct reference to single relation relative mapping to Karthik"
+  },
+  {
+    "id": "B01",
+    "category": "Relationship pair",
+    "query": "Show me photos with my sister",
+    "expectedMode": "relationship",
+    "expectedTargets": ["self", "Tulasi"],
+    "reason": "Co-presence phrasing 'with my sister' implies user + sister"
+  },
+  {
+    "id": "B02",
+    "category": "Relationship pair",
+    "query": "Show me memories of me and my sister",
+    "expectedMode": "relationship",
+    "expectedTargets": ["self", "Tulasi"],
+    "reason": "Explicit joint targets: self + sister"
+  },
+  {
+    "id": "B03",
+    "category": "Relationship pair",
+    "query": "Photos of me and Tulasi",
+    "expectedMode": "relationship",
+    "expectedTargets": ["self", "Tulasi"],
+    "reason": "Explicit joint targets: self + Tulasi"
+  },
+  {
+    "id": "B04",
+    "category": "Relationship pair",
+    "query": "Show me photos with my brother",
+    "expectedMode": "relationship",
+    "expectedTargets": ["self", "Surya"],
+    "reason": "Co-presence phrasing 'with my brother' implies user + brother"
+  },
+  {
+    "id": "B05",
+    "category": "Relationship pair",
+    "query": "Memories of me and Surya",
+    "expectedMode": "relationship",
+    "expectedTargets": ["self", "Surya"],
+    "reason": "Explicit joint targets: self + Surya"
+  },
+  {
+    "id": "B06",
+    "category": "Relationship pair",
+    "query": "Photos of me and Srujana",
+    "expectedMode": "relationship",
+    "expectedTargets": ["self", "Srujana"],
+    "reason": "Explicit joint targets: self + Srujana"
+  },
+  {
+    "id": "B07",
+    "category": "Relationship pair",
+    "query": "Memories with Varshini",
+    "expectedMode": "relationship",
+    "expectedTargets": ["self", "Varshini"],
+    "reason": "Co-presence phrasing 'with Varshini' implies user + Varshini"
+  },
+  {
+    "id": "B08",
+    "category": "Relationship pair",
+    "query": "Photos of me and Raju",
+    "expectedMode": "relationship",
+    "expectedTargets": ["self", "Raju"],
+    "reason": "Explicit joint targets: self + Raju"
+  },
+  {
+    "id": "B09",
+    "category": "Relationship pair",
+    "query": "Photos with Karthik",
+    "expectedMode": "relationship",
+    "expectedTargets": ["self", "Karthik"],
+    "reason": "Co-presence phrasing 'with Karthik' implies user + Karthik"
+  },
+  {
+    "id": "B10",
+    "category": "Relationship pair",
+    "query": "Memories of me and Tejashwini",
+    "expectedMode": "relationship",
+    "expectedTargets": ["self", "Tejashwini"],
+    "reason": "Explicit joint targets: self + Tejashwini"
+  },
+  {
+    "id": "C01",
+    "category": "Multiple people",
+    "query": "Show me photos of Tulasi and Surya",
+    "expectedMode": "relationship",
+    "expectedTargets": ["Tulasi", "Surya"],
+    "reason": "Multiple distinct known third-party people"
+  },
+  {
+    "id": "C02",
+    "category": "Multiple people",
+    "query": "Photos of Srujana and Varshini",
+    "expectedMode": "relationship",
+    "expectedTargets": ["Srujana", "Varshini"],
+    "reason": "Multiple distinct known third-party people"
+  },
+  {
+    "id": "C03",
+    "category": "Multiple people",
+    "query": "Memories with Tulasi and Karthik",
+    "expectedMode": "relationship",
+    "expectedTargets": ["self", "Tulasi", "Karthik"],
+    "reason": "Co-presence with two distinct known people"
+  },
+  {
+    "id": "C04",
+    "category": "Multiple people",
+    "query": "Photos of me, Tulasi and Surya",
+    "expectedMode": "relationship",
+    "expectedTargets": ["self", "Tulasi", "Surya"],
+    "reason": "Three-way joint target query"
+  },
+  {
+    "id": "C05",
+    "category": "Multiple people",
+    "query": "Show me Raju and Tejashwini together",
+    "expectedMode": "relationship",
+    "expectedTargets": ["Raju", "Tejashwini"],
+    "reason": "Two distinct third-party targets"
+  },
+  {
+    "id": "D01",
+    "category": "Self references",
+    "query": "Show me photos of me",
+    "expectedMode": "person",
+    "expectedTargets": ["self"],
+    "reason": "Direct self presence request"
+  },
+  {
+    "id": "D02",
+    "category": "Self references",
+    "query": "Pictures of myself",
+    "expectedMode": "person",
+    "expectedTargets": ["self"],
+    "reason": "Direct self presence request"
+  },
+  {
+    "id": "D03",
+    "category": "Self references",
+    "query": "Photos where I am present",
+    "expectedMode": "person",
+    "expectedTargets": ["self"],
+    "reason": "Direct self presence request"
+  },
+  {
+    "id": "D04",
+    "category": "Self references",
+    "query": "Memories of me alone",
+    "expectedMode": "person",
+    "expectedTargets": ["self"],
+    "reason": "Direct self presence request"
+  },
+  {
+    "id": "D05",
+    "category": "Self references",
+    "query": "Find photos of myself smiling",
+    "expectedMode": "person",
+    "expectedTargets": ["self"],
+    "reason": "Direct self presence request"
+  },
+  {
+    "id": "E01",
+    "category": "Normal non-person",
+    "query": "Show me photos from Hyderabad",
+    "expectedMode": null,
+    "expectedTargets": [],
+    "reason": "Location query, must not resolve person targets"
+  },
+  {
+    "id": "E02",
+    "category": "Normal non-person",
+    "query": "Photos from 2025",
+    "expectedMode": null,
+    "expectedTargets": [],
+    "reason": "Temporal query, must not resolve person targets"
+  },
+  {
+    "id": "E03",
+    "category": "Normal non-person",
+    "query": "Show me birthday memories",
+    "expectedMode": null,
+    "expectedTargets": [],
+    "reason": "Event query, must not resolve person targets"
+  },
+  {
+    "id": "E04",
+    "category": "Normal non-person",
+    "query": "Find sunset photos",
+    "expectedMode": null,
+    "expectedTargets": [],
+    "reason": "Visual concept query, must not resolve person targets"
+  },
+  {
+    "id": "E05",
+    "category": "Normal non-person",
+    "query": "Beach vacation pictures",
+    "expectedMode": null,
+    "expectedTargets": [],
+    "reason": "Theme query, must not resolve person targets"
+  },
+  {
+    "id": "F01",
+    "category": "Unknown people",
+    "query": "Show me photos of Sarah",
+    "expectedMode": null,
+    "expectedTargets": [],
+    "reason": "Sarah does not exist in dataset; must cleanly fall back"
+  },
+  {
+    "id": "F02",
+    "category": "Unknown people",
+    "query": "Photos of John",
+    "expectedMode": null,
+    "expectedTargets": [],
+    "reason": "John does not exist in dataset; must cleanly fall back"
+  },
+  {
+    "id": "F03",
+    "category": "Unknown people",
+    "query": "Find pictures of Michael",
+    "expectedMode": null,
+    "expectedTargets": [],
+    "reason": "Michael does not exist in dataset; must cleanly fall back"
+  },
+  {
+    "id": "F04",
+    "category": "Unknown people",
+    "query": "Show me memories of Alice",
+    "expectedMode": null,
+    "expectedTargets": [],
+    "reason": "Alice does not exist in dataset; must cleanly fall back"
+  },
+  {
+    "id": "F05",
+    "category": "Unknown people",
+    "query": "Photos of an unknown person XYZ",
+    "expectedMode": null,
+    "expectedTargets": [],
+    "reason": "XYZ does not exist in dataset; must cleanly fall back"
+  }
+]

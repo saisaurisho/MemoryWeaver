@@ -9,7 +9,9 @@
     "dev": "nodemon server.js",
     "seed": "node scripts/seed.js",
     "clear": "node scripts/clear.js",
-    "backfill:documents": "node scripts/backfillDocuments.js"
+    "backfill:documents": "node scripts/backfillDocuments.js",
+    "test": "node tests/targetRetrieval.test.mjs",
+    "test:targets": "node tests/targetRetrieval.test.mjs"
   },
   "dependencies": {
     "amqplib": "^2.0.1",

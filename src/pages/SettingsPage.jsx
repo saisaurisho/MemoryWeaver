@@ -3,6 +3,7 @@ import { Shield, Lock, LogOut, Eye, EyeOff, User, Calendar } from "lucide-react"
 import AppLayout from "../components/layout/AppLayout";
 import { useToast } from "../context/ToastContext";
 import { applyTheme } from "../utils/theme";
+import { formatMemoryDate } from "../utils/media";
 import { useMemSpace } from "../context/MemSpaceContext";
 import { memspacesAPI, authAPI } from "../services/api";
 
@@ -99,10 +100,11 @@ function SettingsPage() {
   };
 
   const joinedDate = userProfile?.createdAt
-    ? new Date(userProfile.createdAt).toLocaleDateString("en-US", { 
+    ? formatMemoryDate(userProfile.createdAt, { 
         month: "long", 
         day: "numeric", 
-        year: "numeric" 
+        year: "numeric",
+        fallback: "N/A"
       })
     : "N/A";
 

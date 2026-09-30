@@ -51,10 +51,18 @@ Before adding:
 - API function
 - Context
 - Upload flow
+- Utility functions
+- Constants (extension lists, configuration values)
 
 search for an existing implementation.
 
 Extend or reuse it where possible.
+
+**Specific anti-patterns to avoid:**
+- Defining the same constants (e.g., `DOCUMENT_EXTENSIONS`) in multiple files
+- Creating duplicate utility functions (e.g., date formatting, media type detection)
+- Implementing similar logic in both client and server without a shared approach
+- Writing custom implementations when existing utilities serve the same purpose
 
 ---
 
@@ -318,4 +326,38 @@ Update the relevant documentation:
 - Future milestones → `RoadMap_Future.md`
 
 Keep documentation aligned with the actual implementation.
+
+---
+
+## 24. Code Deduplication & Utility Management
+
+### Shared Constants
+- **Extension Lists**: Define file extension constants (e.g., `DOCUMENT_EXTENSIONS`, `IMAGE_EXTENSIONS`) once and export/import rather than redefining
+- **Configuration Values**: Environment-specific values should have single sources of truth
+- **Magic Numbers**: Replace repeated numeric values with named constants
+
+### Client/Server Parity
+- **Media Utilities**: Similar functions in `src/utils/media.js` and `server/utils/media.js` should be consolidated or explicitly versioned
+- **Date Formatting**: Use consistent date formatting utilities across all components
+- **Type Detection**: Standardize media type detection logic
+
+### Utility Function Organization
+- **Single Responsibility**: Each utility function should have one clear purpose
+- **Named Exports**: Use named exports for better tree-shaking and explicit imports
+- **Documentation**: Document utility functions with clear usage examples
+
+### Anti-Patterns to Avoid
+- Copying utility functions instead of importing from existing modules
+- Defining the same constants in multiple files
+- Creating component-specific versions of general utilities
+- Duplicating validation logic across different layers
+
+### Refactoring Guidelines
+When identifying duplicated code:
+1. Assess if the duplication serves different purposes (legitimate) vs. same purpose (refactor)
+2. Extract common logic to shared utilities
+3. Update all consumers to use the new shared implementation
+4. Remove the duplicated code
+5. Test to ensure no functional changes
+6. Update relevant documentation
 

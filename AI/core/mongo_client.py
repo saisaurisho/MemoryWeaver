@@ -34,7 +34,7 @@ def fetch_document(document_id):
     return response.json()
 
 
-def save_image_metadata(user_id, memory_id, image_id, url, metadata, mem_space_id=None):
+def save_image_metadata(user_id, memory_id, image_id, url, metadata, mem_space_id=None, captured_at=None):
     url_endpoint = f"{API_BASE_URL}/internal/image-metadata"
     payload = {
         "userId": user_id,
@@ -45,6 +45,8 @@ def save_image_metadata(user_id, memory_id, image_id, url, metadata, mem_space_i
     }
     if mem_space_id:
         payload["memSpaceId"] = mem_space_id
+    if captured_at and isinstance(captured_at, str) and captured_at.strip():
+        payload["capturedAt"] = captured_at.strip()
     try:
         response = requests.post(url_endpoint, json=payload, headers=_headers(), timeout=30)
         response.raise_for_status()

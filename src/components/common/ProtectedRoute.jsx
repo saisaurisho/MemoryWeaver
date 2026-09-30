@@ -13,17 +13,17 @@ function ProtectedRoute({ children }) {
   }
 
   // Only show checking when token exists but we haven't loaded user info yet
-  if (isInitializing && !user) {
+  if (isInitializing || !user) {
     return <div className="session-check" role="status" aria-live="polite">Checking your session…</div>;
   }
 
-  const onboardingPending = user && user.onboardingComplete === false;
+  const onboardingPending = user.onboardingComplete === false;
 
   if (onboardingPending && location.pathname !== "/onboarding") {
     return <Navigate to="/onboarding" replace />;
   }
 
-  if (user && user.onboardingComplete && location.pathname === "/onboarding") {
+  if (user.onboardingComplete && location.pathname === "/onboarding") {
     return <Navigate to="/dashboard" replace />;
   }
 

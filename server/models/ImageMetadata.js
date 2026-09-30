@@ -7,6 +7,7 @@ const ImageMetadataSchema = new mongoose.Schema(
     memoryId: { type: String, required: true },
     imageId: { type: String, required: true },
     url: { type: String },
+    capturedAt: { type: String, required: false },
     caption: mongoose.Schema.Types.Mixed,
     clip: mongoose.Schema.Types.Mixed,
     objects: mongoose.Schema.Types.Mixed,
@@ -20,6 +21,7 @@ const ImageMetadataSchema = new mongoose.Schema(
 
 ImageMetadataSchema.index({ memoryId: 1, imageId: 1 }, { unique: true });
 ImageMetadataSchema.index({ userId: 1, memSpaceId: 1 });
+ImageMetadataSchema.index({ memSpaceId: 1, capturedAt: -1 });
 
 const ImageMetadata = mongoose.model("ImageMetadata", ImageMetadataSchema);
 export default ImageMetadata;

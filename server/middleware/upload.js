@@ -1,6 +1,6 @@
 import multer from "multer";
 import { v2 as cloudinary } from "cloudinary";
-import { getCloudinaryResourceType } from "../utils/media.js";
+import { getCloudinaryResourceType, ALL_MEDIA_EXTENSIONS } from "../utils/media.js";
 
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -30,18 +30,7 @@ export function getAlbumUrlPath(userId, album) {
 // Expanded media support: images, videos, audio, PDFs, documents, archives
 // 100MB per file cap
 const ALLOWED_MIME = /^(image|video|audio|application|text)\//;
-const ALLOWED_EXTENSIONS = [
-  // Images
-  '.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif', '.avif', '.svg',
-  // Videos
-  '.mp4', '.webm', '.mov', '.avi', '.mkv', '.m4v',
-  // Audio
-  '.mp3', '.wav', '.m4a', '.aac', '.ogg', '.flac',
-  // Documents
-  '.pdf', '.docx', '.pptx', '.xlsx', '.txt', '.csv',
-  // Archives
-  '.zip', '.rar'
-];
+const ALLOWED_EXTENSIONS = ALL_MEDIA_EXTENSIONS;
 
 const LEGACY_DOCUMENT_EXTENSIONS = ['.doc', '.ppt', '.xls'];
 

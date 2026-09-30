@@ -1,7 +1,7 @@
-import { getMediaKind } from "./media";
+import { getMediaKind, DOCUMENT_EXTENSIONS } from "./media";
 
-export const DOCUMENT_ACCEPT = ".pdf,.docx,.pptx,.xlsx,.txt,.csv";
-export const DOCUMENT_EXTENSIONS = [".pdf", ".docx", ".pptx", ".xlsx", ".txt", ".csv"];
+export const DOCUMENT_ACCEPT = DOCUMENT_EXTENSIONS.join(",");
+export { DOCUMENT_EXTENSIONS };
 
 export const isGoogleDriveAvailable = () => Boolean(
   import.meta.env.VITE_GOOGLE_CLIENT_ID && import.meta.env.VITE_GOOGLE_API_KEY

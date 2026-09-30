@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import BrandLogo from "./BrandLogo";
+import { useAuth } from "../context/AuthContext";
 
 const links = [
   ["home", "Home"],
@@ -15,6 +16,8 @@ function Navbar() {
   const linkRefs = useRef({});
   const linksRef = useRef(null);
   const [indicator, setIndicator] = useState({ left: 0, width: 0, opacity: 0 });
+  const { user, isAuthenticated, isInitializing, userName, userInitials } = useAuth();
+  const displayName = userName || user?.username || "Dashboard";
 
   useEffect(() => {
     const sectionIds = ["home", ...links.map(([id]) => id)];
@@ -105,7 +108,27 @@ function Navbar() {
             </a>
           ))}
         </div>
-        <div className="landing-nav-actions"><Link to="/login">Login</Link><Link className="landing-start" to="/signup">Get Started <ArrowRight size={18} /></Link></div>
+        <div className="landing-nav-actions">
+          {isInitializing ? (
+            <div className="landing-nav-auth-loading" aria-hidden="true" />
+          ) : isAuthenticated && user ? (
+            <Link to="/dashboard" className="landing-nav-user" aria-label={`Dashboard for ${displayName}`}>
+              <span className="landing-nav-user-avatar">
+                {user.profilePicture ? (
+                  <img src={user.profilePicture} alt="" />
+                ) : (
+                  <span>{userInitials}</span>
+                )}
+              </span>
+              <span className="landing-nav-user-name">{displayName}</span>
+            </Link>
+          ) : (
+            <>
+              <Link to="/login" className="landing-login">Login</Link>
+              <Link className="landing-start" to="/signup">Get Started <ArrowRight size={18} /></Link>
+            </>
+          )}
+        </div>
       </nav>
     </header>
   );

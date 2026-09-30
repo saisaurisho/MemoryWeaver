@@ -1,7 +1,7 @@
 # MemoryWeaver Architecture
 
 **Status**: Authoritative System Architecture & Component Design  
-**Core Technologies**: React 18, Vite, Node.js/Express, MongoDB, Python 3, Celery, Redis, Milvus Lite, Cloudinary
+**Core Technologies**: React 19, Vite, Node.js/Express, MongoDB, Python 3, Celery, Redis, Milvus Lite, Cloudinary
 
 ---
 
@@ -11,7 +11,7 @@ MemoryWeaver is designed as a modular, privacy-first personal memory operating s
 
 ```text
                                   ┌────────────────────────────────┐
-                                  │      React 18 Frontend         │
+                                  │      React 19 Frontend         │
                                   │   (Vite, Pages, Contexts)      │
                                   └──────────────┬─────────────────┘
                                                  │ HTTPS / REST (JWT)
@@ -72,6 +72,19 @@ MemoryWeaver is designed as a modular, privacy-first personal memory operating s
   - `MemSpaceContext`: Enforces the active MemSpace boundary across all pages.
   - `ToastContext`: Provides globally queued micro-notifications for user mutations.
 - **Service Layer (`src/services/api.js`)**: Encapsulates REST communication, request signing, and error normalization.
+- **Utility Layer (`src/utils/`)**: Shared functions for common operations:
+  - `media.js`: Media type detection, file extension handling, date formatting
+  - `documents.js`: Document-specific utilities, file size formatting
+  - `avatar.js`: Avatar generation and initials extraction
+  - `theme.js`: Theme management and color utilities
+  - **Note**: Utilities are centralized to prevent code duplication across components
+
+### Code Quality & Deduplication Strategy
+MemoryWeaver employs a strict anti-duplication policy to maintain code quality:
+- **Shared Constants**: File extension lists and configuration values are defined once
+- **Utility Functions**: Common operations (date formatting, media detection) are centralized
+- **Client/Server Parity**: Similar functionality across layers is explicitly managed
+- **Anti-Pattern Prevention**: Development rules prohibit rebuilding existing systems
 
 ### Express Backend Layer (`server/`)
 - **Routing & Controllers (`server/routes/`)**: Validates payloads, handles resource authorization, and coordinates mutations.
@@ -165,11 +178,51 @@ Enforces strict grounding; returns answer + citation metadata
 
 ---
 
-## 5. Implementation Status Across Architecture
+## 5. Code Quality & Maintenance Architecture
+
+### Anti-Duplication Framework
+MemoryWeaver implements a comprehensive strategy to prevent technical debt:
+
+```text
+┌─────────────────────────────────────────────────────────────────┐
+│                    Code Quality Gatekeepers                       │
+├─────────────────────────────────────────────────────────────────┤
+│ 1. DEVELOPMENT_RULES.md - Anti-pattern prevention               │
+│    - No duplicate systems (toasts, modals, utilities)           │
+│    - Shared constants and configuration values                   │
+│    - Client/server parity management                            │
+│    - Utility function centralization                            │
+├─────────────────────────────────────────────────────────────────┤
+│ 2. Utility Layer Organization (src/utils/)                      │
+│    - Single source of truth for common operations                │
+│    - Named exports for tree-shaking                              │
+│    - Documented functions with usage examples                    │
+├─────────────────────────────────────────────────────────────────┤
+│ 3. Periodic Redundancy Analysis                                  │
+│    - Duplicate constant detection                                │
+│    - Similar function pattern identification                     │
+│    - Unused import detection                                     │
+│    - Configuration file consolidation                             │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### Known Duplications & Resolution Plan
+Current identified duplications with resolution priorities:
+
+| Duplication Type | Location | Impact | Priority | Resolution |
+|---|---|---|---|---|
+| Extension Constants | `src/utils/media.js` & `src/utils/documents.js` | Medium | High | Consolidate to single source |
+| Date Formatting | `src/pages/ProfilePage.jsx` vs `src/utils/media.js` | Low | Medium | Use utility consistently |
+| Media Utilities | `src/utils/media.js` vs `server/utils/media.js` | High | Medium | Create shared package or explicit versioning |
+| localStorage Keys | Multiple files | Low | Low | Centralize in utility/context |
+
+---
+
+## 7. Implementation Status Across Architecture
 
 | Subsystem | Component | Status | Notes |
 |---|---|---|---|
-| **Frontend** | React 18 SPA | `[IMPLEMENTED + CONNECTED]` | Vite build, Contexts, Lucide icons |
+| **Frontend** | React 19 SPA | `[IMPLEMENTED + CONNECTED]` | Vite build, Contexts, Lucide icons |
 | **Frontend** | Editorial Design System | `[IMPLEMENTED + CONNECTED]` | Warm ivory + purple visual language |
 | **Backend** | Express API Gateway | `[IMPLEMENTED + CONNECTED]` | Port 5000, JWT auth, input validation |
 | **Backend** | MemSpace Data Boundary | `[IMPLEMENTED + CONNECTED]` | Strict tenancy across all endpoints |

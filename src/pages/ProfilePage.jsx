@@ -4,6 +4,7 @@ import AppLayout from "../components/layout/AppLayout";
 import { authAPI } from "../services/api";
 import { useMemSpace } from "../context/MemSpaceContext";
 import { useToast } from "../context/ToastContext";
+import { formatMemoryDate } from "../utils/media";
 import { Loader2, User, Mail, Calendar, BookOpen, LogOut, Trash2, Camera, Check, X, Upload, MapPin, Image as ImageIcon, Edit3, Plus, Eye, EyeOff } from "lucide-react";
 
 function ProfilePage() {
@@ -197,22 +198,13 @@ function ProfilePage() {
     : "MW";
 
   const joinedDate = userProfile?.createdAt
-    ? new Date(userProfile.createdAt).toLocaleDateString("en-US", { 
+    ? formatMemoryDate(userProfile.createdAt, { 
         month: "long", 
         day: "numeric", 
-        year: "numeric" 
+        year: "numeric",
+        fallback: "N/A"
       })
     : "N/A";
-
-  // Helper to format memory dates
-  const formatMemoryDate = (date) => {
-    if (!date) return "Unknown date";
-    return new Date(date).toLocaleDateString("en-US", {
-      month: "long",
-      day: "numeric",
-      year: "numeric"
-    });
-  };
 
   // Helper to handle MemSpace switching
   const handleMemSpaceClick = (memSpaceId) => {

@@ -595,10 +595,11 @@ export const documentsAPI = {
 };
 
 export const askAPI = {
-  groundedQuery: async (question, memSpaceId, limit = 8, documentId = null) => {
+  groundedQuery: async (question, memSpaceId, limit = 8, documentId = null, targetContext = null) => {
     const token = getToken();
     const payload = { question, memSpaceId, limit };
     if (documentId) payload.documentId = documentId;
+    if (targetContext) payload.targetContext = targetContext;
     const response = await fetch(`${API_URL}/ask`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },

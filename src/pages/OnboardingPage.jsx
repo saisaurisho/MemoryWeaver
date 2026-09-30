@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { authAPI, API_URL } from "../services/api";
+import { useAuth } from "../context/AuthContext";
 
 import Input from "../components/Input";
 import Button from "../components/Button";
@@ -20,11 +21,19 @@ const AVATAR_PRESETS = [
 function OnboardingPage() {
   const navigate = useNavigate();
   const fileInputRef = useRef(null);
+  const { user, isInitializing, updateUser } = useAuth();
   const [currentUser, setCurrentUser] = useState(null);
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [step, setStep] = useState(1);
   const [submitError, setSubmitError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Prevent completed users from re-entering onboarding
+  useEffect(() => {
+    if (!isInitializing && user?.onboardingComplete) {
+      navigate("/dashboard", { replace: true });
+    }
+  }, [isInitializing, user?.onboardingComplete, navigate]);
 
   // Form State
   const [username, setUsername] = useState("");
@@ -44,6 +53,11 @@ function OnboardingPage() {
       try {
         const data = await authAPI.getProfile();
         if (data && data.user) {
+          if (data.user.onboardingComplete) {
+            updateUser(data.user);
+            navigate("/dashboard", { replace: true });
+            return;
+          }
           setCurrentUser(data.user);
           if (data.user.profilePicture) {
             setProfilePicture(data.user.profilePicture);
@@ -57,7 +71,7 @@ function OnboardingPage() {
       }
     }
     loadUser();
-  }, []);
+  }, [updateUser, navigate]);
 
   // Username validation debounced
   useEffect(() => {
@@ -100,11 +114,11 @@ function OnboardingPage() {
     return () => clearTimeout(timer);
   }, [username]);
 
-  if (loadingProfile) {
+  if (loadingProfile || isInitializing) {
     return (
       <div className="session-check" role="status" aria-live="polite">
         <Loader2 className="animate-spin" size={24} style={{ marginRight: "10px" }} />
-        Setting up your onboarding workspace\u2026
+        Setting up your onboarding workspace…
       </div>
     );
   }
@@ -144,8 +158,11 @@ function OnboardingPage() {
     };
 
     try {
-      await authAPI.completeProfile(payload);
-      navigate("/dashboard");
+      const data = await authAPI.completeProfile(payload);
+      if (data && data.user) {
+        updateUser(data.user);
+      }
+      navigate("/dashboard", { replace: true });
     } catch (err) {
       setSubmitError(err.message || "Failed to complete profile. Please try again.");
     } finally {
@@ -176,25 +193,49 @@ function OnboardingPage() {
     ];
 
     return (
-      <div className="onboarding-steps-indicator" style={{ marginTop: "40px" }}>
+      <div className="onboarding-steps-indicator" style={{ marginTop: "36px", display: "flex", flexDirection: "column", gap: "18px" }}>
         {stepsList.map((s, idx) => {
           const isActive = idx + 1 === step;
           const isCompleted = idx + 1 < step;
           return (
-            <div key={s.num} style={{ display: "flex", alignItems: "center", marginBottom: "20px" }}>
-              <div style={{
-                width: "28px", height: "28px", borderRadius: "50%",
-                background: isCompleted ? "#10b981" : (isActive ? "#7b4fd2" : "rgba(255,255,255,0.2)"),
-                color: "#ffffff", display: "flex", alignItems: "center", justifyContent: "center",
-                fontWeight: "bold", fontSize: "12px", marginRight: "12px",
-                border: isActive ? "2px solid #ffffff" : "none", transition: "all 0.3s ease"
-              }}>
-                {isCompleted ? <Check size={14} /> : idx + 1}
+            <div key={s.num} style={{ display: "flex", alignItems: "center", gap: "14px" }}>
+              <div
+                style={{
+                  boxSizing: "border-box",
+                  width: "32px",
+                  height: "32px",
+                  minWidth: "32px",
+                  borderRadius: "50%",
+                  background: isCompleted ? "#10b981" : (isActive ? "#7b4fd2" : "rgba(255, 255, 255, 0.6)"),
+                  color: isCompleted || isActive ? "#ffffff" : "#4f587b",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontWeight: "700",
+                  fontSize: "13px",
+                  border: isCompleted ? "2px solid #10b981" : (isActive ? "2px solid #7b4fd2" : "2px solid rgba(79, 88, 123, 0.25)"),
+                  boxShadow: isActive
+                    ? "0 0 0 4px rgba(123, 79, 210, 0.18), 0 6px 14px rgba(123, 79, 210, 0.28)"
+                    : (isCompleted ? "0 4px 10px rgba(16, 185, 129, 0.25)" : "none"),
+                  flexShrink: 0,
+                  transition: "all 0.25s ease",
+                }}
+              >
+                {isCompleted ? <Check size={16} strokeWidth={2.8} /> : idx + 1}
               </div>
-              <span style={{
-                color: isActive ? "#ffffff" : "rgba(255,255,255,0.6)",
-                fontWeight: isActive ? "600" : "400", fontSize: "14px", transition: "all 0.3s ease"
-              }}>{s.label}</span>
+              <span
+                style={{
+                  color: isActive ? "#7b4fd2" : (isCompleted ? "#172049" : "#4f587b"),
+                  fontWeight: isActive ? "700" : (isCompleted ? "600" : "500"),
+                  fontSize: "15px",
+                  letterSpacing: "-0.2px",
+                  lineHeight: "1.4",
+                  opacity: isActive || isCompleted ? 1 : 0.88,
+                  transition: "all 0.25s ease",
+                }}
+              >
+                {s.label}
+              </span>
             </div>
           );
         })}
@@ -523,35 +564,45 @@ function OnboardingPage() {
           )}
 
           {/* ACTIONS */}
-          <div className="onboarding-controls" style={{ display: "flex", justifyContent: "space-between", gap: "12px", marginTop: "30px" }}>
-            {step > 1 && (
-              <Button type="button" className="auth-submit outline" onClick={handleBack} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", width: "auto" }}>
+          <div className="onboarding-controls" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "14px", marginTop: "32px", width: "100%" }}>
+            {step > 1 ? (
+              <Button
+                type="button"
+                className="onboarding-btn onboarding-btn-back"
+                onClick={handleBack}
+                disabled={isSubmitting}
+              >
                 <ArrowLeft size={16} /> Back
               </Button>
-            )}
+            ) : <div />}
 
             {step < 5 ? (
               <Button
                 type="button"
-                className="auth-submit"
+                className="onboarding-btn onboarding-btn-continue"
                 onClick={handleNext}
                 disabled={!canGoNext()}
-                style={{ marginLeft: "auto", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", width: step === 1 ? "100%" : "auto" }}
+                style={step === 1 ? { marginLeft: "auto" } : undefined}
               >
                 Continue <ArrowRight size={16} />
               </Button>
             ) : (
               <Button
                 type="button"
-                className="auth-submit"
+                className="onboarding-btn onboarding-btn-continue onboarding-btn-finish"
                 onClick={handleSubmit}
                 disabled={isSubmitting}
-                style={{ marginLeft: "auto", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", width: "auto" }}
               >
                 {isSubmitting ? (
-                  <><Loader2 className="animate-spin" size={16} /> Finishing\u2026</>
+                  <>
+                    <Loader2 className="animate-spin" size={16} />
+                    <span>Finishing...</span>
+                  </>
                 ) : (
-                  <>Complete &amp; Enter Dashboard <Check size={16} /></>
+                  <>
+                    <span>Complete &amp; Enter Dashboard</span>
+                    <ArrowRight size={16} />
+                  </>
                 )}
               </Button>
             )}
@@ -581,6 +632,57 @@ function OnboardingPage() {
             }
             .auth-submit.outline:hover {
               background: rgba(123, 79, 210, 0.08);
+            }
+            .onboarding-btn {
+              height: 48px;
+              padding: 0 24px;
+              border-radius: 16px;
+              font-size: 15px;
+              font-weight: 600;
+              display: inline-flex;
+              align-items: center;
+              justify-content: center;
+              gap: 8px;
+              cursor: pointer;
+              transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease, border-color 0.2s ease, opacity 0.2s ease;
+              white-space: nowrap;
+              box-sizing: border-box;
+            }
+            .onboarding-btn-back {
+              background: #ffffff;
+              color: #4f587b;
+              border: 1.5px solid #dcd7eb;
+              box-shadow: 0 4px 12px rgba(23, 32, 73, 0.04);
+            }
+            .onboarding-btn-back:hover:not(:disabled) {
+              background: rgba(123, 79, 210, 0.06);
+              border-color: #7b4fd2;
+              color: #7b4fd2;
+              transform: translateY(-1px);
+            }
+            .onboarding-btn-back:disabled {
+              opacity: 0.5;
+              cursor: not-allowed;
+              transform: none;
+            }
+            .onboarding-btn-continue {
+              background: linear-gradient(135deg, #7b4fd2, #9b5ae0 72%, #c562c3);
+              color: #ffffff;
+              border: 1.5px solid transparent;
+              box-shadow: 0 10px 22px rgba(123, 79, 210, 0.22);
+            }
+            .onboarding-btn-continue:hover:not(:disabled) {
+              transform: translateY(-1px);
+              box-shadow: 0 14px 28px rgba(123, 79, 210, 0.3);
+            }
+            .onboarding-btn-continue:disabled {
+              opacity: 0.55;
+              cursor: not-allowed;
+              transform: none;
+              box-shadow: none;
+            }
+            .onboarding-btn-finish {
+              min-width: 250px;
             }
           `}</style>
 

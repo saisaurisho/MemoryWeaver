@@ -6,7 +6,7 @@ import {
   useEffect,
   useCallback,
   useMemo,
-  useRef,
+  useRef
 } from "react";
 import { memspacesAPI, memoriesAPI } from "../services/api";
 
@@ -42,9 +42,9 @@ const MemSpaceContext = createContext();
  */
 
 export function MemSpaceProvider({ children }) {
-  const [memSpaces, setMemSpaces]               = useState([]);
-  const [initState, setInitState]               = useState("idle");   // "idle" | "loading" | "ready" | "error"
-  const [initError, setInitError]               = useState(null);
+  const [memSpaces, setMemSpaces] = useState([]);
+  const [initState, setInitState] = useState("idle");   // "idle" | "loading" | "ready" | "error"
+  const [initError, setInitError] = useState(null);
   const [activeMemSpaceId, _setActiveMemSpaceId] = useState(readStoredId);
 
   // Wrap the setter so it also persists to localStorage
@@ -87,7 +87,7 @@ export function MemSpaceProvider({ children }) {
 
       // Resolve active MemSpace synchronously inside the same state batch
       if (normalized.length > 0) {
-        const storedId   = readStoredId();
+        const storedId = readStoredId();
         const storedExists = storedId && normalized.some(
           (s) => s.id === storedId || s._id === storedId
         );
@@ -215,7 +215,7 @@ export function MemSpaceProvider({ children }) {
     let updatedCount = 0;
     try {
       const memories = await memoriesAPI.list();
-      const matched  = memories.filter((m) => m.memSpaceId === sourceId);
+      const matched = memories.filter((m) => m.memSpaceId === sourceId);
       for (const m of matched) {
         await memoriesAPI.update(m._id, { memSpaceId: targetId });
         updatedCount++;

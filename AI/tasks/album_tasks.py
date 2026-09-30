@@ -70,7 +70,15 @@ def process_album(self, memory_id):
                     processed_images += 1
                 else:
                     metadata = analyze_image(item["path"])
-                    save_image_metadata(user_id, memory_id, item["id"], item["path"], metadata, mem_space_id=_mem_space_id)
+                    save_image_metadata(
+                        user_id,
+                        memory_id,
+                        item["id"],
+                        item["path"],
+                        metadata,
+                        mem_space_id=_mem_space_id,
+                        captured_at=item.get("capturedAt"),
+                    )
                     try:
                         try:
                             from standalone.kg_ingest import ingest_single_image_to_kg

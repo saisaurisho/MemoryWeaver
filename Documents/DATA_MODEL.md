@@ -264,6 +264,7 @@ Persists InsightFace 512d face vector clusters identified via DBSCAN across memo
 ### ImageMetadata Model (`server/models/ImageMetadata.js`)
 Stores raw multimodal vision analysis from the AI Celery pipeline.
 - `userId` *(String, required)*, `memoryId` *(String, required)*, `imageId` *(String, required)*, `url` *(String)*.
+- `capturedAt` *(String, optional)*: ISO 8601 UTC timestamp of actual image capture. Resolved from upstream EXIF/Google Photos or parent `Memory.media[].capturedAt`, falling back to `Memory.media[].timestamp`.
 - `caption` *(Mixed)*: Florence-2 base model captions.
 - `clip` *(Mixed)*: OpenCLIP ViT-B/32 embedding representations.
 - `objects` *(Mixed)*: YOLO11n object bounding boxes and labels.
@@ -271,7 +272,10 @@ Stores raw multimodal vision analysis from the AI Celery pipeline.
 - `emotions` *(Mixed)*: DeepFace facial emotion probabilities.
 - `ocr` *(Mixed)*: PaddleOCR detected text within the image.
 - `aesthetic` *(Mixed)*: LAION aesthetic predictor score.
-- Index: `{ memoryId: 1, imageId: 1 }` (unique).
+- Indexes:
+  - `{ memoryId: 1, imageId: 1 }` (unique)
+  - `{ userId: 1, memSpaceId: 1 }`
+  - `{ memSpaceId: 1, capturedAt: -1 }` (chronological queries across MemSpaces)
 
 ### UniquePics Model (`server/models/UniquePics.js`)
 Stores deduplicated and aesthetically selected images.
