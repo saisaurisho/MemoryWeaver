@@ -160,20 +160,29 @@ def generate_video_journal(self, prompt, user_id, mem_space_id, album_id=None, a
     kg_results = rag_result.get("knowledge_graph_results", {})
     kg_media = kg_results.get("media_results", [])
 
-    # Merge Knowledge Graph retrieved media items into image_results
+    # Merge Knowledge Graph retrieved media items at the TOP of image_results
     if kg_media:
         print(f"[VideoJournal Task] Knowledge Graph retrieval provided {len(kg_media)} entity-matched media items.")
-        existing_urls = {img.get("url") or img.get("path") for img in image_results if isinstance(img, dict)}
+        kg_urls = set()
+        merged_kg_results = []
         for kg_item in kg_media:
             kg_url = kg_item.get("url") or kg_item.get("fileName") or kg_item.get("mediaId")
-            if kg_url and kg_url not in existing_urls:
-                image_results.append({
+            if kg_url and kg_url not in kg_urls:
+                kg_urls.add(kg_url)
+                merged_kg_results.append({
                     "url": kg_url,
                     "caption": kg_item.get("caption"),
                     "location": kg_item.get("location"),
-                    "score": kg_item.get("graphScore", 5.0),
+                    "snippet": kg_item.get("snippet") or kg_item.get("caption"),
+                    "score": float(kg_item.get("score") or kg_item.get("graphScore") or 15.0),
                     "source": "knowledge_graph"
                 })
+        # Add remaining vector search results that aren't already in kg_media
+        for img in image_results:
+            u = img.get("url") or img.get("path")
+            if u and u not in kg_urls:
+                merged_kg_results.append(img)
+        image_results = merged_kg_results
 
     # Fetch photos directly from named Memory Album if album_id is specified (using uniquepics deduplicated schema)
     album_items = _fetch_album_media_items(album_id) if album_id else []
@@ -242,22 +251,33 @@ def generate_video_journal(self, prompt, user_id, mem_space_id, album_id=None, a
     prompt_relevant_items = []
     seen_urls = set()
 
-    # 1. From high-scoring album items (scored >= 10 on prompt keywords / synonyms)
+    # 1. Knowledge Graph entity matches (photos where Surya or the requested person directly appears)
+    for it in image_results:
+        if it.get("source") == "knowledge_graph":
+            u = it.get("url")
+            if u and u not in seen_urls:
+                seen_urls.add(u)
+                prompt_relevant_items.append(it)
+
+    # 2. High-scoring album items (scored >= 10 on prompt keywords / synonyms)
     for it in high_scoring_items:
         u = it.get("url")
         if u and u not in seen_urls:
             seen_urls.add(u)
             prompt_relevant_items.append(it)
 
-    # 2. From Knowledge Graph and Vector search (genuine semantic matches)
-    for it in image_results:
-        u = it.get("url")
-        score = it.get("score", 0.0)
-        is_kg = it.get("source") == "knowledge_graph"
-        # Only take if genuinely relevant (Knowledge graph hit or strong vector score)
-        if u and u not in seen_urls and (is_kg or score >= 0.22):
-            seen_urls.add(u)
-            prompt_relevant_items.append(it)
+    # 3. Only if NO Knowledge Graph entity was matched, consider high-confidence vector matches
+    has_kg_target = len([it for it in image_results if it.get("source") == "knowledge_graph"]) > 0
+    if not has_kg_target:
+        for it in image_results:
+            u = it.get("url")
+            score = it.get("score", 0.0)
+            if u and u not in seen_urls and score >= 0.28:
+                seen_urls.add(u)
+                prompt_relevant_items.append(it)
+
+    # Sort prompt_relevant_items descending by score so the most relevant photos ALWAYS come first!
+    prompt_relevant_items.sort(key=lambda x: x.get("score", 0.0), reverse=True)
 
     matching_count = len(prompt_relevant_items)
     print(f"[VideoJournal Task] Evaluated prompt relevance: {matching_count} relevant photos found vs {required_count} needed for {int(duration_val)}s video (allow_lower_threshold={allow_lower_threshold}).")
@@ -286,7 +306,7 @@ def generate_video_journal(self, prompt, user_id, mem_space_id, album_id=None, a
         return insufficient_res
 
     # When allow_lower_threshold is True OR matching_count >= required_count:
-    # Use prompt_relevant_items first
+    # Use prompt_relevant_items FIRST (most related photos at the very start of the video!)
     render_items = list(prompt_relevant_items)
 
     # If user explicitly allowed other images and we need more items to satisfy the duration,

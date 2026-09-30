@@ -314,17 +314,16 @@ def retrieve_knowledge_graph(query_text: str, user_id: str = "", mem_space_id: s
                 OPTIONAL MATCH (m)-[:DEPICTS]->(t:Tag)
                 OPTIONAL MATCH (m)-[:CONTAINS_DETECTION]->(od:ObjectDetection)-[:INSTANCE_OF]->(oc:ObjectConcept)
 
-                // Persons (both direct media appearance and event featured)
+                // Persons who directly appear in THIS photo
                 OPTIONAL MATCH (p1:Person)-[:APPEARS_IN]->(m)
-                OPTIONAL MATCH (p2:Person)-[:FEATURED_IN]->(e)
 
                 WITH m, e,
                      coalesce(pl1.name, pl2.name, "") AS loc_name,
                      collect(DISTINCT coalesce(t.name, oc.name, od.name, "")) AS raw_tags,
                      collect(DISTINCT {
-                         name: coalesce(p1.name, p2.name, ""),
-                         relation: coalesce(p1.relation, p2.relation, ""),
-                         key: coalesce(p1.key, p2.key, "")
+                         name: coalesce(p1.name, ""),
+                         relation: coalesce(p1.relation, ""),
+                         key: coalesce(p1.key, "")
                      }) AS raw_people,
                      $words AS keywords,
                      $rel_terms AS rel_terms
@@ -340,15 +339,15 @@ def retrieve_knowledge_graph(query_text: str, user_id: str = "", mem_space_id: s
                             score +
                             CASE WHEN toLower(coalesce(m.caption, "")) CONTAINS kw THEN 2.0 ELSE 0 END +
                             CASE WHEN toLower(loc_name) CONTAINS kw THEN 3.0 ELSE 0 END +
-                            CASE WHEN toLower(coalesce(e.title, "")) CONTAINS kw THEN 3.0 ELSE 0 END +
+                            CASE WHEN toLower(coalesce(e.title, "")) CONTAINS kw THEN 1.5 ELSE 0 END +
                             CASE WHEN any(t IN tags WHERE toLower(t) CONTAINS kw) THEN 2.5 ELSE 0 END +
-                            CASE WHEN any(p IN people WHERE toLower(p.name) CONTAINS kw) THEN 4.0 ELSE 0 END +
-                            CASE WHEN any(p IN people WHERE toLower(p.relation) CONTAINS kw) THEN 5.0 ELSE 0 END
+                            CASE WHEN any(p IN people WHERE toLower(p.name) CONTAINS kw) THEN 12.0 ELSE 0 END +
+                            CASE WHEN any(p IN people WHERE toLower(p.relation) CONTAINS kw) THEN 12.0 ELSE 0 END
                      ) +
                      reduce(rel_score = 0.0, rt IN rel_terms |
                             rel_score +
-                            CASE WHEN any(p IN people WHERE toLower(p.relation) CONTAINS rt) THEN 6.0 ELSE 0 END +
-                            CASE WHEN any(p IN people WHERE toLower(p.name) CONTAINS rt) THEN 3.0 ELSE 0 END
+                            CASE WHEN any(p IN people WHERE toLower(p.relation) CONTAINS rt) THEN 15.0 ELSE 0 END +
+                            CASE WHEN any(p IN people WHERE toLower(p.name) CONTAINS rt) THEN 8.0 ELSE 0 END
                      ) AS graph_score
 
                 WHERE graph_score > 0 OR size(keywords) = 0
@@ -381,10 +380,15 @@ def retrieve_knowledge_graph(query_text: str, user_id: str = "", mem_space_id: s
                     media_results = []
                     nodes = []
                     relationships = []
+                    seen_kg_urls = set()
 
                     for rec in records:
                         media_id = rec["mediaId"]
                         item_url = rec["url"] or rec["fileName"]
+                        if not item_url or item_url in seen_kg_urls:
+                            continue
+                        seen_kg_urls.add(item_url)
+
                         caption = rec["caption"]
                         location = rec["location"]
                         event_title = rec["eventTitle"]
