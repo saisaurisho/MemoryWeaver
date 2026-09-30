@@ -9,6 +9,7 @@ delete_media_graph_task / delete_memory_graph_task below, and
 server/routes/memories.js's DELETE routes for what enqueues them.
 """
 
+import os
 from dotenv import load_dotenv
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
