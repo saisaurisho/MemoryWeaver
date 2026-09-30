@@ -124,6 +124,39 @@
       ]
     },
     {
+      "query_id": "Q_MULTI_01",
+      "query": "Show me photos of Tulasi and Surya",
+      "target_people": ["Tulasi", "Surya"],
+      "expected_memories": [
+        {
+          "memoryId": "6ab78c1fe67f6bb8da285434",
+          "relevance_grade": 3,
+          "evidence_type": "SHARED_EVENT"
+        }
+      ],
+      "expected_media": [
+        { "mediaId": "media-1790413866058-2-997571", "relevance_grade": 2, "evidence_type": "FEATURED_IN_SHARED_EVENT" }
+      ]
+    },
+    {
+      "query_id": "Q_MULTI_02",
+      "query": "Show me photos of Srujana and Varshini",
+      "target_people": ["Srujana", "Varshini"],
+      "expected_memories": [
+        {
+          "memoryId": "6ab78c1fe67f6bb8da285434",
+          "relevance_grade": 3,
+          "evidence_type": "DIRECT_SHARED"
+        }
+      ],
+      "expected_media": [
+        { "mediaId": "media-1790413847489-19-407572", "relevance_grade": 3, "evidence_type": "DIRECT_CO_PRESENCE" },
+        { "mediaId": "media-1790413851763-23-450398", "relevance_grade": 3, "evidence_type": "DIRECT_CO_PRESENCE" },
+        { "mediaId": "media-1790413855445-24-508431", "relevance_grade": 3, "evidence_type": "DIRECT_CO_PRESENCE" },
+        { "mediaId": "media-1790413852392-21-193112", "relevance_grade": 3, "evidence_type": "DIRECT_CO_PRESENCE" }
+      ]
+    },
+    {
       "query_id": "Q_NEG_01",
       "query": "Show me photos of Sarah",
       "target_people": ["Sarah"],

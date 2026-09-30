@@ -137,12 +137,20 @@ export function scorePersonCandidate(candidate, { target, query = "", graphEvide
   const evidence = {};
 
   // 1. Target presence
+  const isSelf = Boolean(target?.isSelf || target?.relation === "self");
   const isPresent = Boolean(
     candidate.targetPresent ||
     (candidate.matchedTargetIds && candidate.matchedTargetIds.includes(target.personId)) ||
     (candidate.peopleIds && candidate.peopleIds.includes(target.personId)) ||
     (candidate.peopleIds && target.key && candidate.peopleIds.includes(target.key)) ||
-    (candidate.personNames && target.name && candidate.personNames.includes(target.name))
+    (candidate.personNames && target.name && candidate.personNames.includes(target.name)) ||
+    (isSelf && (
+      candidate.matchedTargetIds?.includes("me") ||
+      candidate.matchedTargetIds?.includes("self") ||
+      candidate.peopleIds?.includes("me") ||
+      candidate.peopleIds?.includes("self") ||
+      candidate.personNames?.some((n) => /^(me|myself|self)$/i.test(n))
+    ))
   );
   evidence.targetPresence = isPresent ? 1.0 : 0.0;
 
@@ -240,16 +248,21 @@ export function scoreRelationshipCandidate(
     for (const pid of candidate.peopleIds) matchedIds.add(pid);
   }
 
+  const isSelfA = Boolean(targetA?.isSelf || targetA?.relation === "self");
+  const isSelfB = Boolean(targetB?.isSelf || targetB?.relation === "self");
+
   const hasA = Boolean(
     matchedIds.has(idA) ||
     (targetA?.key && matchedIds.has(targetA.key)) ||
-    (targetA?.name && candidate.personNames?.includes(targetA.name))
+    (targetA?.name && candidate.personNames?.includes(targetA.name)) ||
+    (isSelfA && (matchedIds.has("me") || matchedIds.has("self") || matchedIds.has("myself") || candidate.personNames?.some((n) => /^(me|myself|self)$/i.test(n))))
   );
 
   const hasB = Boolean(
     matchedIds.has(idB) ||
     (targetB?.key && matchedIds.has(targetB.key)) ||
-    (targetB?.name && candidate.personNames?.includes(targetB.name))
+    (targetB?.name && candidate.personNames?.includes(targetB.name)) ||
+    (isSelfB && (matchedIds.has("me") || matchedIds.has("self") || matchedIds.has("myself") || candidate.personNames?.some((n) => /^(me|myself|self)$/i.test(n))))
   );
 
   // Co-presence in the exact same media item (e.g. photo/video)

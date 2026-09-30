@@ -137,7 +137,10 @@ async function runBenchmark() {
       const r5 = Math.min(1.0, hits / totalPossible);
       const rr = firstHitRank ? 1 / firstHitRank : 0;
 
-      const idealGrades = Array(totalPossible).fill(3);
+      const idealGrades = [
+        ...item.expected_media.map((m) => m.relevance_grade),
+        ...item.expected_memories.map((m) => m.relevance_grade),
+      ].sort((a, b) => b - a);
       const ndcg5 = computeNDCG(grades, idealGrades, 5);
 
       totalP5 += p5;

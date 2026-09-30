@@ -96,12 +96,20 @@ export class EntityRetrievalProvider {
       }
 
       // 2. Query FaceClusters for visual face occurrences
+      const hasSelf = targets.some((t) => t.isSelf || t.relation === "self");
+      const clusterNames = [...targetNames];
+      const clusterIds = [...targetIds];
+      if (hasSelf) {
+        clusterNames.push("Me", "me", "myself");
+        clusterIds.push("me", "self");
+      }
+
       const clusterQuery = {
         userId: userId.toString(),
         memSpaceId: memSpaceId.toString(),
         $or: [
-          ...(targetIds.length ? [{ personId: { $in: targetIds } }] : []),
-          ...(targetNames.length ? [{ personName: { $in: targetNames } }] : []),
+          ...(clusterIds.length ? [{ personId: { $in: clusterIds } }] : []),
+          ...(clusterNames.length ? [{ personName: { $in: clusterNames } }] : []),
         ],
       };
 
@@ -113,7 +121,6 @@ export class EntityRetrievalProvider {
       const mediaOccurrencesByMemory = new Map(); // memoryId -> Map(mediaId -> Set(personIds))
 
       for (const cluster of clusters) {
-        const pId = cluster.personId || cluster.personName;
         for (const mId of cluster.memoryIds || []) {
           memoryIdsFromClusters.add(mId.toString());
         }
@@ -128,7 +135,12 @@ export class EntityRetrievalProvider {
           if (!mediaMap.has(occ.imageId)) {
             mediaMap.set(occ.imageId, new Set());
           }
-          mediaMap.get(occ.imageId).add(pId);
+          const pSet = mediaMap.get(occ.imageId);
+          if (cluster.personId) pSet.add(cluster.personId);
+          if (cluster.personName) {
+            pSet.add(cluster.personName);
+            pSet.add(cluster.personName.toLowerCase());
+          }
         }
       }
 
@@ -213,8 +225,14 @@ export class EntityRetrievalProvider {
         if (mediaMap && targets.length >= 2) {
           const [tA, tB] = targets;
           for (const [mediaId, personsInMedia] of mediaMap.entries()) {
-            const hasA = personsInMedia.has(tA.personId) || (tA.name && personsInMedia.has(tA.name));
-            const hasB = personsInMedia.has(tB.personId) || (tB.name && personsInMedia.has(tB.name));
+            const hasA = personsInMedia.has(tA.personId) ||
+              (tA.key && personsInMedia.has(tA.key)) ||
+              (tA.name && (personsInMedia.has(tA.name) || personsInMedia.has(tA.name.toLowerCase()))) ||
+              (tA.isSelf && (personsInMedia.has("me") || personsInMedia.has("Me")));
+            const hasB = personsInMedia.has(tB.personId) ||
+              (tB.key && personsInMedia.has(tB.key)) ||
+              (tB.name && (personsInMedia.has(tB.name) || personsInMedia.has(tB.name.toLowerCase()))) ||
+              (tB.isSelf && (personsInMedia.has("me") || personsInMedia.has("Me")));
             if (hasA && hasB) {
               bothInSameMedia = true;
               bestMediaId = mediaId;
@@ -270,6 +288,53 @@ export class EntityRetrievalProvider {
           score: bothInSameMedia ? 0.98 : bothInSameMemory ? 0.92 : 0.85,
           matchType: "entity_match",
         });
+
+        // Also emit matching media candidates from mediaMap
+        if (mediaMap && mediaMap.size > 0) {
+          const [tA, tB] = targets;
+          for (const [mediaId, personsInMedia] of mediaMap.entries()) {
+            const hasA = tA ? (personsInMedia.has(tA.personId) ||
+              (tA.key && personsInMedia.has(tA.key)) ||
+              (tA.name && (personsInMedia.has(tA.name) || personsInMedia.has(tA.name.toLowerCase()))) ||
+              (tA.isSelf && (personsInMedia.has("me") || personsInMedia.has("Me")))) : false;
+            const hasB = tB ? (personsInMedia.has(tB.personId) ||
+              (tB.key && personsInMedia.has(tB.key)) ||
+              (tB.name && (personsInMedia.has(tB.name) || personsInMedia.has(tB.name.toLowerCase()))) ||
+              (tB.isSelf && (personsInMedia.has("me") || personsInMedia.has("Me")))) : false;
+
+            const mediaBoth = Boolean(hasA && hasB);
+            const mediaSingle = Boolean(hasA || hasB);
+            if (!mediaSingle && !mediaBoth) continue;
+
+            const mediaDoc = memory.media?.find((m) => m.id === mediaId || m._id?.toString() === mediaId);
+            const meta = metadataMap.get(`${memId}:${mediaId}`);
+
+            candidates.push({
+              sourceType: "image",
+              id: mediaId,
+              userId: userId.toString(),
+              memSpaceId: memSpaceId.toString(),
+              memoryId: memId,
+              mediaId,
+              title: memory.title || "Untitled Memory",
+              snippet: `Photo from "${memory.title}" featuring ${targetNamesStr}`,
+              imageUrl: mediaDoc?.url || mediaDoc?.path,
+              date: memory.dateFormatted,
+              location: memory.location,
+              peopleIds: Array.from(personsInMedia),
+              personNames: matchedTargets.map((t) => t.name),
+              matchedTargetIds: [
+                ...(hasA && tA ? [tA.personId] : []),
+                ...(hasB && tB ? [tB.personId] : []),
+              ],
+              bothInSameMedia: mediaBoth,
+              bothInSameMemory: true,
+              aestheticScore: meta?.aesthetic ? (typeof meta.aesthetic === "number" ? meta.aesthetic : meta.aesthetic.score) : null,
+              score: mediaBoth ? 0.98 : 0.75,
+              matchType: "entity_face_occurrence",
+            });
+          }
+        }
       }
 
       return candidates;

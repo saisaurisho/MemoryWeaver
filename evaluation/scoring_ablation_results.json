@@ -1,0 +1,619 @@
+{
+  "benchmark_date": "2026-09-30T07:23:12.838Z",
+  "aggregate_summary": {
+    "totalQueries": 5,
+    "baseline": {
+      "p5": 0.4,
+      "r5": 0.36666666666666664,
+      "ndcg5": 0.39981917674368006,
+      "mrr": 0.4666666666666666,
+      "top1Precision": 0.6,
+      "coPresenceRatio": 0.52
+    },
+    "proposed": {
+      "p5": 0.6,
+      "r5": 0.7166666666666666,
+      "ndcg5": 0.8433954909491851,
+      "mrr": 1,
+      "top1Precision": 1,
+      "coPresenceRatio": 0.68
+    }
+  },
+  "per_query_results": [
+    {
+      "queryId": "Q_REL_01",
+      "query": "Show me photos of me and my sister",
+      "targets": [
+        "Rama Krishna Garapati",
+        "Tulasi"
+      ],
+      "baselineMetrics": {
+        "p5": 0.8,
+        "r5": 0.3333333333333333,
+        "ndcg5": 0.830419897363192,
+        "mrr": 1,
+        "top1Precision": 1,
+        "coPresenceRatio": 0.8
+      },
+      "proposedMetrics": {
+        "p5": 1,
+        "r5": 0.4166666666666667,
+        "ndcg5": 1,
+        "mrr": 1,
+        "top1Precision": 1,
+        "coPresenceRatio": 1
+      },
+      "rankComparison": [
+        {
+          "rank": 1,
+          "baseline": {
+            "id": "6ab78c1fe67f6bb8da285434",
+            "score": 0.759,
+            "scoreA": 0.759,
+            "scoreB": 0.759,
+            "isCoPresence": true,
+            "grade": 3
+          },
+          "proposed": {
+            "id": "6ab78c1fe67f6bb8da285434",
+            "score": 0.981,
+            "category": "DIRECT_SHARED",
+            "isCoPresence": true,
+            "grade": 3
+          }
+        },
+        {
+          "rank": 2,
+          "baseline": {
+            "id": "media-1790413841848-16-442249",
+            "score": 0.751,
+            "scoreA": 0.751,
+            "scoreB": 0.751,
+            "isCoPresence": true,
+            "grade": 3
+          },
+          "proposed": {
+            "id": "media-1790413841848-16-442249",
+            "score": 0.974,
+            "category": "DIRECT_SHARED",
+            "isCoPresence": true,
+            "grade": 3
+          }
+        },
+        {
+          "rank": 3,
+          "baseline": {
+            "id": "media-1790413847489-19-407572",
+            "score": 0.749,
+            "scoreA": 0.749,
+            "scoreB": 0.749,
+            "isCoPresence": false,
+            "grade": 0
+          },
+          "proposed": {
+            "id": "media-1790413810932-0-733581",
+            "score": 0.973,
+            "category": "DIRECT_SHARED",
+            "isCoPresence": true,
+            "grade": 3
+          }
+        },
+        {
+          "rank": 4,
+          "baseline": {
+            "id": "media-1790413810932-0-733581",
+            "score": 0.748,
+            "scoreA": 0.748,
+            "scoreB": 0.748,
+            "isCoPresence": true,
+            "grade": 3
+          },
+          "proposed": {
+            "id": "media-1790413814550-4-327875",
+            "score": 0.973,
+            "category": "DIRECT_SHARED",
+            "isCoPresence": true,
+            "grade": 3
+          }
+        },
+        {
+          "rank": 5,
+          "baseline": {
+            "id": "media-1790413842476-17-25745",
+            "score": 0.748,
+            "scoreA": 0.748,
+            "scoreB": 0.748,
+            "isCoPresence": true,
+            "grade": 3
+          },
+          "proposed": {
+            "id": "media-1790413814551-5-487814",
+            "score": 0.973,
+            "category": "DIRECT_SHARED",
+            "isCoPresence": true,
+            "grade": 3
+          }
+        }
+      ],
+      "soloPersonDominationInBaseline": true,
+      "rankInversions": 1,
+      "status": "PROPOSED_SUPERIOR"
+    },
+    {
+      "queryId": "Q_REL_02",
+      "query": "Show me memories of me and Tulasi",
+      "targets": [
+        "Rama Krishna Garapati",
+        "Tulasi"
+      ],
+      "baselineMetrics": {
+        "p5": 0,
+        "r5": 0,
+        "ndcg5": 0,
+        "mrr": 0,
+        "top1Precision": 1,
+        "coPresenceRatio": 0.8
+      },
+      "proposedMetrics": {
+        "p5": 0.4,
+        "r5": 0.6666666666666666,
+        "ndcg5": 0.6713860725233041,
+        "mrr": 1,
+        "top1Precision": 1,
+        "coPresenceRatio": 1
+      },
+      "rankComparison": [
+        {
+          "rank": 1,
+          "baseline": {
+            "id": "media-1790413841848-16-442249",
+            "score": 0.805,
+            "scoreA": 0.805,
+            "scoreB": 0.805,
+            "isCoPresence": true,
+            "grade": 0
+          },
+          "proposed": {
+            "id": "6ab78c1fe67f6bb8da285434",
+            "score": 0.981,
+            "category": "DIRECT_SHARED",
+            "isCoPresence": true,
+            "grade": 3
+          }
+        },
+        {
+          "rank": 2,
+          "baseline": {
+            "id": "media-1790413847489-19-407572",
+            "score": 0.803,
+            "scoreA": 0.803,
+            "scoreB": 0.803,
+            "isCoPresence": false,
+            "grade": 0
+          },
+          "proposed": {
+            "id": "media-1790413810932-0-733581",
+            "score": 0.978,
+            "category": "DIRECT_SHARED",
+            "isCoPresence": true,
+            "grade": 0
+          }
+        },
+        {
+          "rank": 3,
+          "baseline": {
+            "id": "media-1790413810932-0-733581",
+            "score": 0.802,
+            "scoreA": 0.802,
+            "scoreB": 0.802,
+            "isCoPresence": true,
+            "grade": 0
+          },
+          "proposed": {
+            "id": "media-1790413841848-16-442249",
+            "score": 0.978,
+            "category": "DIRECT_SHARED",
+            "isCoPresence": true,
+            "grade": 0
+          }
+        },
+        {
+          "rank": 4,
+          "baseline": {
+            "id": "media-1790413816701-8-639744",
+            "score": 0.801,
+            "scoreA": 0.801,
+            "scoreB": 0.801,
+            "isCoPresence": true,
+            "grade": 0
+          },
+          "proposed": {
+            "id": "media-1790413811973-2-962854",
+            "score": 0.977,
+            "category": "DIRECT_SHARED",
+            "isCoPresence": true,
+            "grade": 3
+          }
+        },
+        {
+          "rank": 5,
+          "baseline": {
+            "id": "media-1790413842476-17-25745",
+            "score": 0.801,
+            "scoreA": 0.801,
+            "scoreB": 0.801,
+            "isCoPresence": true,
+            "grade": 0
+          },
+          "proposed": {
+            "id": "media-1790413814550-4-327875",
+            "score": 0.977,
+            "category": "DIRECT_SHARED",
+            "isCoPresence": true,
+            "grade": 0
+          }
+        }
+      ],
+      "soloPersonDominationInBaseline": true,
+      "rankInversions": 1,
+      "status": "PROPOSED_SUPERIOR"
+    },
+    {
+      "queryId": "Q_REL_03",
+      "query": "Show me memories of me and Surya",
+      "targets": [
+        "Rama Krishna Garapati",
+        "Surya"
+      ],
+      "baselineMetrics": {
+        "p5": 0,
+        "r5": 0,
+        "ndcg5": 0,
+        "mrr": 0,
+        "top1Precision": 0,
+        "coPresenceRatio": 0
+      },
+      "proposedMetrics": {
+        "p5": 0.2,
+        "r5": 0.5,
+        "ndcg5": 0.6131471927654584,
+        "mrr": 1,
+        "top1Precision": 1,
+        "coPresenceRatio": 0.2
+      },
+      "rankComparison": [
+        {
+          "rank": 1,
+          "baseline": {
+            "id": "media-1790413841848-16-442249",
+            "score": 0.805,
+            "scoreA": 0.805,
+            "scoreB": 0.805,
+            "isCoPresence": false,
+            "grade": 0
+          },
+          "proposed": {
+            "id": "6ab78c1fe67f6bb8da285434",
+            "score": 0.981,
+            "category": "DIRECT_SHARED",
+            "isCoPresence": true,
+            "grade": 3
+          }
+        },
+        {
+          "rank": 2,
+          "baseline": {
+            "id": "media-1790413847489-19-407572",
+            "score": 0.803,
+            "scoreA": 0.803,
+            "scoreB": 0.803,
+            "isCoPresence": false,
+            "grade": 0
+          },
+          "proposed": {
+            "id": "media-1790413841848-16-442249",
+            "score": 0.787,
+            "category": "SHARED_EVENT",
+            "isCoPresence": false,
+            "grade": 0
+          }
+        },
+        {
+          "rank": 3,
+          "baseline": {
+            "id": "media-1790413810932-0-733581",
+            "score": 0.802,
+            "scoreA": 0.802,
+            "scoreB": 0.802,
+            "isCoPresence": false,
+            "grade": 0
+          },
+          "proposed": {
+            "id": "media-1790413847489-19-407572",
+            "score": 0.787,
+            "category": "SHARED_EVENT",
+            "isCoPresence": false,
+            "grade": 0
+          }
+        },
+        {
+          "rank": 4,
+          "baseline": {
+            "id": "media-1790413816701-8-639744",
+            "score": 0.801,
+            "scoreA": 0.801,
+            "scoreB": 0.801,
+            "isCoPresence": false,
+            "grade": 0
+          },
+          "proposed": {
+            "id": "media-1790413810932-0-733581",
+            "score": 0.786,
+            "category": "SHARED_EVENT",
+            "isCoPresence": false,
+            "grade": 0
+          }
+        },
+        {
+          "rank": 5,
+          "baseline": {
+            "id": "media-1790413842476-17-25745",
+            "score": 0.801,
+            "scoreA": 0.801,
+            "scoreB": 0.801,
+            "isCoPresence": false,
+            "grade": 0
+          },
+          "proposed": {
+            "id": "media-1790413816701-8-639744",
+            "score": 0.786,
+            "category": "SHARED_EVENT",
+            "isCoPresence": false,
+            "grade": 0
+          }
+        }
+      ],
+      "soloPersonDominationInBaseline": true,
+      "rankInversions": 1,
+      "status": "PROPOSED_SUPERIOR"
+    },
+    {
+      "queryId": "Q_MULTI_01",
+      "query": "Show me photos of Tulasi and Surya",
+      "targets": [
+        "Tulasi",
+        "Surya"
+      ],
+      "baselineMetrics": {
+        "p5": 0.2,
+        "r5": 0.5,
+        "ndcg5": 0.16867598635520825,
+        "mrr": 0.3333333333333333,
+        "top1Precision": 0,
+        "coPresenceRatio": 0
+      },
+      "proposedMetrics": {
+        "p5": 0.4,
+        "r5": 1,
+        "ndcg5": 0.9324441894571632,
+        "mrr": 1,
+        "top1Precision": 1,
+        "coPresenceRatio": 0.2
+      },
+      "rankComparison": [
+        {
+          "rank": 1,
+          "baseline": {
+            "id": "media-1790413859577-0-686076",
+            "score": 0.887,
+            "scoreA": 0.887,
+            "scoreB": 0.887,
+            "isCoPresence": false,
+            "grade": 0
+          },
+          "proposed": {
+            "id": "6ab78c1fe67f6bb8da285434",
+            "score": 0.99,
+            "category": "DIRECT_SHARED",
+            "isCoPresence": true,
+            "grade": 3
+          }
+        },
+        {
+          "rank": 2,
+          "baseline": {
+            "id": "media-1790413864890-1-673314",
+            "score": 0.886,
+            "scoreA": 0.886,
+            "scoreB": 0.886,
+            "isCoPresence": false,
+            "grade": 0
+          },
+          "proposed": {
+            "id": "media-1790413859577-0-686076",
+            "score": 0.801,
+            "category": "SHARED_EVENT",
+            "isCoPresence": false,
+            "grade": 0
+          }
+        },
+        {
+          "rank": 3,
+          "baseline": {
+            "id": "media-1790413866058-2-997571",
+            "score": 0.886,
+            "scoreA": 0.886,
+            "scoreB": 0.886,
+            "isCoPresence": false,
+            "grade": 2
+          },
+          "proposed": {
+            "id": "media-1790413864890-1-673314",
+            "score": 0.8,
+            "category": "SHARED_EVENT",
+            "isCoPresence": false,
+            "grade": 0
+          }
+        },
+        {
+          "rank": 4,
+          "baseline": {
+            "id": "media-1790413841848-16-442249",
+            "score": 0.88,
+            "scoreA": 0.88,
+            "scoreB": 0.88,
+            "isCoPresence": false,
+            "grade": 0
+          },
+          "proposed": {
+            "id": "media-1790413866058-2-997571",
+            "score": 0.8,
+            "category": "SHARED_EVENT",
+            "isCoPresence": false,
+            "grade": 2
+          }
+        },
+        {
+          "rank": 5,
+          "baseline": {
+            "id": "media-1790413823051-14-575910",
+            "score": 0.878,
+            "scoreA": 0.878,
+            "scoreB": 0.878,
+            "isCoPresence": false,
+            "grade": 0
+          },
+          "proposed": {
+            "id": "media-1790413841848-16-442249",
+            "score": 0.798,
+            "category": "SHARED_EVENT",
+            "isCoPresence": false,
+            "grade": 0
+          }
+        }
+      ],
+      "soloPersonDominationInBaseline": true,
+      "rankInversions": 1,
+      "status": "PROPOSED_SUPERIOR"
+    },
+    {
+      "queryId": "Q_MULTI_02",
+      "query": "Show me photos of Srujana and Varshini",
+      "targets": [
+        "Srujana",
+        "Varshini"
+      ],
+      "baselineMetrics": {
+        "p5": 1,
+        "r5": 1,
+        "ndcg5": 1,
+        "mrr": 1,
+        "top1Precision": 1,
+        "coPresenceRatio": 1
+      },
+      "proposedMetrics": {
+        "p5": 1,
+        "r5": 1,
+        "ndcg5": 1,
+        "mrr": 1,
+        "top1Precision": 1,
+        "coPresenceRatio": 1
+      },
+      "rankComparison": [
+        {
+          "rank": 1,
+          "baseline": {
+            "id": "media-1790413847489-19-407572",
+            "score": 0.878,
+            "scoreA": 0.878,
+            "scoreB": 0.878,
+            "isCoPresence": true,
+            "grade": 3
+          },
+          "proposed": {
+            "id": "6ab78c1fe67f6bb8da285434",
+            "score": 0.99,
+            "category": "DIRECT_SHARED",
+            "isCoPresence": true,
+            "grade": 3
+          }
+        },
+        {
+          "rank": 2,
+          "baseline": {
+            "id": "media-1790413855445-24-508431",
+            "score": 0.876,
+            "scoreA": 0.876,
+            "scoreB": 0.876,
+            "isCoPresence": true,
+            "grade": 3
+          },
+          "proposed": {
+            "id": "media-1790413847489-19-407572",
+            "score": 0.984,
+            "category": "DIRECT_SHARED",
+            "isCoPresence": true,
+            "grade": 3
+          }
+        },
+        {
+          "rank": 3,
+          "baseline": {
+            "id": "media-1790413851763-23-450398",
+            "score": 0.875,
+            "scoreA": 0.875,
+            "scoreB": 0.875,
+            "isCoPresence": true,
+            "grade": 3
+          },
+          "proposed": {
+            "id": "media-1790413855445-24-508431",
+            "score": 0.984,
+            "category": "DIRECT_SHARED",
+            "isCoPresence": true,
+            "grade": 3
+          }
+        },
+        {
+          "rank": 4,
+          "baseline": {
+            "id": "media-1790413852392-21-193112",
+            "score": 0.874,
+            "scoreA": 0.874,
+            "scoreB": 0.874,
+            "isCoPresence": true,
+            "grade": 3
+          },
+          "proposed": {
+            "id": "media-1790413851763-23-450398",
+            "score": 0.983,
+            "category": "DIRECT_SHARED",
+            "isCoPresence": true,
+            "grade": 3
+          }
+        },
+        {
+          "rank": 5,
+          "baseline": {
+            "id": "6ab78c1fe67f6bb8da285434",
+            "score": 0.856,
+            "scoreA": 0.856,
+            "scoreB": 0.856,
+            "isCoPresence": true,
+            "grade": 3
+          },
+          "proposed": {
+            "id": "media-1790413852392-21-193112",
+            "score": 0.983,
+            "category": "DIRECT_SHARED",
+            "isCoPresence": true,
+            "grade": 3
+          }
+        }
+      ],
+      "soloPersonDominationInBaseline": false,
+      "rankInversions": 0,
+      "status": "TIED_OR_EQUIVALENT"
+    }
+  ]
+}
