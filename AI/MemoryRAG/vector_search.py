@@ -199,6 +199,8 @@ def _local_vector_search_fallback(collection, query_vector, user_id, mem_space_i
                 "objects": doc.get("objects"),
                 "ocr": doc.get("ocr"),
                 "aesthetic": doc.get("aesthetic"),
+                "timestamp": str(doc.get("timestamp") or doc.get("capturedAt") or doc.get("createdAt") or ""),
+                "date": str(doc.get("timestamp") or doc.get("capturedAt") or doc.get("createdAt") or ""),
                 "score": sim,
             })
 

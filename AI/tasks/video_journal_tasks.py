@@ -80,10 +80,17 @@ def _fetch_album_media_items(album_id):
                     elif isinstance(clip_data, list):
                         emb = clip_data
 
+                img_date = None
+                if img_meta:
+                    img_date = img_meta.get("capturedAt") or img_meta.get("timestamp") or img_meta.get("createdAt")
+                if not img_date:
+                    img_date = img.get("capturedAt") or img.get("date") or album_date
+
                 items.append({
                     "title": album_title,
                     "snippet": cap or f"Photo from {album_title}",
-                    "date": str(album_date)[:10] if album_date else "",
+                    "date": str(img_date) if img_date else "",
+                    "timestamp": str(img_date) if img_date else "",
                     "location": img.get("locationName") or "",
                     "url": url,
                     "embedding": emb,
@@ -384,9 +391,43 @@ def generate_video_journal(self, prompt, user_id, mem_space_id, album_id=None, a
         print(f"[VideoJournal Task] Story Agent Narration: '{story_narration[:120]}...'")
 
         # Step 3: Arrange images chronologically according to the narration timeline
+        retrieval_order = [
+            {
+                "id": str(it.get("image_id") or it.get("imageId") or it.get("id") or (it.get("url") or "")[-20:]),
+                "timestamp": str(it.get("timestamp") or it.get("date") or "N/A"),
+                "score": it.get("score"),
+                "caption": (it.get("caption") or it.get("snippet") or "")[:40],
+            }
+            for it in render_items
+        ]
+
         arranged_items = arrange_images_chronologically(story_output, render_items)
+        order_changed = False
+        arranged_order = []
         if arranged_items:
-            print(f"[VideoJournal Task] Successfully arranged {len(arranged_items)} images chronologically matching narrative timeline.")
+            arranged_order = [
+                {
+                    "id": str(it.get("image_id") or it.get("imageId") or it.get("id") or (it.get("url") or "")[-20:]),
+                    "timestamp": str(it.get("original_timestamp") or it.get("timestamp") or "N/A"),
+                    "arrival_time": it.get("video_arrival_time"),
+                    "duration": it.get("duration"),
+                    "caption": (it.get("caption") or it.get("snippet") or "")[:40],
+                }
+                for it in arranged_items
+            ]
+            order_changed = [x["id"] for x in retrieval_order] != [x["id"] for x in arranged_order]
+
+            print("\n" + "=" * 75)
+            print("[VideoJournal Task] PHOTO ORDERING VERIFICATION:")
+            print("  1. INITIAL RETRIEVAL ORDER (ordered by search relevance / score):")
+            for i, it in enumerate(retrieval_order, 1):
+                print(f"     #{i}. [{it['id']}] score={it.get('score')} | time={it['timestamp']} | \"{it['caption']}\"")
+            print("  2. CHRONOLOGICAL STORY ORDER (ordered by narrative timeline):")
+            for i, it in enumerate(arranged_order, 1):
+                print(f"     #{i}. [{it['id']}] arrival={it['arrival_time']} | time={it['timestamp']} | \"{it['caption']}\"")
+            print(f"  --> Order Re-arranged Chronologically: {'YES (order changed)' if order_changed else 'NO (already in chronological order)'}")
+            print("=" * 75 + "\n")
+
             render_items = arranged_items
         else:
             print(f"[VideoJournal Task] Chronological timeline returned empty, proceeding with original retrieved items.")
@@ -422,6 +463,11 @@ def generate_video_journal(self, prompt, user_id, mem_space_id, album_id=None, a
         "video_duration": video_meta.get("duration_seconds", 0),
         "slide_count": video_meta.get("slide_count", 0),
         "album_id": album_id,
+        "order_verification": {
+            "order_rearranged": order_changed,
+            "retrieval_order": retrieval_order,
+            "arranged_order": arranged_order,
+        },
         "timeline": [
             {
                 "sequence_number": it.get("sequence_number", idx + 1),
