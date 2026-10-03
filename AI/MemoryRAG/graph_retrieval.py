@@ -356,6 +356,7 @@ def retrieve_knowledge_graph(query_text: str, user_id: str = "", mem_space_id: s
                        coalesce(m.url, m.fileName, m.file_name, "") AS url,
                        coalesce(m.fileName, m.file_name, m.caption, "") AS fileName,
                        coalesce(m.caption, "") AS caption,
+                       coalesce(m.captured_at, m.capturedAt, m.createdAt, m.timestamp, "") AS capturedAt,
                        coalesce(m.aesthetic_score, m.aestheticScore, 0.0) AS aestheticScore,
                        loc_name AS location,
                        coalesce(e.title, "") AS eventTitle,
@@ -395,6 +396,7 @@ def retrieve_knowledge_graph(query_text: str, user_id: str = "", mem_space_id: s
                         tags = rec["tags"] or []
                         people = rec["people"] or []
                         score = rec["score"]
+                        captured_at = rec["capturedAt"]
 
                         media_results.append({
                             "id": media_id,
@@ -403,6 +405,9 @@ def retrieve_knowledge_graph(query_text: str, user_id: str = "", mem_space_id: s
                             "fileName": rec["fileName"] or item_url,
                             "caption": caption,
                             "snippet": caption or rec["fileName"] or item_url,
+                            "timestamp": captured_at,
+                            "date": captured_at,
+                            "capturedAt": captured_at,
                             "location": location,
                             "eventTitle": event_title,
                             "tags": tags,

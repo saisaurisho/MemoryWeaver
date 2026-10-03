@@ -182,10 +182,15 @@ def generate_video_journal(self, prompt, user_id, mem_space_id, album_id=None, a
             if kg_url and kg_url not in kg_urls:
                 kg_urls.add(kg_url)
                 merged_kg_results.append({
+                    "id": kg_item.get("id") or kg_item.get("mediaId"),
+                    "imageId": kg_item.get("mediaId") or kg_item.get("id"),
                     "url": kg_url,
                     "caption": kg_item.get("caption"),
                     "location": kg_item.get("location"),
                     "snippet": kg_item.get("snippet") or kg_item.get("caption"),
+                    "timestamp": kg_item.get("timestamp") or kg_item.get("capturedAt") or "",
+                    "date": kg_item.get("date") or kg_item.get("capturedAt") or "",
+                    "people": kg_item.get("people", []),
                     "score": float(kg_item.get("score") or kg_item.get("graphScore") or 15.0),
                     "source": "knowledge_graph"
                 })
@@ -394,6 +399,7 @@ def generate_video_journal(self, prompt, user_id, mem_space_id, album_id=None, a
         retrieval_order = [
             {
                 "id": str(it.get("image_id") or it.get("imageId") or it.get("id") or (it.get("url") or "")[-20:]),
+                "source": it.get("source") or "album_retrieval",
                 "timestamp": str(it.get("timestamp") or it.get("date") or "N/A"),
                 "score": it.get("score"),
                 "caption": (it.get("caption") or it.get("snippet") or "")[:40],
@@ -408,6 +414,7 @@ def generate_video_journal(self, prompt, user_id, mem_space_id, album_id=None, a
             arranged_order = [
                 {
                     "id": str(it.get("image_id") or it.get("imageId") or it.get("id") or (it.get("url") or "")[-20:]),
+                    "source": it.get("source") or "album_retrieval",
                     "timestamp": str(it.get("original_timestamp") or it.get("timestamp") or "N/A"),
                     "arrival_time": it.get("video_arrival_time"),
                     "duration": it.get("duration"),
@@ -417,16 +424,18 @@ def generate_video_journal(self, prompt, user_id, mem_space_id, album_id=None, a
             ]
             order_changed = [x["id"] for x in retrieval_order] != [x["id"] for x in arranged_order]
 
-            print("\n" + "=" * 75)
-            print("[VideoJournal Task] PHOTO ORDERING VERIFICATION:")
-            print("  1. INITIAL RETRIEVAL ORDER (ordered by search relevance / score):")
+            print("\n" + "=" * 80)
+            print("[VideoJournal Task] DUAL HYBRID RETRIEVAL (KG + RAG) & PHOTO ORDERING VERIFICATION:")
+            print("  1. INITIAL RETRIEVAL ORDER (ordered by Knowledge Graph / Vector score):")
             for i, it in enumerate(retrieval_order, 1):
-                print(f"     #{i}. [{it['id']}] score={it.get('score')} | time={it['timestamp']} | \"{it['caption']}\"")
-            print("  2. CHRONOLOGICAL STORY ORDER (ordered by narrative timeline):")
+                src = it.get('source', 'vector_search')
+                print(f"     #{i}. [{it['id']}] [{src}] score={it.get('score')} | time={it['timestamp']} | \"{it['caption']}\"")
+            print("  2. CHRONOLOGICAL STORY ORDER (ordered along narrative timeline):")
             for i, it in enumerate(arranged_order, 1):
-                print(f"     #{i}. [{it['id']}] arrival={it['arrival_time']} | time={it['timestamp']} | \"{it['caption']}\"")
+                src = it.get('source', 'vector_search')
+                print(f"     #{i}. [{it['id']}] [{src}] arrival={it['arrival_time']} | time={it['timestamp']} | \"{it['caption']}\"")
             print(f"  --> Order Re-arranged Chronologically: {'YES (order changed)' if order_changed else 'NO (already in chronological order)'}")
-            print("=" * 75 + "\n")
+            print("=" * 80 + "\n")
 
             render_items = arranged_items
         else:
