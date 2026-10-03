@@ -25,16 +25,23 @@ def narration_agent(user_prompt, selected_memories):
 
     memory_context = []
 
-    for memory in selected_memories:
+    for idx, memory in enumerate(selected_memories):
+        img_id = (
+            memory.get("imageId")
+            or memory.get("image_id")
+            or memory.get("id")
+            or memory.get("mediaId")
+            or f"img_{idx + 1}"
+        )
         memory_context.append({
-            "image_id": memory.get("imageId"),
-            "timestamp": memory.get("timestamp"),
-            "caption": memory.get("caption"),
-            "objects": memory.get("objects"),
-            "faces": memory.get("faces"),
-            "emotions": memory.get("emotions"),
-            "ocr": memory.get("ocr"),
-            "aesthetic": memory.get("aesthetic")
+            "image_id": str(img_id),
+            "timestamp": memory.get("timestamp") or memory.get("date") or memory.get("dateFormatted") or "",
+            "caption": memory.get("caption") or memory.get("snippet") or "",
+            "objects": memory.get("objects") or [],
+            "faces": memory.get("faces") or [],
+            "emotions": memory.get("emotions") or [],
+            "ocr": memory.get("ocr") or "",
+            "aesthetic": memory.get("aesthetic") or memory.get("score")
         })
 
     prompt = f"""

@@ -22,6 +22,11 @@ try:
 except ImportError:
     from AI.generator.video_composer import compile_video_journal
 
+try:
+    from MemoryRAG.arrange_narration_images import get_narration_agent_output, arrange_images_chronologically
+except ImportError:
+    from AI.MemoryRAG.arrange_narration_images import get_narration_agent_output, arrange_images_chronologically
+
 
 def _fetch_album_media_items(album_id):
     """Fetch photos and media items from MongoDB for a given album_id (checks uniquepics first, then memories)."""
@@ -361,6 +366,36 @@ def generate_video_journal(self, prompt, user_id, mem_space_id, album_id=None, a
             "url": "",
         }]
 
+    # Stage 2: Story Agent & Chronological Timeline Arrangement
+    self.update_state(state="PROGRESS", meta={"stage": "story_and_timeline_agent", "progress": 65})
+    print(f"[VideoJournal Task] Integrating {len(render_items)} retrieved memories with LLM Story Agent & arrange_narration_images...")
+
+    story_title = f"Story of: {prompt}"
+    story_narration = ""
+    scenes = []
+
+    try:
+        # Step 2: Call LLM Story Agent to generate narrative and scene timestamps
+        story_output = get_narration_agent_output(prompt, render_items)
+        story_title = story_output.get("title") or story_title
+        story_narration = story_output.get("narration") or ""
+        scenes = story_output.get("scenes") or []
+        print(f"[VideoJournal Task] Story Agent Title: '{story_title}'")
+        print(f"[VideoJournal Task] Story Agent Narration: '{story_narration[:120]}...'")
+
+        # Step 3: Arrange images chronologically according to the narration timeline
+        arranged_items = arrange_images_chronologically(story_output, render_items)
+        if arranged_items:
+            print(f"[VideoJournal Task] Successfully arranged {len(arranged_items)} images chronologically matching narrative timeline.")
+            render_items = arranged_items
+        else:
+            print(f"[VideoJournal Task] Chronological timeline returned empty, proceeding with original retrieved items.")
+    except Exception as story_err:
+        print(f"[VideoJournal Task] Story / Timeline Agent fallback notice: {story_err}")
+
+    # Stage 3: Video Journal Synthesis & Motion Rendering
+    self.update_state(state="PROGRESS", meta={"stage": "rendering_video_journal", "progress": 85})
+
     video_meta = {}
     try:
         video_meta = compile_video_journal(
@@ -378,12 +413,26 @@ def generate_video_journal(self, prompt, user_id, mem_space_id, album_id=None, a
         "stage": "video_journal_rendered",
         "user_prompt": prompt,
         "refined_prompt": rag_result.get("refined_prompt"),
+        "story_title": story_title,
+        "story_narration": story_narration,
+        "scenes": scenes,
         "image_count": len(render_items),
         "doc_count": len(document_results),
         "video_output_path": video_meta.get("output_path") or output_path,
         "video_duration": video_meta.get("duration_seconds", 0),
         "slide_count": video_meta.get("slide_count", 0),
         "album_id": album_id,
+        "timeline": [
+            {
+                "sequence_number": it.get("sequence_number", idx + 1),
+                "image_id": it.get("image_id") or it.get("imageId"),
+                "url": it.get("url"),
+                "caption": it.get("caption") or it.get("snippet"),
+                "arrival_time": it.get("video_arrival_time"),
+                "duration": it.get("duration"),
+            }
+            for idx, it in enumerate(render_items)
+        ]
     }
     status_file = os.path.join(out_dir, f"status_{task_id}.json")
     try:
