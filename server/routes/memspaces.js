@@ -1,17 +1,26 @@
 import express from "express";
 import MemSpace from "../models/MemSpace.js";
 import { protect } from "../middleware/auth.js";
+import { areFriends } from "../utils/friendship.js";
 
 const router = express.Router();
 
-// @desc    Get all memory spaces for a user
+// @desc    Get all memory spaces for a user (or an accepted friend)
 // @route   GET /api/memspaces
 // @access  Private
 router.get("/", protect, async (req, res) => {
-  const userId = req.user._id.toString();
+  const currentUserId = req.user._id.toString();
+  const targetUserId = req.query.userId || currentUserId;
 
   try {
-    const spaces = await MemSpace.find({ userId }).sort({ createdAt: 1 });
+    if (targetUserId !== currentUserId) {
+      const friends = await areFriends(currentUserId, targetUserId);
+      if (!friends) {
+        return res.status(403).json({ message: "Not authorized to view this user's memory spaces" });
+      }
+    }
+
+    const spaces = await MemSpace.find({ userId: targetUserId }).sort({ createdAt: 1 });
     return res.json(spaces);
   } catch (error) {
     res.status(500).json({ message: error.message });

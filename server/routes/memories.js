@@ -296,11 +296,20 @@ async function deleteCloudinaryFolder(folder) {
 // @route   GET /api/memories
 // @access  Private
 router.get("/", protect, async (req, res) => {
-  const userId = req.user._id.toString();
+  const currentUserId = req.user._id.toString();
+  const targetUserId = req.query.userId || currentUserId;
   const { memSpaceId } = req.query;
 
   try {
-    const query = { userId };
+    const query = { userId: targetUserId };
+    if (targetUserId !== currentUserId) {
+      const friends = await areFriends(currentUserId, targetUserId);
+      if (!friends) {
+        return res.status(403).json({ message: "Not authorized to view this user's memories" });
+      }
+      query.restrictedUsers = { $ne: currentUserId };
+    }
+
     if (memSpaceId) {
       query.memSpaceId = memSpaceId;
     }

@@ -231,6 +231,123 @@ def _apply_dynamic_motion(base_pil_img, frame_idx, total_frames, slide_idx=0):
     return np.array(zoomed)
 
 
+def _download_video_temp(video_url_or_path):
+    """
+    Ensures video is available locally. Returns (local_path, is_temporary_file).
+    """
+    if not video_url_or_path:
+        return None, False
+    str_path = str(video_url_or_path).strip()
+    if os.path.isfile(str_path):
+        return os.path.abspath(str_path), False
+
+    if str_path.startswith(("http://", "https://")):
+        fd, temp_path = tempfile.mkstemp(suffix=".mp4", prefix="mw_clip_")
+        os.close(fd)
+        try:
+            with requests.get(str_path, stream=True, timeout=60) as r:
+                r.raise_for_status()
+                with open(temp_path, "wb") as f:
+                    for chunk in r.iter_content(chunk_size=65536):
+                        f.write(chunk)
+            return temp_path, True
+        except Exception as err:
+            if os.path.exists(temp_path):
+                try:
+                    os.remove(temp_path)
+                except Exception:
+                    pass
+            print(f"[video_composer] Video download failed for '{str_path}': {err}")
+            return None, False
+
+    return None, False
+
+
+def _extract_video_clip_slide_frames(
+    video_url_or_path,
+    start_time,
+    end_time,
+    frames_needed,
+    target_w=1920,
+    target_h=1080,
+    style="nostalgic",
+):
+    """
+    Extracts, letterboxes, styles, and returns exactly `frames_needed` BGR frames
+    from a video segment between start_time and end_time.
+    """
+    local_path, is_temp = _download_video_temp(video_url_or_path)
+    if not local_path or not os.path.isfile(local_path):
+        return []
+
+    try:
+        cap = cv2.VideoCapture(local_path)
+        if not cap.isOpened():
+            print(f"[video_composer] Unable to open video: {local_path}")
+            return []
+
+        src_fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+        total_src_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+        duration = total_src_frames / src_fps if src_fps > 0 else 0.0
+
+        start_sec = max(0.0, float(start_time or 0.0))
+        end_sec = min(duration, float(end_time or (start_sec + 2.0)))
+        if end_sec <= start_sec:
+            end_sec = min(duration, start_sec + 2.0)
+
+        start_f = int(start_sec * src_fps)
+        end_f = int(end_sec * src_fps)
+        if end_f <= start_f:
+            end_f = min(total_src_frames - 1, start_f + int(src_fps * 2))
+
+        sample_indices = np.linspace(start_f, max(start_f, end_f), frames_needed, dtype=int)
+
+        frames = []
+        last_valid_bgr = None
+        current_pos = -1
+
+        for target_idx in sample_indices:
+            if target_idx != current_pos:
+                cap.set(cv2.CAP_PROP_POS_FRAMES, int(target_idx))
+                current_pos = target_idx
+
+            ret, bgr_frame = cap.read()
+            current_pos += 1
+
+            if not ret or bgr_frame is None:
+                if last_valid_bgr is not None:
+                    frames.append(last_valid_bgr.copy())
+                continue
+
+            # Convert to PIL, apply high-quality blurred padding and style filter
+            rgb_frame = cv2.cvtColor(bgr_frame, cv2.COLOR_BGR2RGB)
+            pil_frame = Image.fromarray(rgb_frame)
+            padded_pil = _create_padded_base_frame(pil_frame, target_w, target_h)
+            padded_pil = _apply_style_filter(padded_pil, style)
+
+            processed_bgr = cv2.cvtColor(np.array(padded_pil), cv2.COLOR_RGB2BGR)
+            last_valid_bgr = processed_bgr
+            frames.append(processed_bgr)
+
+        cap.release()
+
+        # If any frames missed at the end, pad with last valid frame
+        while len(frames) < frames_needed:
+            if frames:
+                frames.append(frames[-1].copy())
+            else:
+                blank = np.zeros((target_h, target_w, 3), dtype=np.uint8)
+                frames.append(blank)
+
+        return frames[:frames_needed]
+    finally:
+        if is_temp and os.path.exists(local_path):
+            try:
+                os.remove(local_path)
+            except Exception:
+                pass
+
+
 def compile_video_journal(
     image_items: list,
     output_path: str,
@@ -240,11 +357,11 @@ def compile_video_journal(
     style: str = "nostalgic",
 ) -> dict:
     """
-    Compiles list of image memory items into an HD 1080p MP4 Video Journal matching target_duration & style.
+    Compiles list of image and video clip memory items into an HD 1080p MP4 Video Journal matching target_duration & style.
 
     Parameters
     ----------
-    image_items         : List of dicts containing image URL/path, caption, date, location, title.
+    image_items         : List of dicts containing image URL/path or video clip metadata (url, start_time, end_time).
     output_path         : Absolute destination .mp4 path.
     fps                 : Frames per second (default 24).
     target_duration     : Target total video duration in seconds (15s, 30s, 60s, 90s).
@@ -283,39 +400,44 @@ def compile_video_journal(
 
     image_items = image_items[:num_slides]
 
-    # 1. Download Images in Parallel & Prepare Base Slides
-    from concurrent.futures import ThreadPoolExecutor
+    # Render Frames for Each Slide (Dynamic Video Clips or Animated Static Images)
+    slide_frame_buffers = []
 
-    def _fetch_pil(item):
+    for s_idx, item in enumerate(image_items):
+        is_clip = (item.get("type") == "video_clip" or item.get("media_type") == "video_clip")
+        
+        # ── Case A: Genuine Video Clip (Extracted continuous frames >= 2s) ──
+        if is_clip:
+            video_url = item.get("video_url") or item.get("url") or item.get("path")
+            start_t = float(item.get("start_time", 0.0) or 0.0)
+            end_t = float(item.get("end_time", start_t + slide_duration) or (start_t + slide_duration))
+            print(f"  [video_composer] Slide #{s_idx+1}: Extracting {round(end_t - start_t, 2)}s video clip from '{os.path.basename(str(video_url))}' (t={start_t}s..{end_t}s)...")
+            clip_frames = _extract_video_clip_slide_frames(
+                video_url, start_t, end_t, frames_per_slide, target_w, target_h, style=style
+            )
+            if clip_frames and len(clip_frames) == frames_per_slide:
+                slide_frame_buffers.append(clip_frames)
+                continue
+            print(f"  [video_composer] Slide #{s_idx+1}: Video clip fallback to static image frame.")
+
+        # ── Case B: Static Image with Dynamic Motion ──
         url_or_path = item.get("url") or item.get("imageUrl") or item.get("image_path") or item.get("id")
-        return _download_image(url_or_path)
-
-    with ThreadPoolExecutor(max_workers=8) as executor:
-        downloaded_imgs = list(executor.map(_fetch_pil, image_items))
-
-    prepared_slides = []
-    for idx, (item, pil_img) in enumerate(zip(image_items, downloaded_imgs)):
+        pil_img = _download_image(url_or_path)
         if pil_img is None:
             pil_img = Image.new("RGB", (target_w, target_h), (20, 30, 45))
 
         base_frame = _create_padded_base_frame(pil_img, target_w, target_h)
         base_frame = _apply_style_filter(base_frame, style)
 
-        # Clean video slides without irritating caption/title overlays
-        prepared_slides.append(base_frame)
-
-    if not prepared_slides:
-        raise RuntimeError("[video_composer] Failed to prepare any video slides.")
-
-    # 2. Render Motion Frames for Each Slide
-    slide_frame_buffers = []
-    for s_idx, slide_img in enumerate(prepared_slides):
         frames = []
         for f_idx in range(frames_per_slide):
-            frame_rgb = _apply_dynamic_motion(slide_img, f_idx, frames_per_slide, slide_idx=s_idx)
+            frame_rgb = _apply_dynamic_motion(base_frame, f_idx, frames_per_slide, slide_idx=s_idx)
             frame_bgr = cv2.cvtColor(frame_rgb, cv2.COLOR_RGB2BGR)
             frames.append(frame_bgr)
         slide_frame_buffers.append(frames)
+
+    if not slide_frame_buffers:
+        raise RuntimeError("[video_composer] Failed to prepare any video slides.")
 
     # 3. Assemble Full Video Frame Sequence with Dynamic Transitions (Crossfade, Push Wipe, Flash)
     final_frames = []
@@ -421,7 +543,7 @@ def compile_video_journal(
         "output_path": output_path,
         "total_frames": total_rendered_frames,
         "duration_seconds": duration_sec,
-        "slide_count": len(prepared_slides),
+        "slide_count": len(slide_frame_buffers),
     }
 
 

@@ -2,17 +2,19 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Sparkles, Send, Loader2, Play, Download, X,
-  ChevronDown, ChevronUp, Mic, Square, Paperclip, FileText, Bookmark, Eye, Folder
+  ChevronDown, ChevronUp, Mic, Square, Paperclip, FileText, Bookmark, Eye, Folder, Search, Check, Plus,
+  ArrowLeft, ChevronRight, User, Users
 } from "lucide-react";
 import AppLayout from "../components/layout/AppLayout";
 import { useMemSpace } from "../context/MemSpaceContext";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
-import { authAPI, voiceAPI, documentsAPI, askAPI, videoJournalsAPI, memoriesAPI } from "../services/api";
+import { authAPI, voiceAPI, documentsAPI, askAPI, videoJournalsAPI, memoriesAPI, memspacesAPI, friendsAPI } from "../services/api";
 import { DOCUMENT_ACCEPT } from "../utils/documents";
 import DocumentSourcePicker from "../components/documents/DocumentSourcePicker";
 import DocumentImportModal from "../components/documents/DocumentImportModal";
 import DocumentPreviewModal from "../components/documents/DocumentPreviewModal";
+import AddMemoryModal from "../components/common/AddMemoryModal";
 import MemoryContextBar from "../components/ai/MemoryContextBar";
 import MemoryPickerModal from "../components/ai/MemoryPickerModal";
 import VideoConfigPanel from "../components/ai/VideoConfigPanel";
@@ -190,7 +192,301 @@ function AskMemoryWeaverPage() {
   // ── Album state ───────────────────────────────────────────────────────────
   const [userAlbums,            setUserAlbums]            = useState([]);
   const [showAlbumPicker,       setShowAlbumPicker]       = useState(false);
+  const [albumSearchQuery,      setAlbumSearchQuery]      = useState("");
   const [selectedAlbumForVideo, setSelectedAlbumForVideo] = useState(null);
+  const [isMentioningNew,       setIsMentioningNew]       = useState(false);
+  const [newAlbumName,          setNewAlbumName]          = useState("");
+  const [showAddMemoryModal,    setShowAddMemoryModal]    = useState(false);
+
+  // Close album picker on Escape key & reset states
+  useEffect(() => {
+    if (!showAlbumPicker) {
+      setAlbumSearchQuery("");
+      setFriendPickerStep("albums");
+      setSelectedFriend(null);
+      setSelectedFriendSpace(null);
+      setSelectedFriendAlbumIds([]);
+      setFriendSearchQuery("");
+      return;
+    }
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") setShowAlbumPicker(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [showAlbumPicker]);
+
+  // ── Friend album picker state ──────────────────────────────────────────────
+  const [friendPickerStep,       setFriendPickerStep]       = useState("albums"); // "albums" | "friends" | "spaces" | "friend_albums"
+  const [friendsList,            setFriendsList]            = useState([]);
+  const [isLoadingFriends,       setIsLoadingFriends]       = useState(false);
+  const [friendSearchQuery,      setFriendSearchQuery]      = useState("");
+  const [selectedFriend,         setSelectedFriend]         = useState(null);
+  const [friendSpaces,           setFriendSpaces]           = useState([]);
+  const [isLoadingSpaces,        setIsLoadingSpaces]        = useState(false);
+  const [selectedFriendSpace,    setSelectedFriendSpace]    = useState(null);
+  const [friendSpaceAlbums,      setFriendSpaceAlbums]      = useState([]);
+  const [isLoadingFriendAlbums,  setIsLoadingFriendAlbums]  = useState(false);
+  const [selectedFriendAlbumIds, setSelectedFriendAlbumIds] = useState([]);
+  const [stagedFriendMentions,   setStagedFriendMentions]   = useState([]); // [{ friend, space, albums: [] }]
+
+  const MAX_MENTIONED_FRIENDS = 5;
+  const MAX_ALBUMS_PER_FRIEND = 3;
+
+  const handleStartMentionFriend = () => {
+    // If existing friend mentions are already active in composer, sync into staged list
+    if (selectedAlbumForVideo?.friendMentions && selectedAlbumForVideo.friendMentions.length > 0) {
+      setStagedFriendMentions(selectedAlbumForVideo.friendMentions);
+    } else if (selectedAlbumForVideo?.friend) {
+      setStagedFriendMentions([{
+        friend: selectedAlbumForVideo.friend,
+        space: selectedAlbumForVideo.space,
+        albums: selectedAlbumForVideo.allSelected || [selectedAlbumForVideo]
+      }]);
+    }
+
+    setFriendPickerStep("friends");
+    setFriendSearchQuery("");
+    if (friendsList.length === 0) {
+      setIsLoadingFriends(true);
+      friendsAPI.list()
+        .then((res) => setFriendsList(Array.isArray(res) ? res : []))
+        .catch((err) => {
+          console.warn("[Ask] Could not load friends list:", err.message || err);
+          setFriendsList([]);
+        })
+        .finally(() => setIsLoadingFriends(false));
+    }
+  };
+
+  const handleSelectFriend = (friend) => {
+    const friendId = friend._id || friend.id;
+    // Check if friend is already in staged mentions
+    const isAlreadyMentioned = stagedFriendMentions.some(
+      (m) => (m.friend._id || m.friend.id) === friendId
+    );
+    if (isAlreadyMentioned) {
+      warning(`You have already mentioned ${friend.displayName || friend.name || "this friend"}.`);
+      return;
+    }
+
+    if (stagedFriendMentions.length >= MAX_MENTIONED_FRIENDS) {
+      warning(`You can mention at most ${MAX_MENTIONED_FRIENDS} friends.`);
+      return;
+    }
+
+    setSelectedFriend(friend);
+    setFriendPickerStep("spaces");
+    setIsLoadingSpaces(true);
+    memspacesAPI.list(friendId)
+      .then((res) => setFriendSpaces(Array.isArray(res) ? res : []))
+      .catch((err) => {
+        console.warn("[Ask] Could not load friend memspaces:", err.message || err);
+        setFriendSpaces([]);
+      })
+      .finally(() => setIsLoadingSpaces(false));
+  };
+
+  const handleSelectFriendSpace = (space) => {
+    setSelectedFriendSpace(space);
+    setFriendPickerStep("friend_albums");
+    setSelectedFriendAlbumIds([]);
+    setIsLoadingFriendAlbums(true);
+    memoriesAPI.list(space._id, selectedFriend._id)
+      .then((res) => {
+        const list = Array.isArray(res) ? res : (res.memories || res.data || []);
+        setFriendSpaceAlbums(list);
+      })
+      .catch((err) => {
+        console.warn("[Ask] Could not load friend space albums:", err.message || err);
+        setFriendSpaceAlbums([]);
+      })
+      .finally(() => setIsLoadingFriendAlbums(false));
+  };
+
+  const isAlbumAlreadyMentioned = (albumId, albumTitle = "") => {
+    // 1. Check staged friend mentions across all friends
+    if (stagedFriendMentions.some((m) =>
+      m.albums.some((a) => (a._id || a.id) === albumId || (albumTitle && a.title?.toLowerCase() === albumTitle.toLowerCase()))
+    )) {
+      return true;
+    }
+
+    // 2. Check active composer target
+    if (selectedAlbumForVideo?.friendMentions) {
+      if (selectedAlbumForVideo.friendMentions.some((m) =>
+        m.albums.some((a) => (a._id || a.id) === albumId || (albumTitle && a.title?.toLowerCase() === albumTitle.toLowerCase()))
+      )) {
+        return true;
+      }
+    } else if (selectedAlbumForVideo?.friend) {
+      const aId = selectedAlbumForVideo._id || selectedAlbumForVideo.id;
+      const allSel = selectedAlbumForVideo.allSelected || [];
+      if (aId === albumId || allSel.some(a => (a._id || a.id) === albumId)) return true;
+      if (albumTitle && (selectedAlbumForVideo.title === albumTitle || allSel.some(a => a.title?.toLowerCase() === albumTitle.toLowerCase()))) {
+        return true;
+      }
+    }
+
+    // 3. Check inputValue text
+    if (albumTitle && inputValue.toLowerCase().includes(`'${albumTitle.toLowerCase()}'`)) {
+      return true;
+    }
+
+    return false;
+  };
+
+  const handleToggleFriendAlbum = (albumId) => {
+    const albumObj = friendSpaceAlbums.find((a) => (a._id || a.id) === albumId);
+    const albumTitle = albumObj?.title || "";
+
+    const isAlready = isAlbumAlreadyMentioned(albumId, albumTitle);
+
+    if (isAlready && !selectedFriendAlbumIds.includes(albumId)) {
+      warning(`'${albumTitle || "This album"}' has already been mentioned.`);
+      return;
+    }
+
+    setSelectedFriendAlbumIds((prev) => {
+      if (prev.includes(albumId)) {
+        return prev.filter((id) => id !== albumId);
+      }
+      if (prev.length >= MAX_ALBUMS_PER_FRIEND) {
+        warning(`You can mention at most ${MAX_ALBUMS_PER_FRIEND} albums from each friend.`);
+        return prev;
+      }
+      return [...prev, albumId];
+    });
+  };
+
+  const applyAllFriendMentions = (allMentions) => {
+    if (!allMentions || allMentions.length === 0) return;
+
+    if (allMentions.length > MAX_MENTIONED_FRIENDS) {
+      warning(`You can mention at most ${MAX_MENTIONED_FRIENDS} friends.`);
+      return;
+    }
+
+    const allChosenAlbums = allMentions.flatMap((m) => m.albums);
+    const parts = allMentions.map((m) => {
+      const name = m.friend.displayName || m.friend.name || "Friend";
+      const titles = m.albums.map((a) => `'${a.title || "Album"}'`).join(", ");
+      return `${name}'s ${titles}`;
+    });
+
+    let promptText = "";
+    if (parts.length === 1) {
+      promptText = `Create a video journal for ${parts[0]}`;
+    } else if (parts.length === 2) {
+      promptText = `Create a video journal for ${parts[0]} and ${parts[1]}`;
+    } else {
+      const last = parts[parts.length - 1];
+      const rest = parts.slice(0, parts.length - 1).join(", ");
+      promptText = `Create a video journal for ${rest}, and ${last}`;
+    }
+
+    setSelectedAlbumForVideo({
+      ...allChosenAlbums[0],
+      friend: allMentions[0].friend,
+      space: allMentions[0].space,
+      allSelected: allChosenAlbums,
+      friendMentions: allMentions,
+      isFriendAlbum: true,
+      title: allMentions.length === 1
+        ? (allMentions[0].albums.length === 1 ? allMentions[0].albums[0].title : `${allMentions[0].albums.length} albums`)
+        : `${allMentions.length} friends (${allChosenAlbums.length} albums)`
+    });
+    setStagedFriendMentions(allMentions);
+    setInputValue(promptText);
+    setShowAlbumPicker(false);
+    setFriendPickerStep("albums");
+    setSelectedFriend(null);
+    setSelectedFriendSpace(null);
+    setSelectedFriendAlbumIds([]);
+    setTimeout(() => {
+      const el = textareaRef.current;
+      if (el) { el.focus(); autoResizeTextarea(); }
+    }, 0);
+  };
+
+  const handleAddAnotherFriend = () => {
+    const chosenAlbums = friendSpaceAlbums.filter((a) =>
+      selectedFriendAlbumIds.includes(a._id || a.id)
+    );
+    if (chosenAlbums.length === 0) {
+      warning("Please select at least 1 album for this friend before adding another.");
+      return;
+    }
+    if (chosenAlbums.length > MAX_ALBUMS_PER_FRIEND) {
+      warning(`You can mention at most ${MAX_ALBUMS_PER_FRIEND} albums from each friend.`);
+      return;
+    }
+
+    const newMention = {
+      friend: selectedFriend,
+      space: selectedFriendSpace,
+      albums: chosenAlbums
+    };
+
+    const nextStaged = [
+      ...stagedFriendMentions.filter(m => (m.friend._id || m.friend.id) !== (selectedFriend._id || selectedFriend.id)),
+      newMention
+    ];
+
+    if (nextStaged.length >= MAX_MENTIONED_FRIENDS) {
+      applyAllFriendMentions(nextStaged);
+      return;
+    }
+
+    setStagedFriendMentions(nextStaged);
+    setSelectedFriend(null);
+    setSelectedFriendSpace(null);
+    setSelectedFriendAlbumIds([]);
+    setFriendPickerStep("friends");
+    success(`Added ${selectedFriend?.displayName || selectedFriend?.name}'s albums (${nextStaged.length}/${MAX_MENTIONED_FRIENDS} friends). Choose another friend.`);
+  };
+
+  const handleConfirmFriendAlbumsMention = () => {
+    const chosenAlbums = friendSpaceAlbums.filter((a) =>
+      selectedFriendAlbumIds.includes(a._id || a.id)
+    );
+    if (chosenAlbums.length === 0) return;
+
+    if (chosenAlbums.length > MAX_ALBUMS_PER_FRIEND) {
+      warning(`You can mention at most ${MAX_ALBUMS_PER_FRIEND} albums from each friend.`);
+      return;
+    }
+
+    const newMention = {
+      friend: selectedFriend,
+      space: selectedFriendSpace,
+      albums: chosenAlbums
+    };
+
+    const nextStaged = [
+      ...stagedFriendMentions.filter(m => (m.friend._id || m.friend.id) !== (selectedFriend._id || selectedFriend.id)),
+      newMention
+    ];
+
+    applyAllFriendMentions(nextStaged);
+  };
+
+  const handleRemoveStagedFriend = (friendId) => {
+    setStagedFriendMentions((prev) => prev.filter((m) => (m.friend._id || m.friend.id) !== friendId));
+  };
+
+  const filteredAlbums = userAlbums.filter((a) => {
+    if (!albumSearchQuery.trim()) return true;
+    return (a.title || "").toLowerCase().includes(albumSearchQuery.toLowerCase());
+  });
+
+  const filteredFriends = friendsList.filter((f) => {
+    if (!friendSearchQuery.trim()) return true;
+    const q = friendSearchQuery.toLowerCase();
+    const name = (f.displayName || f.name || "").toLowerCase();
+    const username = (f.username || "").toLowerCase();
+    return name.includes(q) || username.includes(q);
+  });
 
   // Fetch memory albums for current MemSpace
   useEffect(() => {
@@ -498,12 +794,37 @@ function AskMemoryWeaverPage() {
     setVideoStage(0);
 
     const videoPrompt = configToUse?.prompt?.trim() || activeVideoPrompt?.trim() || inputValue.trim() || (configToUse?.style ? `${configToUse.style} memory video journal` : "Create a video journal from my memories");
-    const targetAlbumId = configToUse?.albumId || (selectedAlbumForVideo?._id || selectedAlbumForVideo?.id || null);
+
+    // Extract all candidate album IDs from config or selectedAlbumForVideo (friend mentions, allSelected, or single)
+    const targetAlbumIds = [];
+    if (configToUse?.albumIds && Array.isArray(configToUse.albumIds)) {
+      targetAlbumIds.push(...configToUse.albumIds.filter(Boolean));
+    } else if (selectedAlbumForVideo?.friendMentions && Array.isArray(selectedAlbumForVideo.friendMentions)) {
+      selectedAlbumForVideo.friendMentions.forEach((fm) => {
+        if (Array.isArray(fm.albums)) {
+          fm.albums.forEach((a) => {
+            const id = a._id || a.id;
+            if (id && !targetAlbumIds.includes(String(id))) targetAlbumIds.push(String(id));
+          });
+        }
+      });
+    } else if (selectedAlbumForVideo?.allSelected && Array.isArray(selectedAlbumForVideo.allSelected)) {
+      selectedAlbumForVideo.allSelected.forEach((a) => {
+        const id = a._id || a.id;
+        if (id && !targetAlbumIds.includes(String(id))) targetAlbumIds.push(String(id));
+      });
+    } else if (selectedAlbumForVideo?._id || selectedAlbumForVideo?.id) {
+      targetAlbumIds.push(String(selectedAlbumForVideo._id || selectedAlbumForVideo.id));
+    } else if (configToUse?.albumId) {
+      targetAlbumIds.push(String(configToUse.albumId));
+    }
+
+    const targetAlbumId = targetAlbumIds.length > 0 ? targetAlbumIds.join(",") : null;
     const targetDuration = configToUse?.duration ? parseInt(configToUse.duration, 10) : 30;
     const videoStyle = configToUse?.style || "nostalgic";
 
     try {
-      const response = await videoJournalsAPI.create(videoPrompt, resolvedActiveMemSpaceId, targetAlbumId, false, targetDuration, videoStyle);
+      const response = await videoJournalsAPI.create(videoPrompt, resolvedActiveMemSpaceId, targetAlbumId, false, targetDuration, videoStyle, targetAlbumIds);
 
       setIsGeneratingVideo(false);
       const videoConfigCopy = pendingVideoConfig;
@@ -1028,7 +1349,8 @@ function AskMemoryWeaverPage() {
                                     message.video.albumId,
                                     true,
                                     message.video.targetDuration || 30,
-                                    message.video.style || "nostalgic"
+                                    message.video.style || "nostalgic",
+                                    message.video.albumIds || (message.video.albumId ? message.video.albumId.split(",") : null)
                                   );
                                   setMessages(prev => prev.map(m => m.video?.id === message.video.id ? { ...m, video: { ...m.video, id: res.taskId, status: "queued" } } : m));
                                 } catch (err) {
@@ -1136,9 +1458,48 @@ function AskMemoryWeaverPage() {
           <div className="ai-composer-inner">
             {selectedAlbumForVideo && (
               <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "8px 12px", marginBottom: "8px", background: "var(--accent-transparent)", border: "1px solid var(--accent-border)", borderRadius: "10px", fontSize: "12px", color: "var(--text-primary)" }}>
-                <Folder size={15} color="var(--accent-primary)" />
-                <span>Target Memory Album: <strong>{selectedAlbumForVideo.title || "Selected Album"}</strong></span>
-                <button type="button" className="icon-button" style={{ marginLeft: "auto" }} onClick={() => setSelectedAlbumForVideo(null)} aria-label="Clear album target" title="Clear album target">
+                {selectedAlbumForVideo.friendMentions && selectedAlbumForVideo.friendMentions.length > 1 ? (
+                  <>
+                    <Users size={15} color="var(--accent-primary)" style={{ flexShrink: 0 }} />
+                    <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      Mentioned <strong>{selectedAlbumForVideo.friendMentions.length} friends</strong>:{" "}
+                      {selectedAlbumForVideo.friendMentions.map((fm, idx) => (
+                        <span key={fm.friend._id || fm.friend.id || idx}>
+                          <strong>{fm.friend.displayName || fm.friend.name}</strong> ({fm.albums.map(a => a.title).join(", ")})
+                          {idx < selectedAlbumForVideo.friendMentions.length - 1 ? "; " : ""}
+                        </span>
+                      ))}
+                    </span>
+                  </>
+                ) : selectedAlbumForVideo.friend ? (
+                  <>
+                    <Folder size={15} color="var(--accent-primary)" style={{ flexShrink: 0 }} />
+                    <span>
+                      From friend <strong>{selectedAlbumForVideo.friend.displayName || selectedAlbumForVideo.friend.name}</strong> ({selectedAlbumForVideo.space?.name || "Space"}):{" "}
+                      <strong>
+                        {selectedAlbumForVideo.allSelected && selectedAlbumForVideo.allSelected.length > 1
+                          ? `${selectedAlbumForVideo.allSelected.length} albums (${selectedAlbumForVideo.allSelected.map(a => a.title).join(", ")})`
+                          : (selectedAlbumForVideo.title || "Selected Album")}
+                      </strong>
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <Folder size={15} color="var(--accent-primary)" style={{ flexShrink: 0 }} />
+                    <span>Target Memory Album: <strong>{selectedAlbumForVideo.title || "Selected Album"}</strong></span>
+                  </>
+                )}
+                <button
+                  type="button"
+                  className="icon-button"
+                  style={{ marginLeft: "auto", flexShrink: 0 }}
+                  onClick={() => {
+                    setSelectedAlbumForVideo(null);
+                    setStagedFriendMentions([]);
+                  }}
+                  aria-label="Clear album target"
+                  title="Clear album target"
+                >
                   <X size={14} />
                 </button>
               </div>
@@ -1174,53 +1535,7 @@ function AskMemoryWeaverPage() {
               </div>
             )}
 
-            {showAlbumPicker && (
-              <div style={{ padding: "12px", marginBottom: "8px", background: "var(--bg-tertiary)", borderRadius: "12px", border: "1px solid var(--border-color)" }}>
-                <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", fontWeight: "600", marginBottom: "8px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                  <span>Select Memory Album for Video</span>
-                  <button type="button" className="icon-button" onClick={() => setShowAlbumPicker(false)} aria-label="Close album picker"><X size={14} /></button>
-                </div>
-                {userAlbums.length === 0 ? (
-                  <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", padding: "8px 0" }}>No memory albums found in this MemSpace</div>
-                ) : (
-                  <div style={{ display: "flex", flexDirection: "column", gap: "6px", maxHeight: "180px", overflowY: "auto" }}>
-                    {userAlbums.map((album) => (
-                      <button
-                        key={album._id || album.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedAlbumForVideo(album);
-                          setInputValue(`Create a video journal for '${album.title}'`);
-                          setShowAlbumPicker(false);
-                          setTimeout(() => {
-                            const el = textareaRef.current;
-                            if (el) { el.focus(); autoResizeTextarea(); }
-                          }, 0);
-                        }}
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "10px",
-                          padding: "8px 12px",
-                          background: "var(--bg-card)",
-                          border: "1px solid var(--border-color)",
-                          borderRadius: "8px",
-                          textAlign: "left",
-                          color: "var(--text-primary)",
-                          cursor: "pointer",
-                          fontSize: "0.85rem",
-                          fontWeight: "500"
-                        }}
-                      >
-                        <Folder size={16} color="var(--accent-primary)" />
-                        <span style={{ flex: 1 }}>{album.title || "Untitled Album"}</span>
-                        <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{album.mediaCount || (album.media ? album.media.length : 0)} items</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
+
 
 
             {/* ── RECORDING STATE: waveform + timer ── */}
@@ -1295,80 +1610,85 @@ function AskMemoryWeaverPage() {
 
             {/* ── Bottom action row ── */}
             <div className="ai-composer-actions">
-              {/* Attach document button */}
-              <button
-                type="button"
-                className="ai-composer-mic-btn"
-                onClick={() => setShowDocumentSources((value) => !value)}
-                disabled={isLoading}
-                aria-label="Attach document"
-                title="Attach document"
-              >
-                <Paperclip size={17} />
-              </button>
-
-              {/* Mention Album button */}
-              <button
-                type="button"
-                className={`ai-composer-mic-btn${showAlbumPicker || selectedAlbumForVideo ? " recording" : ""}`}
-                onClick={() => setShowAlbumPicker((val) => !val)}
-                disabled={isLoading}
-                aria-label="Select album"
-                title="Select album for video creation"
-              >
-                <Folder size={17} />
-              </button>
-
-              {/* Clear text button (only when idle + text present) */}
-              {voiceState === VOICE.IDLE && inputValue && (
+              {/* Left actions: + button (album mention) & Attach document */}
+              <div className="ai-composer-actions-left">
+                {/* Mention Album / Add button at the bottom-left corner */}
                 <button
-                  onClick={handleClear}
-                  className="ai-composer-mic-btn"
-                  style={{ marginRight: "auto" }}
-                  aria-label="Clear message"
-                  title="Clear message"
+                  type="button"
+                  className={`ai-composer-mic-btn${showAlbumPicker || selectedAlbumForVideo ? " recording" : ""}`}
+                  onClick={() => setShowAlbumPicker((val) => !val)}
                   disabled={isLoading}
+                  aria-label="Mention album or friend's album"
+                  title="Mention memory album or friend's album (+)"
                 >
-                  <X size={16} strokeWidth={2} />
+                  <Plus size={18} strokeWidth={2.5} />
                 </button>
-              )}
 
-              {/* Microphone button — immediately LEFT of Send */}
-              <button
-                onClick={handleMicClick}
-                className={`ai-composer-mic-btn${voiceState === VOICE.RECORDING ? " recording" : ""}${voiceState === VOICE.REQUESTING || voiceState === VOICE.PROCESSING ? " processing" : ""}${voiceState === VOICE.ERROR ? " error" : ""}`}
-                aria-label={
-                  voiceState === VOICE.RECORDING   ? "Stop voice recording" :
-                  voiceState === VOICE.PROCESSING  ? "Transcribing audio…" :
-                  voiceState === VOICE.ERROR       ? "Retry voice input" :
-                  "Start voice recording"
-                }
-                title={
-                  voiceState === VOICE.RECORDING  ? "Stop recording" :
-                  voiceState === VOICE.PROCESSING ? "Transcribing…" :
-                  "Start voice recording"
-                }
-                disabled={isLoading || voiceState === VOICE.PROCESSING || voiceState === VOICE.REQUESTING}
-              >
-                {voiceState === VOICE.RECORDING
-                  ? <Square size={16} strokeWidth={2} fill="currentColor" />
-                  : (voiceState === VOICE.REQUESTING || voiceState === VOICE.PROCESSING)
-                  ? <Loader2 size={16} strokeWidth={2} className="spin" />
-                  : <Mic size={18} strokeWidth={2} />}
-              </button>
+                {/* Attach document button */}
+                <button
+                  type="button"
+                  className="ai-composer-mic-btn"
+                  onClick={() => setShowDocumentSources((value) => !value)}
+                  disabled={isLoading}
+                  aria-label="Attach document"
+                  title="Attach document"
+                >
+                  <Paperclip size={17} />
+                </button>
+              </div>
 
-              {/* Send button */}
-              <button
-                onClick={() => handleSendMessage()}
-                disabled={!canSend}
-                className="ai-composer-send-btn"
-                aria-label={isLoading ? "Generating response…" : "Send message"}
-                title={isLoading ? "Generating response…" : "Send message"}
-              >
-                {isLoading
-                  ? <Loader2 size={20} strokeWidth={2} className="spin" />
-                  : <Send size={20} strokeWidth={2} />}
-              </button>
+              {/* Right actions: Clear, Mic, Send */}
+              <div className="ai-composer-actions-right">
+                {/* Clear text button (only when idle + text present) */}
+                {voiceState === VOICE.IDLE && inputValue && (
+                  <button
+                    onClick={handleClear}
+                    className="ai-composer-mic-btn"
+                    aria-label="Clear message"
+                    title="Clear message"
+                    disabled={isLoading}
+                  >
+                    <X size={16} strokeWidth={2} />
+                  </button>
+                )}
+
+                {/* Microphone button — immediately LEFT of Send */}
+                <button
+                  onClick={handleMicClick}
+                  className={`ai-composer-mic-btn${voiceState === VOICE.RECORDING ? " recording" : ""}${voiceState === VOICE.REQUESTING || voiceState === VOICE.PROCESSING ? " processing" : ""}${voiceState === VOICE.ERROR ? " error" : ""}`}
+                  aria-label={
+                    voiceState === VOICE.RECORDING   ? "Stop voice recording" :
+                    voiceState === VOICE.PROCESSING  ? "Transcribing audio…" :
+                    voiceState === VOICE.ERROR       ? "Retry voice input" :
+                    "Start voice recording"
+                  }
+                  title={
+                    voiceState === VOICE.RECORDING  ? "Stop recording" :
+                    voiceState === VOICE.PROCESSING ? "Transcribing…" :
+                    "Start voice recording"
+                  }
+                  disabled={isLoading || voiceState === VOICE.PROCESSING || voiceState === VOICE.REQUESTING}
+                >
+                  {voiceState === VOICE.RECORDING
+                    ? <Square size={16} strokeWidth={2} fill="currentColor" />
+                    : (voiceState === VOICE.REQUESTING || voiceState === VOICE.PROCESSING)
+                    ? <Loader2 size={16} strokeWidth={2} className="spin" />
+                    : <Mic size={18} strokeWidth={2} />}
+                </button>
+
+                {/* Send button */}
+                <button
+                  onClick={() => handleSendMessage()}
+                  disabled={!canSend}
+                  className="ai-composer-send-btn"
+                  aria-label={isLoading ? "Generating response…" : "Send message"}
+                  title={isLoading ? "Generating response…" : "Send message"}
+                >
+                  {isLoading
+                    ? <Loader2 size={20} strokeWidth={2} className="spin" />
+                    : <Send size={20} strokeWidth={2} />}
+                </button>
+              </div>
             </div>
           </div>
 
@@ -1405,6 +1725,952 @@ function AskMemoryWeaverPage() {
         }}
       />
 
+      {/* ── Album Picker Pop-up Modal ── */}
+      {showAlbumPicker && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="album-picker-title"
+          className="search-modal-backdrop"
+          onClick={() => setShowAlbumPicker(false)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(15, 18, 35, 0.58)",
+            backdropFilter: "blur(8px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 1050,
+            padding: "20px",
+            animation: "fadeIn 150ms ease"
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: "var(--bg-card)",
+              borderRadius: "20px",
+              maxWidth: "480px",
+              width: "100%",
+              maxHeight: "85vh",
+              display: "flex",
+              flexDirection: "column",
+              boxShadow: "0 24px 60px rgba(0, 0, 0, 0.45), 0 0 35px rgba(124, 58, 237, 0.15)",
+              border: "1px solid var(--border-color)",
+              overflow: "hidden",
+              animation: "modalFadeIn 200ms ease"
+            }}
+          >
+            {/* Modal Header */}
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                padding: "18px 24px 16px",
+                borderBottom: "1px solid var(--border-color-subtle)"
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                {friendPickerStep !== "albums" ? (
+                  <button
+                    type="button"
+                    className="icon-button"
+                    onClick={() => {
+                      if (friendPickerStep === "friend_albums") setFriendPickerStep("spaces");
+                      else if (friendPickerStep === "spaces") setFriendPickerStep("friends");
+                      else setFriendPickerStep("albums");
+                    }}
+                    title="Back"
+                    style={{ width: "36px", height: "36px", borderRadius: "10px", background: "var(--bg-tertiary)" }}
+                  >
+                    <ArrowLeft size={18} />
+                  </button>
+                ) : (
+                  <div
+                    style={{
+                      width: "42px",
+                      height: "42px",
+                      borderRadius: "12px",
+                      background: "var(--accent-transparent)",
+                      border: "1px solid var(--accent-border)",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center"
+                    }}
+                  >
+                    <Folder size={20} color="var(--accent-primary)" />
+                  </div>
+                )}
+                <div>
+                  <h3 id="album-picker-title" style={{ margin: 0, fontSize: "1.05rem", fontWeight: "600", color: "var(--text-primary)" }}>
+                    {friendPickerStep === "albums" && "Select Memory Album"}
+                    {friendPickerStep === "friends" && "Mention Friend's Album"}
+                    {friendPickerStep === "spaces" && `${selectedFriend?.displayName || selectedFriend?.name || "Friend"}'s Spaces`}
+                    {friendPickerStep === "friend_albums" && `${selectedFriendSpace?.name || "Space"} Albums`}
+                  </h3>
+                  <p style={{ margin: "2px 0 0", fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                    {friendPickerStep === "albums" && "Choose an album to craft your video journal"}
+                    {friendPickerStep === "friends" && `Step 1 of 3: Choose a friend (Mentioned: ${stagedFriendMentions.length}/${MAX_MENTIONED_FRIENDS} friends)`}
+                    {friendPickerStep === "spaces" && `Step 2 of 3: Select memory space for ${selectedFriend?.displayName || selectedFriend?.name || "friend"}`}
+                    {friendPickerStep === "friend_albums" && `Step 3 of 3: Select up to ${MAX_ALBUMS_PER_FRIEND} albums from ${selectedFriend?.displayName || selectedFriend?.name || "friend"}`}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setShowAlbumPicker(false)}
+                aria-label="Close album picker"
+                title="Close (Esc)"
+                style={{ width: "32px", height: "32px", borderRadius: "8px" }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* STEP 1: CURRENT ALBUMS (with button to mention friend) */}
+            {friendPickerStep === "albums" && (
+              <>
+                {/* Album Search Filter */}
+                {userAlbums.length > 3 && (
+                  <div style={{ padding: "14px 24px 0" }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "10px",
+                        padding: "8px 14px",
+                        background: "var(--bg-tertiary)",
+                        border: "1px solid var(--border-color)",
+                        borderRadius: "10px"
+                      }}
+                    >
+                      <Search size={16} color="var(--text-muted)" />
+                      <input
+                        type="text"
+                        value={albumSearchQuery}
+                        onChange={(e) => setAlbumSearchQuery(e.target.value)}
+                        placeholder="Search albums..."
+                        style={{
+                          flex: 1,
+                          border: "none",
+                          background: "transparent",
+                          color: "var(--text-primary)",
+                          fontSize: "0.85rem",
+                          outline: "none"
+                        }}
+                      />
+                      {albumSearchQuery && (
+                        <button
+                          type="button"
+                          className="icon-button"
+                          onClick={() => setAlbumSearchQuery("")}
+                          style={{ padding: "2px" }}
+                          aria-label="Clear search"
+                        >
+                          <X size={14} />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Albums List */}
+                <div style={{ padding: "16px 24px", overflowY: "auto", maxHeight: "340px", display: "flex", flexDirection: "column", gap: "8px" }}>
+                  {filteredAlbums.length === 0 ? (
+                    <div style={{ textAlign: "center", padding: "30px 12px", color: "var(--text-muted)" }}>
+                      <Folder size={36} style={{ margin: "0 auto 10px", opacity: 0.35 }} />
+                      <div style={{ fontSize: "0.9rem", fontWeight: "500", color: "var(--text-primary)", marginBottom: "4px" }}>
+                        {albumSearchQuery ? "No matching albums found" : "No memory albums in this space"}
+                      </div>
+                      <div style={{ fontSize: "0.8rem" }}>
+                        {albumSearchQuery ? "Try searching for a different title" : "Upload photos to an album or mention a friend's album"}
+                      </div>
+                    </div>
+                  ) : (
+                    filteredAlbums.map((album) => {
+                      const isSelected = selectedAlbumForVideo && (selectedAlbumForVideo._id === album._id || selectedAlbumForVideo.id === album.id);
+                      const count = album.mediaCount || (album.media ? album.media.length : 0);
+                      return (
+                        <button
+                          key={album._id || album.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedAlbumForVideo(album);
+                            setInputValue(`Create a video journal for '${album.title}'`);
+                            setShowAlbumPicker(false);
+                            setTimeout(() => {
+                              const el = textareaRef.current;
+                              if (el) { el.focus(); autoResizeTextarea(); }
+                            }, 0);
+                          }}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "14px",
+                            padding: "12px 16px",
+                            background: isSelected ? "var(--accent-transparent)" : "var(--bg-tertiary)",
+                            border: isSelected ? "1px solid var(--accent-primary)" : "1px solid var(--border-color)",
+                            borderRadius: "12px",
+                            textAlign: "left",
+                            color: "var(--text-primary)",
+                            cursor: "pointer",
+                            transition: "all 0.15s ease",
+                            position: "relative"
+                          }}
+                          onMouseEnter={(e) => {
+                            if (!isSelected) {
+                              e.currentTarget.style.borderColor = "var(--accent-border)";
+                              e.currentTarget.style.background = "var(--bg-card-hover, var(--bg-tertiary))";
+                            }
+                          }}
+                          onMouseLeave={(e) => {
+                            if (!isSelected) {
+                              e.currentTarget.style.borderColor = "var(--border-color)";
+                              e.currentTarget.style.background = "var(--bg-tertiary)";
+                            }
+                          }}
+                        >
+                          <div
+                            style={{
+                              width: "36px",
+                              height: "36px",
+                              borderRadius: "10px",
+                              background: isSelected ? "var(--accent-primary)" : "var(--bg-card)",
+                              border: "1px solid var(--border-color)",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              flexShrink: 0
+                            }}
+                          >
+                            <Folder size={18} color={isSelected ? "#fff" : "var(--accent-primary)"} />
+                          </div>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ fontSize: "0.9rem", fontWeight: "600", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                              {album.title || "Untitled Album"}
+                            </div>
+                            <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "2px" }}>
+                              {count} {count === 1 ? "item" : "items"}
+                            </div>
+                          </div>
+                          {isSelected && (
+                            <div style={{ width: "22px", height: "22px", borderRadius: "50%", background: "var(--accent-primary)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                              <Check size={13} color="#fff" strokeWidth={3} />
+                            </div>
+                          )}
+                        </button>
+                      );
+                    })
+                  )}
+
+                  {/* Mention Friend's Album Button under current albums */}
+                  <div style={{ marginTop: "6px", display: "flex", flexDirection: "column", gap: "8px" }}>
+                    <button
+                      type="button"
+                      onClick={handleStartMentionFriend}
+                      style={{
+                        width: "100%",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: "10px",
+                        padding: "12px 16px",
+                        background: "var(--accent-transparent)",
+                        border: "1px solid var(--accent-border)",
+                        borderRadius: "12px",
+                        color: "var(--accent-primary)",
+                        cursor: "pointer",
+                        fontSize: "0.85rem",
+                        fontWeight: "600",
+                        transition: "all 0.15s ease",
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.borderColor = "var(--accent-primary)";
+                        e.currentTarget.style.boxShadow = "0 0 16px rgba(124, 58, 237, 0.2)";
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.borderColor = "var(--accent-border)";
+                        e.currentTarget.style.boxShadow = "none";
+                      }}
+                    >
+                      <Users size={17} />
+                      <span>Mention a friend's album...</span>
+                    </button>
+
+                    {/* Quick custom album name mention */}
+                    {!isMentioningNew ? (
+                      <button
+                        type="button"
+                        onClick={() => setIsMentioningNew(true)}
+                        style={{
+                          width: "100%",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          gap: "8px",
+                          padding: "10px 16px",
+                          background: "transparent",
+                          border: "1px dashed var(--border-color)",
+                          borderRadius: "12px",
+                          color: "var(--text-secondary)",
+                          cursor: "pointer",
+                          fontSize: "0.82rem",
+                          fontWeight: "500",
+                          transition: "all 0.15s ease",
+                        }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.borderColor = "var(--accent-border)";
+                          e.currentTarget.style.color = "var(--text-primary)";
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.borderColor = "var(--border-color)";
+                          e.currentTarget.style.color = "var(--text-secondary)";
+                        }}
+                      >
+                        <Plus size={15} />
+                        <span>Type a custom album name to mention</span>
+                      </button>
+                    ) : (
+                      <div
+                        style={{
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: "8px",
+                          padding: "12px",
+                          background: "var(--bg-tertiary)",
+                          border: "1px solid var(--accent-border)",
+                          borderRadius: "12px",
+                          animation: "fadeIn 150ms ease"
+                        }}
+                      >
+                        <div style={{ fontSize: "0.8rem", fontWeight: "600", color: "var(--text-secondary)" }}>
+                          Mention album name:
+                        </div>
+                        <div style={{ display: "flex", gap: "8px" }}>
+                          <input
+                            type="text"
+                            autoFocus
+                            placeholder="e.g. Summer Vacation, Goa Trip..."
+                            value={newAlbumName}
+                            onChange={(e) => setNewAlbumName(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                handleMentionNewAlbum();
+                              } else if (e.key === "Escape") {
+                                setIsMentioningNew(false);
+                              }
+                            }}
+                            style={{
+                              flex: 1,
+                              padding: "8px 12px",
+                              background: "var(--bg-card)",
+                              border: "1px solid var(--border-color)",
+                              borderRadius: "8px",
+                              color: "var(--text-primary)",
+                              fontSize: "0.85rem",
+                              outline: "none"
+                            }}
+                          />
+                          <button
+                            type="button"
+                            className="primary-button compact"
+                            onClick={handleMentionNewAlbum}
+                            disabled={!newAlbumName.trim()}
+                            style={{ padding: "8px 14px", fontSize: "0.82rem", whiteSpace: "nowrap" }}
+                          >
+                            Mention
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-button"
+                            onClick={() => { setIsMentioningNew(false); setNewAlbumName(""); }}
+                            style={{ width: "32px", height: "32px" }}
+                            aria-label="Cancel"
+                          >
+                            <X size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Modal Footer */}
+                <div
+                  style={{
+                    padding: "12px 24px",
+                    background: "var(--bg-tertiary)",
+                    borderTop: "1px solid var(--border-color-subtle)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    fontSize: "0.75rem",
+                    color: "var(--text-muted)"
+                  }}
+                >
+                  <span>Scoped album memories are prioritized for video creation</span>
+                  {selectedAlbumForVideo && (
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => {
+                        setSelectedAlbumForVideo(null);
+                        setShowAlbumPicker(false);
+                      }}
+                      style={{ fontSize: "0.75rem", color: "var(--color-danger, #ef4444)" }}
+                    >
+                      Clear target
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+
+            {/* STEP 2: CHOOSE FRIEND */}
+            {friendPickerStep === "friends" && (
+              <>
+                {/* Staged Friends Banner if any already added */}
+                {stagedFriendMentions.length > 0 && (
+                  <div style={{ padding: "12px 24px 0" }}>
+                    <div
+                      style={{
+                        padding: "10px 14px",
+                        borderRadius: "10px",
+                        background: "rgba(124, 58, 237, 0.08)",
+                        border: "1px solid var(--accent-border)",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "8px"
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                        <span style={{ fontSize: "0.82rem", fontWeight: "600", color: "var(--accent-primary)" }}>
+                          Mentioned Friends ({stagedFriendMentions.length}/{MAX_MENTIONED_FRIENDS})
+                        </span>
+                        <button
+                          type="button"
+                          className="primary-button compact"
+                          style={{ padding: "4px 10px", fontSize: "0.78rem", fontWeight: "600" }}
+                          onClick={() => applyAllFriendMentions(stagedFriendMentions)}
+                        >
+                          Confirm Mention &rarr;
+                        </button>
+                      </div>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                        {stagedFriendMentions.map((fm) => (
+                          <span
+                            key={fm.friend._id || fm.friend.id}
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "6px",
+                              padding: "3px 8px",
+                              background: "var(--bg-card)",
+                              border: "1px solid var(--border-color)",
+                              borderRadius: "6px",
+                              fontSize: "0.78rem",
+                              color: "var(--text-primary)"
+                            }}
+                          >
+                            <strong>{fm.friend.displayName || fm.friend.name}</strong>
+                            <span style={{ color: "var(--text-muted)" }}>({fm.albums.length} album{fm.albums.length > 1 ? "s" : ""})</span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleRemoveStagedFriend(fm.friend._id || fm.friend.id);
+                              }}
+                              style={{ background: "none", border: "none", cursor: "pointer", color: "var(--text-muted)", padding: 0, display: "flex" }}
+                              title="Remove this friend"
+                            >
+                              <X size={12} />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div style={{ padding: "14px 24px 0" }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "10px",
+                      padding: "8px 14px",
+                      background: "var(--bg-tertiary)",
+                      border: "1px solid var(--border-color)",
+                      borderRadius: "10px"
+                    }}
+                  >
+                    <Search size={16} color="var(--text-muted)" />
+                    <input
+                      type="text"
+                      value={friendSearchQuery}
+                      onChange={(e) => setFriendSearchQuery(e.target.value)}
+                      placeholder="Search friends..."
+                      style={{
+                        flex: 1,
+                        border: "none",
+                        background: "transparent",
+                        color: "var(--text-primary)",
+                        fontSize: "0.85rem",
+                        outline: "none"
+                      }}
+                    />
+                    {friendSearchQuery && (
+                      <button
+                        type="button"
+                        className="icon-button"
+                        onClick={() => setFriendSearchQuery("")}
+                        style={{ padding: "2px" }}
+                        aria-label="Clear search"
+                      >
+                        <X size={14} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div style={{ padding: "16px 24px", overflowY: "auto", maxHeight: "360px", display: "flex", flexDirection: "column", gap: "8px" }}>
+                  {isLoadingFriends ? (
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", padding: "40px 12px", gap: "10px", color: "var(--text-muted)" }}>
+                      <Loader2 size={20} className="spin" color="var(--accent-primary)" />
+                      <span style={{ fontSize: "0.85rem" }}>Loading your friends...</span>
+                    </div>
+                  ) : filteredFriends.length === 0 ? (
+                    <div style={{ textAlign: "center", padding: "36px 12px", color: "var(--text-muted)" }}>
+                      <Users size={36} style={{ margin: "0 auto 12px", opacity: 0.35 }} />
+                      <div style={{ fontSize: "0.9rem", fontWeight: "500", color: "var(--text-primary)", marginBottom: "4px" }}>
+                        {friendSearchQuery ? "No matching friends" : "No accepted friends found"}
+                      </div>
+                      <div style={{ fontSize: "0.8rem" }}>
+                        Connect with friends in the People section to access and mention their albums.
+                      </div>
+                    </div>
+                  ) : (
+                    filteredFriends.map((f) => {
+                      const friendId = f._id || f.id;
+                      const isAlreadyMentioned = stagedFriendMentions.some(
+                        (m) => (m.friend._id || m.friend.id) === friendId
+                      );
+                      const isMaxReached = stagedFriendMentions.length >= MAX_MENTIONED_FRIENDS;
+
+                      return (
+                        <button
+                          key={friendId}
+                          type="button"
+                          onClick={() => {
+                            if (isAlreadyMentioned) {
+                              warning(`You have already mentioned ${f.displayName || f.name}.`);
+                              return;
+                            }
+                            if (isMaxReached) {
+                              warning(`You can mention at most ${MAX_MENTIONED_FRIENDS} friends.`);
+                              return;
+                            }
+                            handleSelectFriend(f);
+                          }}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "14px",
+                            padding: "12px 16px",
+                            background: isAlreadyMentioned ? "rgba(239, 68, 68, 0.04)" : "var(--bg-tertiary)",
+                            border: isAlreadyMentioned ? "1px dashed var(--border-color)" : "1px solid var(--border-color)",
+                            borderRadius: "12px",
+                            textAlign: "left",
+                            color: "var(--text-primary)",
+                            cursor: isAlreadyMentioned || isMaxReached ? "not-allowed" : "pointer",
+                            opacity: isAlreadyMentioned ? 0.65 : isMaxReached ? 0.5 : 1,
+                            transition: "all 0.15s ease"
+                          }}
+                          onMouseEnter={(e) => {
+                            if (!isAlreadyMentioned && !isMaxReached) {
+                              e.currentTarget.style.borderColor = "var(--accent-border)";
+                              e.currentTarget.style.background = "var(--bg-card-hover, var(--bg-tertiary))";
+                            }
+                          }}
+                          onMouseLeave={(e) => {
+                            if (!isAlreadyMentioned && !isMaxReached) {
+                              e.currentTarget.style.borderColor = "var(--border-color)";
+                              e.currentTarget.style.background = "var(--bg-tertiary)";
+                            }
+                          }}
+                        >
+                          <div
+                            style={{
+                              width: "40px",
+                              height: "40px",
+                              borderRadius: "50%",
+                              background: "var(--accent-gradient)",
+                              color: "#fff",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              fontWeight: "600",
+                              fontSize: "0.9rem",
+                              flexShrink: 0,
+                              overflow: "hidden"
+                            }}
+                          >
+                            {f.profilePicture ? (
+                              <img src={f.profilePicture} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                            ) : (
+                              (f.displayName || f.name || f.username || "?").charAt(0).toUpperCase()
+                            )}
+                          </div>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                              <div style={{ fontSize: "0.9rem", fontWeight: "600", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                {f.displayName || f.name}
+                              </div>
+                              {isAlreadyMentioned && (
+                                <span
+                                  style={{
+                                    fontSize: "0.7rem",
+                                    padding: "1px 6px",
+                                    borderRadius: "4px",
+                                    background: "rgba(239, 68, 68, 0.12)",
+                                    color: "var(--color-danger, #ef4444)",
+                                    fontWeight: "600",
+                                    whiteSpace: "nowrap"
+                                  }}
+                                >
+                                  Already mentioned
+                                </span>
+                              )}
+                            </div>
+                            <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "2px" }}>
+                              @{f.username || "user"} • {f.albumsCount || 0} albums • {f.photosCount || 0} photos
+                            </div>
+                          </div>
+                          <ChevronRight size={18} color="var(--text-muted)" />
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </>
+            )}
+
+            {/* STEP 3: CHOOSE FRIEND'S MEMSPACE */}
+            {friendPickerStep === "spaces" && (
+              <div style={{ padding: "16px 24px", overflowY: "auto", maxHeight: "360px", display: "flex", flexDirection: "column", gap: "8px" }}>
+                {isLoadingSpaces ? (
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "center", padding: "40px 12px", gap: "10px", color: "var(--text-muted)" }}>
+                    <Loader2 size={20} className="spin" color="var(--accent-primary)" />
+                    <span style={{ fontSize: "0.85rem" }}>Loading {selectedFriend?.displayName || selectedFriend?.name}'s memory spaces...</span>
+                  </div>
+                ) : friendSpaces.length === 0 ? (
+                  <div style={{ textAlign: "center", padding: "36px 12px", color: "var(--text-muted)" }}>
+                    <Folder size={36} style={{ margin: "0 auto 12px", opacity: 0.35 }} />
+                    <div style={{ fontSize: "0.9rem", fontWeight: "500", color: "var(--text-primary)", marginBottom: "4px" }}>
+                      No memory spaces found
+                    </div>
+                    <div style={{ fontSize: "0.8rem" }}>
+                      This friend hasn't created accessible memory spaces yet.
+                    </div>
+                  </div>
+                ) : (
+                  friendSpaces.map((space) => (
+                    <button
+                      key={space._id}
+                      type="button"
+                      onClick={() => handleSelectFriendSpace(space)}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "14px",
+                        padding: "14px 16px",
+                        background: "var(--bg-tertiary)",
+                        border: "1px solid var(--border-color)",
+                        borderRadius: "12px",
+                        textAlign: "left",
+                        color: "var(--text-primary)",
+                        cursor: "pointer",
+                        transition: "all 0.15s ease"
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.borderColor = "var(--accent-border)";
+                        e.currentTarget.style.background = "var(--bg-card-hover, var(--bg-tertiary))";
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.borderColor = "var(--border-color)";
+                        e.currentTarget.style.background = "var(--bg-tertiary)";
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: "38px",
+                          height: "38px",
+                          borderRadius: "10px",
+                          background: "var(--bg-card)",
+                          border: "1px solid var(--border-color)",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          fontSize: "1.1rem",
+                          flexShrink: 0
+                        }}
+                      >
+                        {space.icon || "📁"}
+                      </div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: "0.92rem", fontWeight: "600", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          {space.name}
+                        </div>
+                        {space.description && (
+                          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "2px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            {space.description}
+                          </div>
+                        )}
+                      </div>
+                      <ChevronRight size={18} color="var(--text-muted)" />
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+
+            {/* STEP 4: SELECT ONE OR MORE ALBUMS IN FRIEND'S MEMSPACE */}
+            {friendPickerStep === "friend_albums" && (
+              <>
+                <div style={{ padding: "16px 24px", overflowY: "auto", maxHeight: "330px", display: "flex", flexDirection: "column", gap: "8px" }}>
+                  {isLoadingFriendAlbums ? (
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", padding: "40px 12px", gap: "10px", color: "var(--text-muted)" }}>
+                      <Loader2 size={20} className="spin" color="var(--accent-primary)" />
+                      <span style={{ fontSize: "0.85rem" }}>Loading albums...</span>
+                    </div>
+                  ) : friendSpaceAlbums.length === 0 ? (
+                    <div style={{ textAlign: "center", padding: "36px 12px", color: "var(--text-muted)" }}>
+                      <Folder size={36} style={{ margin: "0 auto 12px", opacity: 0.35 }} />
+                      <div style={{ fontSize: "0.9rem", fontWeight: "500", color: "var(--text-primary)", marginBottom: "4px" }}>
+                        No albums in this memory space
+                      </div>
+                      <div style={{ fontSize: "0.8rem" }}>
+                        There are no accessible memory albums in {selectedFriendSpace?.name}.
+                      </div>
+                    </div>
+                  ) : (
+                    friendSpaceAlbums.map((album) => {
+                      const albumId = album._id || album.id;
+                      const isChecked = selectedFriendAlbumIds.includes(albumId);
+                      const count = album.mediaCount || (album.media ? album.media.length : 0);
+
+                      const isAlreadyMentioned = isAlbumAlreadyMentioned(albumId, album.title || "");
+                      const isMaxReached = !isChecked && selectedFriendAlbumIds.length >= MAX_ALBUMS_PER_FRIEND;
+
+                      return (
+                        <div
+                          key={albumId}
+                          onClick={() => {
+                            if (isAlreadyMentioned) {
+                              warning(`'${album.title || "This album"}' has already been mentioned.`);
+                              return;
+                            }
+                            handleToggleFriendAlbum(albumId);
+                          }}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "14px",
+                            padding: "12px 16px",
+                            background: isAlreadyMentioned
+                              ? "var(--bg-tertiary)"
+                              : isChecked
+                              ? "var(--accent-transparent)"
+                              : "var(--bg-tertiary)",
+                            border: isChecked
+                              ? "1px solid var(--accent-primary)"
+                              : isAlreadyMentioned
+                              ? "1px dashed var(--border-color)"
+                              : "1px solid var(--border-color)",
+                            borderRadius: "12px",
+                            cursor: isAlreadyMentioned ? "not-allowed" : "pointer",
+                            opacity: isAlreadyMentioned ? 0.6 : isMaxReached ? 0.75 : 1,
+                            transition: "all 0.15s ease",
+                            userSelect: "none"
+                          }}
+                        >
+                          <div
+                            style={{
+                              width: "22px",
+                              height: "22px",
+                              borderRadius: "6px",
+                              border: isChecked
+                                ? "none"
+                                : isAlreadyMentioned
+                                ? "2px dashed var(--border-color)"
+                                : "2px solid var(--border-color)",
+                              background: isChecked ? "var(--accent-primary)" : "transparent",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              flexShrink: 0
+                            }}
+                          >
+                            {isChecked && <Check size={14} color="#fff" strokeWidth={3} />}
+                          </div>
+
+                          <div
+                            style={{
+                              width: "36px",
+                              height: "36px",
+                              borderRadius: "10px",
+                              background: "var(--bg-card)",
+                              border: "1px solid var(--border-color)",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              flexShrink: 0
+                            }}
+                          >
+                            <Folder size={18} color="var(--accent-primary)" />
+                          </div>
+
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                              <div style={{ fontSize: "0.9rem", fontWeight: "600", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                {album.title || "Untitled Album"}
+                              </div>
+                              {isAlreadyMentioned && (
+                                <span
+                                  style={{
+                                    fontSize: "0.7rem",
+                                    padding: "1px 6px",
+                                    borderRadius: "4px",
+                                    background: "rgba(239, 68, 68, 0.12)",
+                                    color: "var(--color-danger, #ef4444)",
+                                    fontWeight: "600",
+                                    whiteSpace: "nowrap"
+                                  }}
+                                >
+                                  Already mentioned
+                                </span>
+                              )}
+                            </div>
+                            <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "2px" }}>
+                              {count} {count === 1 ? "item" : "items"}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                {/* Friend Albums Multi-select Footer */}
+                <div
+                  style={{
+                    padding: "14px 24px",
+                    background: "var(--bg-tertiary)",
+                    borderTop: "1px solid var(--border-color-subtle)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    flexWrap: "wrap",
+                    gap: "10px"
+                  }}
+                >
+                  <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)", fontWeight: "500" }}>
+                    {selectedFriendAlbumIds.length} / {MAX_ALBUMS_PER_FRIEND} albums selected
+                    {stagedFriendMentions.length > 0 && (
+                      <span style={{ color: "var(--accent-primary)", marginLeft: "6px", fontWeight: "600" }}>
+                        ({stagedFriendMentions.length} other friend{stagedFriendMentions.length > 1 ? "s" : ""} staged)
+                      </span>
+                    )}
+                  </div>
+
+                  <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                    {friendSpaceAlbums.length > 1 && (
+                      <button
+                        type="button"
+                        className="text-button"
+                        style={{ fontSize: "0.78rem" }}
+                        onClick={() => {
+                          if (selectedFriendAlbumIds.length > 0) {
+                            setSelectedFriendAlbumIds([]);
+                          } else {
+                            // Only select unmentioned albums, up to a maximum of 3
+                            const selectableAlbumIds = friendSpaceAlbums
+                              .filter((a) => {
+                                const aId = a._id || a.id;
+                                const aTitle = a.title || "";
+                                return !isAlbumAlreadyMentioned(aId, aTitle);
+                              })
+                              .map((a) => a._id || a.id)
+                              .slice(0, MAX_ALBUMS_PER_FRIEND);
+
+                            if (selectableAlbumIds.length === 0) {
+                              warning("All albums in this space are already mentioned.");
+                              return;
+                            }
+                            setSelectedFriendAlbumIds(selectableAlbumIds);
+                          }
+                        }}
+                      >
+                        {selectedFriendAlbumIds.length > 0 ? "Deselect All" : `Select (up to ${MAX_ALBUMS_PER_FRIEND})`}
+                      </button>
+                    )}
+
+                    {/* Button to add another friend (if under max 5 friends) */}
+                    {stagedFriendMentions.length + 1 < MAX_MENTIONED_FRIENDS && (
+                      <button
+                        type="button"
+                        className="secondary-button compact"
+                        disabled={selectedFriendAlbumIds.length === 0}
+                        onClick={handleAddAnotherFriend}
+                        style={{ padding: "8px 14px", fontSize: "0.82rem", fontWeight: "600", display: "flex", alignItems: "center", gap: "5px" }}
+                        title={`Save this friend and pick another friend (up to ${MAX_MENTIONED_FRIENDS} friends)`}
+                      >
+                        <Plus size={14} />
+                        Mention Another Friend ({stagedFriendMentions.length + 1}/{MAX_MENTIONED_FRIENDS})
+                      </button>
+                    )}
+
+                    {/* Primary confirm button */}
+                    <button
+                      type="button"
+                      className="primary-button compact"
+                      disabled={selectedFriendAlbumIds.length === 0}
+                      onClick={handleConfirmFriendAlbumsMention}
+                      style={{ padding: "8px 16px", fontSize: "0.85rem", fontWeight: "600" }}
+                    >
+                      {stagedFriendMentions.length > 0
+                        ? `Mention All (${stagedFriendMentions.length + 1} Friends)`
+                        : `Mention ${selectedFriendAlbumIds.length} Album${selectedFriendAlbumIds.length > 1 ? "s" : ""}`}
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ── Add Memory Modal (for uploading new albums) ── */}
+      <AddMemoryModal
+        isOpen={showAddMemoryModal}
+        onClose={() => setShowAddMemoryModal(false)}
+        onAdd={(newMem) => {
+          if (newMem) {
+            setUserAlbums((prev) => [newMem, ...prev]);
+            setSelectedAlbumForVideo(newMem);
+            setInputValue(`Create a video journal for '${newMem.title || "New Album"}'`);
+            setShowAddMemoryModal(false);
+            setTimeout(() => {
+              const el = textareaRef.current;
+              if (el) { el.focus(); autoResizeTextarea(); }
+            }, 0);
+          }
+        }}
+      />
 
       {/* ── Video Confirmation Modal ── */}
       {showVideoConfirmation && pendingVideoConfig && (

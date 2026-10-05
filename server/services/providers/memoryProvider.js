@@ -112,21 +112,56 @@ export class MemoryStructuredProvider {
       });
     }
 
-    if (conditions.length === 0) {
-      return [];
-    }
-
-    const mongoQuery = {
-      ...baseFilter,
-      $and: conditions,
-    };
+    const quotedTitles = (query.match(/['"‘“]([^'”’”]+)['"’”]/g) || [])
+      .map((q) => q.replace(/['"‘“'”’”]/g, "").trim())
+      .filter(Boolean);
 
     try {
-      const memories = await Memory.find(mongoQuery)
-        .select("_id title subtitle description location dateFormatted tags timeline createdAt")
-        .sort({ createdAt: -1 })
-        .limit(Math.max(1, Math.min(20, limit)))
-        .lean();
+      let memories = [];
+
+      // If specific albums are quoted, query each mentioned album to guarantee representation from all
+      if (quotedTitles.length > 0) {
+        const perAlbumLimit = Math.max(2, Math.floor(limit / quotedTitles.length) + 1);
+        const albumBuckets = [];
+        for (const title of quotedTitles) {
+          const titleRegex = new RegExp(title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+          const found = await Memory.find({
+            ...baseFilter,
+            title: { $regex: titleRegex },
+          })
+            .select("_id title subtitle description location dateFormatted tags timeline createdAt")
+            .sort({ createdAt: -1 })
+            .limit(perAlbumLimit)
+            .lean();
+          if (found.length > 0) {
+            albumBuckets.push(found);
+          }
+        }
+        // Round-robin merge across all mentioned albums
+        const maxBucket = Math.max(0, ...albumBuckets.map(b => b.length));
+        for (let idx = 0; idx < maxBucket; idx++) {
+          for (const b of albumBuckets) {
+            if (idx < b.length && !memories.some(m => m._id.toString() === b[idx]._id.toString())) {
+              memories.push(b[idx]);
+            }
+          }
+        }
+      }
+
+      if (memories.length === 0) {
+        if (conditions.length === 0) {
+          return [];
+        }
+        const mongoQuery = {
+          ...baseFilter,
+          $and: conditions,
+        };
+        memories = await Memory.find(mongoQuery)
+          .select("_id title subtitle description location dateFormatted tags timeline createdAt")
+          .sort({ createdAt: -1 })
+          .limit(Math.max(1, Math.min(20, limit)))
+          .lean();
+      }
 
       return memories.map((memory) => {
         const isTemporal = Boolean(temporal?.year || temporal?.month);

@@ -51,10 +51,13 @@ def search_similar_images(
     user_id: str,
     mem_space_id: str,
     top_k: int = 10,
+    album_names: list = None,
+    album_ids: list = None,
 ) -> list:
     """
     Run $vectorSearch on imagemetadatas.clip.embedding and return the top_k
-    results scoped to the given user and MemSpace.
+    results scoped to the given user and MemSpace, with guaranteed coverage
+    for all albums mentioned in the prompt.
 
     Parameters
     ----------
@@ -62,17 +65,18 @@ def search_similar_images(
     user_id       : Restricts results to this user — mandatory.
     mem_space_id  : Restricts results to this MemSpace — mandatory.
     top_k         : Number of neighbours to return.
-
-    Returns
-    -------
-    List of dicts with keys: imageId, url, caption, emotions, faces,
-    objects, ocr, aesthetic, score, userId, memSpaceId, memoryId.
-    Returns [] on any error so callers can degrade gracefully.
+    album_names   : Optional list of album names explicitly mentioned.
+    album_ids     : Optional list of album IDs explicitly mentioned.
     """
-    if not query_vector or not user_id or not mem_space_id:
+    if not query_vector:
         return []
 
     collection = _get_collection()
+
+    # If specific albums were mentioned, delegate directly to local vector search fallback
+    # which resolves all mentioned album items (including friend albums) and guarantees balanced multi-album retrieval.
+    if album_names or album_ids:
+        return _local_vector_search_fallback(collection, query_vector, user_id, mem_space_id, top_k, album_names, album_ids)
 
     # numCandidates must be ≥ limit; use 10× limit (min 50) for quality.
     num_candidates = max(50, top_k * 10)
@@ -85,9 +89,6 @@ def search_similar_images(
                 "queryVector": query_vector,
                 "numCandidates": num_candidates,
                 "limit": top_k,
-                # Pre-filter by user + space using Atlas filterable fields.
-                # The Atlas index must declare userId and memSpaceId as
-                # filterable fields for this to work.
                 "filter": {
                     "userId": {"$eq": user_id},
                     "memSpaceId": {"$eq": mem_space_id},
@@ -123,16 +124,54 @@ def search_similar_images(
     except Exception as e:
         print(f"[vector_search] Atlas $vectorSearch unavailable ({e}). Falling back to local vector calculation...")
 
-    return _local_vector_search_fallback(collection, query_vector, user_id, mem_space_id, top_k)
+    return _local_vector_search_fallback(collection, query_vector, user_id, mem_space_id, top_k, album_names, album_ids)
 
 
-def _local_vector_search_fallback(collection, query_vector, user_id, mem_space_id, top_k):
+def _local_vector_search_fallback(collection, query_vector, user_id, mem_space_id, top_k, album_names=None, album_ids=None):
     try:
         import numpy as np
         from bson import ObjectId
 
         user_id_str = str(user_id) if user_id else ""
         mem_space_id_str = str(mem_space_id) if mem_space_id else ""
+
+        # ── 1. Resolve target album image URLs & map to album names ──
+        url_to_album = {}
+        target_album_urls = set()
+        db = collection.database
+
+        # Clean album names / IDs
+        albums_to_resolve = list(album_names or [])
+        if album_ids:
+            for a_id in album_ids:
+                if not a_id: continue
+                try:
+                    m_doc = db["memories"].find_one({"_id": ObjectId(str(a_id)) if ObjectId.is_valid(str(a_id)) else str(a_id)})
+                    if m_doc and m_doc.get("title") and m_doc.get("title") not in albums_to_resolve:
+                        albums_to_resolve.append(m_doc.get("title"))
+                except Exception:
+                    pass
+
+        if albums_to_resolve:
+            import re
+            for alb_name in albums_to_resolve:
+                alb_regex = {"$regex": re.escape(alb_name), "$options": "i"}
+                # Uniquepics
+                for u in db["uniquepics"].find({"albumName": alb_regex}):
+                    title = u.get("albumName") or alb_name
+                    for img in u.get("images", []):
+                        u_url = img.get("path") or img.get("url")
+                        if u_url:
+                            target_album_urls.add(u_url)
+                            url_to_album[u_url] = title
+                # Memories
+                for m in db["memories"].find({"title": alb_regex}):
+                    title = m.get("title") or alb_name
+                    for med in m.get("media", []):
+                        m_url = med.get("url") or med.get("path")
+                        if m_url:
+                            target_album_urls.add(m_url)
+                            url_to_album[m_url] = title
 
         user_filter = [user_id_str]
         try:
@@ -151,9 +190,14 @@ def _local_vector_search_fallback(collection, query_vector, user_id, mem_space_i
                 {"memSpaceId": None},
             ]
 
-        docs = list(collection.find(query_filter))
+        # If specific album URLs were resolved (including from friend albums), include them in find query
+        if target_album_urls:
+            find_query = {"$or": [{"url": {"$in": list(target_album_urls)}}, query_filter]}
+        else:
+            find_query = query_filter
+
+        docs = list(collection.find(find_query))
         if not docs and user_id_str:
-            # Fallback for user if memSpaceId condition returned 0
             docs = list(collection.find({"userId": {"$in": user_filter}}))
         if not docs:
             docs = list(collection.find({}).limit(50))
@@ -168,6 +212,8 @@ def _local_vector_search_fallback(collection, query_vector, user_id, mem_space_i
         q_vec_norm = q_vec / q_norm
 
         scored_results = []
+        album_scored_map = {}
+
         for doc in docs:
             emb = None
             clip_field = doc.get("clip")
@@ -187,25 +233,59 @@ def _local_vector_search_fallback(collection, query_vector, user_id, mem_space_i
                 continue
             sim = float(np.dot(q_vec_norm, doc_vec / d_norm))
 
-            scored_results.append({
+            doc_url = doc.get("url")
+            assigned_album = url_to_album.get(doc_url) or doc.get("caption") or "Memory"
+
+            item = {
                 "imageId": doc.get("imageId") or str(doc.get("_id", "")),
-                "url": doc.get("url"),
+                "url": doc_url,
                 "userId": str(doc.get("userId", "")),
                 "memSpaceId": str(doc.get("memSpaceId", "")),
                 "memoryId": str(doc.get("memoryId", "")),
+                "albumName": assigned_album,
                 "caption": doc.get("caption"),
                 "emotions": doc.get("emotions"),
                 "faces": doc.get("faces"),
                 "objects": doc.get("objects"),
                 "ocr": doc.get("ocr"),
                 "aesthetic": doc.get("aesthetic"),
+                "aestheticScore": float(doc.get("aestheticScore") or doc.get("aesthetic") or 0.0),
+                "embedding": emb,
                 "timestamp": str(doc.get("timestamp") or doc.get("capturedAt") or doc.get("createdAt") or ""),
                 "date": str(doc.get("timestamp") or doc.get("capturedAt") or doc.get("createdAt") or ""),
                 "score": sim,
-            })
+            }
 
-        scored_results.sort(key=lambda x: x["score"], reverse=True)
-        return scored_results[:top_k]
+            if doc_url in url_to_album:
+                alb = url_to_album[doc_url]
+                album_scored_map.setdefault(alb, []).append(item)
+            else:
+                scored_results.append(item)
+
+        # ── 2. Deduplicate burst shots & diversify with MMR across all albums ──
+        all_candidate_items = []
+        if album_scored_map:
+            # Sort each album's items by vector similarity descending
+            for alb in album_scored_map:
+                album_scored_map[alb].sort(key=lambda x: x["score"], reverse=True)
+                all_candidate_items.extend(album_scored_map[alb])
+        all_candidate_items.extend(scored_results)
+
+        try:
+            from image_deduplication import deduplicate_and_diversify_images
+        except ImportError:
+            from AI.MemoryRAG.image_deduplication import deduplicate_and_diversify_images
+
+        target_limit = max(top_k, len(album_scored_map) * 3 if album_scored_map else top_k)
+        diversified_results = deduplicate_and_diversify_images(
+            items=all_candidate_items,
+            query_vector=query_vector,
+            target_count=target_limit,
+            similarity_threshold=0.88,
+            burst_window_seconds=15.0,
+            lambda_mmr=0.65,
+        )
+        return diversified_results[:target_limit]
     except Exception as err:
         print(f"[vector_search] Local fallback search failed: {err}")
         return []

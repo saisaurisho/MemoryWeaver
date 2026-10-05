@@ -320,12 +320,13 @@ export const authAPI = {
 };
 
 export const memoriesAPI = {
-  list: async (memSpaceId) => {
+  list: async (memSpaceId, userId = null) => {
     const token = getToken();
     if (!memSpaceId) {
       throw new Error("memSpaceId is required");
     }
-    const url = `${API_URL}/memories?memSpaceId=${memSpaceId}`;
+    const userQuery = userId ? `&userId=${encodeURIComponent(userId)}` : "";
+    const url = `${API_URL}/memories?memSpaceId=${memSpaceId}${userQuery}`;
     const response = await fetch(url, {
       headers: { Authorization: `Bearer ${token}` }
     });
@@ -432,9 +433,10 @@ export const memoriesAPI = {
 };
 
 export const memspacesAPI = {
-  list: async () => {
+  list: async (userId = null) => {
     const token = getToken();
-    const response = await fetch(`${API_URL}/memspaces`, {
+    const query = userId ? `?userId=${encodeURIComponent(userId)}` : "";
+    const response = await fetch(`${API_URL}/memspaces${query}`, {
       headers: { Authorization: `Bearer ${token}` }
     });
     return handleResponse(response);
@@ -607,15 +609,21 @@ export const askAPI = {
 };
 
 export const videoJournalsAPI = {
-  create: async (prompt, memSpaceId, albumId = null, allowLowerThreshold = false, targetDuration = 30, style = "nostalgic") => {
+  create: async (prompt, memSpaceId, albumId = null, allowLowerThreshold = false, targetDuration = 30, style = "nostalgic", albumIds = null) => {
     const token = getToken();
+    const payload = { prompt, memSpaceId, albumId, allowLowerThreshold, targetDuration, style };
+    if (albumIds && Array.isArray(albumIds) && albumIds.length > 0) {
+      payload.albumIds = albumIds;
+    } else if (typeof albumId === "string" && albumId.includes(",")) {
+      payload.albumIds = albumId.split(",").map(s => s.trim()).filter(Boolean);
+    }
     const response = await fetch(`${API_URL}/video-journals`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ prompt, memSpaceId, albumId, allowLowerThreshold, targetDuration, style }),
+      body: JSON.stringify(payload),
     });
     return handleResponse(response);
   },

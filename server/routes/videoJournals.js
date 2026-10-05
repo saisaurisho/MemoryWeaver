@@ -43,45 +43,75 @@ router.post("/", protect, async (req, res) => {
     let albumId = req.body.albumId || null;
     let resolvedAlbumTitle = null;
 
-    // Album Name Resolution: Match prompt against user's album titles (both Memory and UniquePics)
-    if (!albumId && prompt) {
+    // Collect all candidate album IDs from request body
+    const resolvedAlbumIds = [];
+    if (req.body.albumIds) {
+      if (Array.isArray(req.body.albumIds)) {
+        resolvedAlbumIds.push(...req.body.albumIds.filter(Boolean).map(String));
+      } else if (typeof req.body.albumIds === "string") {
+        resolvedAlbumIds.push(...req.body.albumIds.split(",").map(s => s.trim()).filter(Boolean));
+      }
+    }
+    if (albumId && !resolvedAlbumIds.includes(String(albumId))) {
+      resolvedAlbumIds.push(String(albumId));
+    }
+
+    const resolvedAlbumTitles = [];
+
+    // Album Name Resolution: Match prompt against album titles (both Memory and UniquePics)
+    if (prompt) {
+      const quotedMatches = prompt.match(/['"‘“]([^'”’”]+)['"’”]/g) || [];
+      const quotedClean = quotedMatches.map(m => m.replace(/['"‘“'”’”]/g, "").trim().toLowerCase()).filter(Boolean);
+
       // 1. Check Memory collection
       const memories = await Memory.find({
-        userId: req.user._id.toString(),
-        memSpaceId,
+        $or: [
+          { userId: req.user._id.toString() },
+          { memSpaceId: memSpaceId }
+        ]
       }).select("_id title tags").lean();
 
       for (const m of memories) {
         if (!m.title?.trim()) continue;
-        const cleanTitle = m.title.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        const titleRegex = new RegExp(`(^|\\s|["'‘“])${cleanTitle}(["'’”]|\\s|$)`, "i");
-        if (titleRegex.test(prompt)) {
-          albumId = m._id.toString();
-          resolvedAlbumTitle = m.title;
-          console.log(`[VideoJournals API] Resolved album '${resolvedAlbumTitle}' (${albumId}) from prompt`);
-          break;
+        const cleanTitle = m.title.trim();
+        const escaped = cleanTitle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const titleRegex = new RegExp(`(^|\\s|["'‘“])${escaped}(["'’”]|\\s|$)`, "i");
+        const isQuotedMatch = quotedClean.includes(cleanTitle.toLowerCase());
+
+        if (isQuotedMatch || titleRegex.test(prompt)) {
+          const idStr = m._id.toString();
+          if (!resolvedAlbumIds.includes(idStr)) {
+            resolvedAlbumIds.push(idStr);
+          }
+          if (!resolvedAlbumTitles.includes(cleanTitle)) {
+            resolvedAlbumTitles.push(cleanTitle);
+          }
         }
       }
 
-      // 2. If not found in Memory, check UniquePics collection
-      if (!albumId) {
-        const uniqueAlbums = await UniquePics.find({
-          userId: req.user._id.toString(),
-        }).select("_id albumName").lean();
+      // 2. Check UniquePics collection
+      const uniqueAlbums = await UniquePics.find({}).select("_id albumName").lean();
+      for (const u of uniqueAlbums) {
+        if (!u.albumName?.trim()) continue;
+        const cleanName = u.albumName.trim();
+        const escaped = cleanName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const nameRegex = new RegExp(`(^|\\s|["'‘“])${escaped}(["'’”]|\\s|$)`, "i");
+        const isQuotedMatch = quotedClean.includes(cleanName.toLowerCase());
 
-        for (const u of uniqueAlbums) {
-          if (!u.albumName?.trim()) continue;
-          const cleanName = u.albumName.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-          const nameRegex = new RegExp(`(^|\\s|["'‘“])${cleanName}(["'’”]|\\s|$)`, "i");
-          if (nameRegex.test(prompt)) {
-            albumId = u._id.toString();
-            resolvedAlbumTitle = u.albumName;
-            console.log(`[VideoJournals API] Resolved UniquePics album '${resolvedAlbumTitle}' (${albumId}) from prompt`);
-            break;
+        if (isQuotedMatch || nameRegex.test(prompt)) {
+          const idStr = u._id.toString();
+          if (!resolvedAlbumIds.includes(idStr)) {
+            resolvedAlbumIds.push(idStr);
+          }
+          if (!resolvedAlbumTitles.includes(cleanName)) {
+            resolvedAlbumTitles.push(cleanName);
           }
         }
       }
     }
+
+    const finalAlbumIdArg = resolvedAlbumIds.length > 0 ? resolvedAlbumIds.join(",") : (albumId || null);
+    resolvedAlbumTitle = resolvedAlbumTitles.length > 0 ? resolvedAlbumTitles.join(", ") : null;
 
     const allowLowerThreshold = Boolean(req.body.allowLowerThreshold);
     const targetDuration = req.body.targetDuration ? parseInt(req.body.targetDuration, 10) : 30;
@@ -90,7 +120,7 @@ router.post("/", protect, async (req, res) => {
     // Dispatch directly to video_journal_generation queue over RabbitMQ
     const taskId = await triggerCeleryTask(
       "tasks.video_journal_tasks.generate_video_journal",
-      [prompt, req.user._id.toString(), memSpaceId, albumId, allowLowerThreshold, targetDuration, style],
+      [prompt, req.user._id.toString(), memSpaceId, finalAlbumIdArg, allowLowerThreshold, targetDuration, style],
       {},
       "video_journal_generation"
     );
@@ -99,11 +129,12 @@ router.post("/", protect, async (req, res) => {
       status: "queued",
       taskId,
       message: resolvedAlbumTitle
-        ? `Video journal creation queued on video_journal_generation for album '${resolvedAlbumTitle}'`
+        ? `Video journal creation queued on video_journal_generation for albums: '${resolvedAlbumTitle}'`
         : "Video journal creation task dispatched to video_journal_generation queue",
       prompt,
       memSpaceId,
-      albumId,
+      albumId: finalAlbumIdArg,
+      albumIds: resolvedAlbumIds,
       albumTitle: resolvedAlbumTitle,
     });
   } catch (err) {

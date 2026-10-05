@@ -28,32 +28,42 @@ except ImportError:
     from AI.MemoryRAG.arrange_narration_images import get_narration_agent_output, arrange_images_chronologically
 
 
-def _fetch_album_media_items(album_id):
-    """Fetch photos and media items from MongoDB for a given album_id (checks uniquepics first, then memories)."""
-    if not album_id:
+def _fetch_album_media_items(album_id=None, prompt=None):
+    """
+    Fetch photos and media items from MongoDB for given album_id(s) and/or album titles mentioned in prompt.
+    Checks uniquepics first (deduplicated), then memories collection.
+    Guarantees balanced retrieval across all mentioned albums.
+    """
+    candidate_ids = []
+    if album_id:
+        if isinstance(album_id, str):
+            candidate_ids.extend([s.strip() for s in album_id.split(",") if s.strip()])
+        elif isinstance(album_id, (list, tuple, set)):
+            candidate_ids.extend([str(s).strip() for s in album_id if s])
+        else:
+            candidate_ids.append(str(album_id))
+
+    mentioned_titles = []
+    if prompt:
+        import re
+        quoted = re.findall(r"['\"‘“]([^'\"’”]+)['\"’”]", prompt)
+        for q in quoted:
+            if q.strip() and q.strip() not in mentioned_titles:
+                mentioned_titles.append(q.strip())
+
+    if not candidate_ids and not mentioned_titles:
         return []
+
     try:
         from bson import ObjectId
 
         db = get_mongo_db()
-        filter_query = {}
-        try:
-            filter_query["_id"] = ObjectId(str(album_id))
-        except Exception:
-            filter_query["_id"] = str(album_id)
+        album_media_buckets = {}
 
-        # 1. Check uniquepics collection by _id or by matching albumName (from memories)
-        album_doc = db["uniquepics"].find_one(filter_query)
-        if not album_doc:
-            mem_doc = db["memories"].find_one(filter_query)
-            if mem_doc and mem_doc.get("title"):
-                album_doc = db["uniquepics"].find_one({"albumName": mem_doc.get("title")})
-
-        if album_doc:
-            album_title = album_doc.get("albumName") or "Memory Album"
-            album_date = album_doc.get("createdAt") or ""
-            images = album_doc.get("images") or []
-
+        def _extract_media_from_uniquepics(u_doc):
+            album_title = u_doc.get("albumName") or "Memory Album"
+            album_date = u_doc.get("createdAt") or ""
+            images = u_doc.get("images") or []
             items = []
             for img in images:
                 if not isinstance(img, dict):
@@ -64,7 +74,7 @@ def _fetch_album_media_items(album_id):
                 cap = img.get("caption") or img.get("description")
                 if isinstance(cap, dict):
                     cap = cap.get("caption", "")
-                
+
                 img_meta = db["imagemetadatas"].find_one({"url": url})
                 emb = None
                 if img_meta:
@@ -95,17 +105,13 @@ def _fetch_album_media_items(album_id):
                     "url": url,
                     "embedding": emb,
                 })
-            if items:
-                return items
+            return album_title, items
 
-        # 2. Fallback check in memories collection only if uniquepics has 0 items
-        doc = db["memories"].find_one(filter_query)
-        if doc:
-            album_title = doc.get("title") or "Memory Album"
-            album_date = doc.get("dateFormatted") or ""
-            album_loc = doc.get("location") or ""
-            media_list = doc.get("media") or []
-
+        def _extract_media_from_memories(m_doc):
+            album_title = m_doc.get("title") or "Memory Album"
+            album_date = m_doc.get("dateFormatted") or ""
+            album_loc = m_doc.get("location") or ""
+            media_list = m_doc.get("media") or []
             items = []
             for m in media_list:
                 if not isinstance(m, dict):
@@ -113,7 +119,7 @@ def _fetch_album_media_items(album_id):
                 url = m.get("url") or m.get("path") or m.get("thumbnailUrl")
                 if not url:
                     continue
-                cap = m.get("caption") or doc.get("description")
+                cap = m.get("caption") or m_doc.get("description")
                 if isinstance(cap, dict):
                     cap = cap.get("caption", "")
                 img_meta = db["imagemetadatas"].find_one({"url": url})
@@ -138,11 +144,295 @@ def _fetch_album_media_items(album_id):
                     "url": url,
                     "embedding": emb,
                 })
-            return items
+            return album_title, items
 
-        return []
+        processed_album_names = set()
+
+        # 1. Look up by candidate IDs
+        for a_id in candidate_ids:
+            oid_filter = {"_id": ObjectId(str(a_id)) if ObjectId.is_valid(str(a_id)) else str(a_id)}
+            # Check uniquepics first
+            u_doc = db["uniquepics"].find_one(oid_filter)
+            if u_doc:
+                name, items = _extract_media_from_uniquepics(u_doc)
+                if name and items:
+                    processed_album_names.add(name.lower())
+                    album_media_buckets[name] = items
+                continue
+
+            # Check memories
+            m_doc = db["memories"].find_one(oid_filter)
+            if m_doc:
+                # If memories title is in uniquepics, prefer uniquepics
+                mem_title = m_doc.get("title")
+                if mem_title:
+                    u_match = db["uniquepics"].find_one({"albumName": mem_title})
+                    if u_match:
+                        name, items = _extract_media_from_uniquepics(u_match)
+                        if name and items:
+                            processed_album_names.add(name.lower())
+                            album_media_buckets[name] = items
+                            continue
+                name, items = _extract_media_from_memories(m_doc)
+                if name and items:
+                    processed_album_names.add(name.lower())
+                    album_media_buckets[name] = items
+
+        # 2. Look up by mentioned titles from prompt
+        import re
+        for title in mentioned_titles:
+            if title.lower() in processed_album_names:
+                continue
+            title_regex = {"$regex": re.escape(title), "$options": "i"}
+            # Check uniquepics
+            found = False
+            for u_doc in db["uniquepics"].find({"albumName": title_regex}):
+                name, items = _extract_media_from_uniquepics(u_doc)
+                if name and items:
+                    processed_album_names.add(name.lower())
+                    album_media_buckets[name] = items
+                    found = True
+            if not found:
+                for m_doc in db["memories"].find({"title": title_regex}):
+                    name, items = _extract_media_from_memories(m_doc)
+                    if name and items:
+                        processed_album_names.add(name.lower())
+                        album_media_buckets[name] = items
+
+        if not album_media_buckets:
+            return []
+
+        # Fair interleaving across all albums so all mentioned albums are represented!
+        interleaved_items = []
+        max_bucket_len = max(len(items) for items in album_media_buckets.values())
+        for idx in range(max_bucket_len):
+            for alb_name, items_list in album_media_buckets.items():
+                if idx < len(items_list):
+                    interleaved_items.append(items_list[idx])
+
+        return interleaved_items
     except Exception as err:
-        print(f"[VideoJournal Task] Failed to fetch album media for '{album_id}': {err}")
+        print(f"[VideoJournal Task] Failed to fetch album media for album_id='{album_id}', prompt='{prompt}': {err}")
+        return []
+
+
+def _retrieve_continuous_video_clips(user_id, mem_space_id, prompt, album_id=None, min_clip_duration=2.0):
+    """
+    Scans video frames in MongoDB (videoframes + framemetadatas collections) for the user.
+    Finds frames relevant to the user prompt, detects contiguous temporal clusters,
+    and returns clip descriptors for sequences contributing to >= min_clip_duration (default 2.0s).
+    Supports multiple album_ids and prompt-mentioned albums.
+    """
+    if not user_id or not prompt:
+        return []
+
+    try:
+        import re
+        from bson import ObjectId
+
+        db = get_mongo_db()
+        vf_col = db["videoframes"]
+        fm_col = db["framemetadatas"]
+
+        user_filter = [str(user_id)]
+        try:
+            user_filter.append(ObjectId(str(user_id)))
+        except Exception:
+            pass
+
+        candidate_album_ids = []
+        if album_id:
+            if isinstance(album_id, str):
+                candidate_album_ids.extend([s.strip() for s in album_id.split(",") if s.strip()])
+            elif isinstance(album_id, (list, tuple, set)):
+                candidate_album_ids.extend([str(s).strip() for s in album_id if s])
+            else:
+                candidate_album_ids.append(str(album_id))
+
+        if prompt:
+            quoted = re.findall(r"['\"‘“]([^'\"’”]+)['\"’”]", prompt)
+            for q in quoted:
+                if q.strip():
+                    for m in db["memories"].find({"title": {"$regex": re.escape(q.strip()), "$options": "i"}}):
+                        candidate_album_ids.append(str(m["_id"]))
+                    for u in db["uniquepics"].find({"albumName": {"$regex": re.escape(q.strip()), "$options": "i"}}):
+                        candidate_album_ids.append(str(u["_id"]))
+
+        album_filter = []
+        for aid in candidate_album_ids:
+            album_filter.append(str(aid))
+            try:
+                album_filter.append(ObjectId(str(aid)))
+            except Exception:
+                pass
+
+        if album_filter:
+            vf_query = {
+                "$or": [
+                    {"albumId": {"$in": album_filter}},
+                    {"userId": {"$in": user_filter}},
+                ]
+            }
+        else:
+            vf_query = {"userId": {"$in": user_filter}}
+
+        candidate_videos = list(vf_col.find(vf_query))
+
+        # Fallback check in memories collection if no videoframes doc exists yet for album
+        if not candidate_videos and album_filter:
+            for aid_obj in album_filter:
+                mem_doc = db["memories"].find_one({"_id": aid_obj})
+                if mem_doc and mem_doc.get("media"):
+                    for m in mem_doc["media"]:
+                        if m.get("resourceType") == "video" or any(str(m.get("url", "")).lower().endswith(ext) for ext in [".mp4", ".mov", ".avi", ".webm"]):
+                            candidate_videos.append({
+                                "_id": m.get("id"),
+                                "videoId": m.get("id"),
+                                "videoUrl": m.get("url"),
+                                "albumTitle": mem_doc.get("title", ""),
+                                "durationSeconds": m.get("duration"),
+                            })
+
+        if not candidate_videos:
+            return []
+
+        stop_words = {"create", "video", "journal", "from", "for", "with", "my", "me", "and", "the", "albums", "album", "pics", "photos", "show", "make", "clips", "clip"}
+        kw_list = [w.lower() for w in re.split(r"\W+", prompt) if len(w) > 2 and w.lower() not in stop_words]
+
+        clips_found = []
+
+        for vf in candidate_videos:
+            v_id = vf.get("videoId") or str(vf.get("_id", ""))
+            v_url = vf.get("videoUrl") or vf.get("url")
+            v_title = vf.get("albumTitle") or "Video Highlight"
+            v_duration = float(vf.get("durationSeconds") or 60.0)
+
+            # Query keyframes for this video, ordered chronologically
+            frame_query = {"$or": [{"videoId": v_id}, {"videoFramesId": vf.get("_id")}]}
+            keyframes = list(fm_col.find(frame_query).sort("timestampSeconds", 1))
+
+            if not keyframes:
+                # If no individual keyframe docs, but video title or prompt matches:
+                title_match = any(kw in v_title.lower() for kw in kw_list) if kw_list else True
+                if title_match and v_duration >= min_clip_duration:
+                    clip_len = min(v_duration, min_clip_duration + 1.0)
+                    clips_found.append({
+                        "type": "video_clip",
+                        "media_type": "video_clip",
+                        "id": f"{v_id}_clip_0_{int(clip_len)}",
+                        "videoId": v_id,
+                        "url": v_url,
+                        "video_url": v_url,
+                        "start_time": 0.0,
+                        "end_time": clip_len,
+                        "duration": clip_len,
+                        "title": v_title,
+                        "caption": f"Clip from {v_title}",
+                        "snippet": f"Video clip from {v_title}",
+                        "date": str(vf.get("createdAt") or ""),
+                        "location": "",
+                        "score": 35.0,
+                        "source": "video_clip_retrieval",
+                    })
+                continue
+
+            # Score each keyframe against the prompt
+            matching_frames = []
+            for kf in keyframes:
+                cap_text = (str(kf.get("caption") or "") + " " + str(kf.get("interFrameScenario") or "")).lower()
+                obj_text = " ".join([str(o.get("name", "")).lower() for o in kf.get("objects", [])])
+                face_text = " ".join([str(f.get("personLabel", "")).lower() for f in kf.get("faces", [])])
+                ocr_text = " ".join([str(t).lower() for t in kf.get("ocrText", [])])
+                full_frame_text = f"{cap_text} {obj_text} {face_text} {ocr_text}"
+
+                frame_score = 0
+                for kw in kw_list:
+                    if re.search(r"\b" + re.escape(kw) + r"\b", full_frame_text):
+                        frame_score += 15
+                    if kw in {"team", "friends", "group", "classmates", "colleagues", "guys"}:
+                        if any(re.search(r"\b" + s + r"\b", full_frame_text) for s in ["group", "people", "friends", "team", "together", "students"]):
+                            frame_score += 30
+                    if kw in {"sister", "sibling", "family"}:
+                        if any(re.search(r"\b" + s + r"\b", full_frame_text) for s in ["sister", "sibling", "family", "woman", "girl"]):
+                            frame_score += 30
+                    if kw in {"brother"}:
+                        if any(re.search(r"\b" + s + r"\b", full_frame_text) for s in ["brother", "sibling", "man", "boy"]):
+                            frame_score += 30
+
+                # Also give baseline score if prompt is general or matched whole album
+                if not kw_list:
+                    frame_score = 10
+
+                if frame_score > 0:
+                    kf_start = float(kf.get("startTime", kf.get("timestampSeconds", 0.0)))
+                    kf_dur = float(kf.get("durationSeconds", 0.5))
+                    kf_end = float(kf.get("endTime", kf_start + kf_dur))
+                    if kf_end <= kf_start:
+                        kf_end = kf_start + max(0.5, kf_dur)
+
+                    matching_frames.append({
+                        "frame": kf,
+                        "timestamp": float(kf.get("timestampSeconds", kf_start)),
+                        "start_t": kf_start,
+                        "end_t": kf_end,
+                        "score": frame_score,
+                    })
+
+            if not matching_frames:
+                continue
+
+            # Group continuous frames where time gap between consecutive frames <= 1.5 seconds
+            clusters = []
+            curr_cluster = [matching_frames[0]]
+            for mf in matching_frames[1:]:
+                if (mf["start_t"] - curr_cluster[-1]["end_t"]) <= 1.5:
+                    curr_cluster.append(mf)
+                else:
+                    clusters.append(curr_cluster)
+                    curr_cluster = [mf]
+            if curr_cluster:
+                clusters.append(curr_cluster)
+
+            # Evaluate each cluster: must contribute to >= min_clip_duration (default 2.0s)
+            for clust in clusters:
+                clust_start = min(m["start_t"] for m in clust)
+                clust_end = max(m["end_t"] for m in clust)
+                span = clust_end - clust_start
+                avg_score = sum(m["score"] for m in clust) / len(clust)
+
+                if span >= min_clip_duration:
+                    start_t = max(0.0, clust_start)
+                    end_t = min(v_duration, clust_end)
+                elif (span + 1.0) >= min_clip_duration:
+                    pad = (min_clip_duration - span) / 2.0
+                    start_t = max(0.0, clust_start - pad)
+                    end_t = min(v_duration, clust_end + pad)
+                else:
+                    continue  # Under 2.0 seconds requirement
+
+                best_cap = clust[0]["frame"].get("caption") or f"Moment from {v_title}"
+                clips_found.append({
+                    "type": "video_clip",
+                    "media_type": "video_clip",
+                    "id": f"{v_id}_clip_{int(start_t*10)}_{int(end_t*10)}",
+                    "videoId": v_id,
+                    "url": v_url,
+                    "video_url": v_url,
+                    "start_time": round(start_t, 2),
+                    "end_time": round(end_t, 2),
+                    "duration": round(end_t - start_t, 2),
+                    "title": v_title,
+                    "caption": best_cap,
+                    "snippet": f"Video clip ({round(start_t, 1)}s - {round(end_t, 1)}s): {best_cap}",
+                    "date": str(clust[0]["frame"].get("createdAt") or ""),
+                    "location": "",
+                    "score": avg_score + 25.0,  # Dynamic video moments get prioritized
+                    "source": "video_clip_retrieval",
+                })
+
+        return clips_found
+    except Exception as err:
+        print(f"[VideoJournal Task] Error retrieving video clips: {err}")
         return []
 
 
@@ -160,11 +450,35 @@ def generate_video_journal(self, prompt, user_id, mem_space_id, album_id=None, a
     self.update_state(state="PROGRESS", meta={"stage": "prompt_enhancement_and_rag", "progress": 25})
 
     # Stage 1: Prompt Enhancement & Dual Vector RAG Retrieval
+    import re
+    quoted_titles = re.findall(r"['\"‘“]([^'\"’”]+)['\"’”]", prompt) if prompt else []
+    db = get_mongo_db()
+    candidate_album_ids = []
+    if album_id:
+        if isinstance(album_id, str):
+            candidate_album_ids.extend([s.strip() for s in album_id.split(",") if s.strip()])
+        elif isinstance(album_id, (list, tuple, set)):
+            candidate_album_ids.extend([str(s).strip() for s in album_id if s])
+        else:
+            candidate_album_ids.append(str(album_id))
+    for aid in candidate_album_ids:
+        try:
+            from bson import ObjectId
+            m = db["memories"].find_one({"_id": ObjectId(aid) if ObjectId.is_valid(aid) else aid})
+            if m and m.get("title") and m.get("title") not in quoted_titles:
+                quoted_titles.append(m.get("title"))
+            u = db["uniquepics"].find_one({"_id": ObjectId(aid) if ObjectId.is_valid(aid) else aid})
+            if u and u.get("albumName") and u.get("albumName") not in quoted_titles:
+                quoted_titles.append(u.get("albumName"))
+        except Exception:
+            pass
+
     rag_result = memory_rag_agent(
         user_prompt=prompt,
         user_id=str(user_id),
         mem_space_id=str(mem_space_id),
         top_k=10,
+        album_names=quoted_titles if quoted_titles else None,
     )
 
     image_results = rag_result.get("image_results", [])
@@ -201,24 +515,32 @@ def generate_video_journal(self, prompt, user_id, mem_space_id, album_id=None, a
                 merged_kg_results.append(img)
         image_results = merged_kg_results
 
-    # Fetch photos directly from named Memory Album if album_id is specified (using uniquepics deduplicated schema)
-    album_items = _fetch_album_media_items(album_id) if album_id else []
+    # Fetch photos directly from named Memory Album(s) if album_id or prompt mentions are specified (using uniquepics deduplicated schema)
+    album_items = _fetch_album_media_items(album_id=album_id, prompt=prompt) if (album_id or quoted_titles) else []
     if album_items:
-        print(f"[VideoJournal Task] Fetched {len(album_items)} unique media items from album '{album_id}' (uniquepics schema)")
+        print(f"[VideoJournal Task] Fetched {len(album_items)} unique media items from albums (uniquepics/memories schema)")
+
+    # Retrieve continuous video clips (>= 2 seconds) matching the prompt from video keyframes
+    continuous_video_clips = _retrieve_continuous_video_clips(
+        user_id, mem_space_id, prompt, album_id=album_id, min_clip_duration=2.0
+    )
+    if continuous_video_clips:
+        print(f"[VideoJournal Task] Retrieved {len(continuous_video_clips)} candidate video clip(s) (>= 2s) from video frames.")
 
     self.update_state(
         state="PROGRESS",
         meta={
             "stage": "rag_retrieval_complete",
             "progress": 50,
-            "image_count": len(image_results) + len(album_items),
+            "image_count": len(image_results) + len(album_items) + len(continuous_video_clips),
             "doc_count": len(document_results),
+            "video_clip_count": len(continuous_video_clips),
         },
     )
 
     print(
         f"[VideoJournal Task] RAG Stage finished. Refined prompt: '{rag_result.get('refined_prompt')}', "
-        f"Retrieved {len(image_results)} images ({len(kg_media)} from Knowledge Graph), {len(album_items)} album photos, {len(document_results)} docs."
+        f"Retrieved {len(image_results)} images ({len(kg_media)} from Knowledge Graph), {len(album_items)} album photos, {len(continuous_video_clips)} video clips, {len(document_results)} docs."
     )
 
     # Stage 2: Video Journal Synthesis & Assembly
@@ -268,7 +590,15 @@ def generate_video_journal(self, prompt, user_id, mem_space_id, album_id=None, a
     prompt_relevant_items = []
     seen_urls = set()
 
-    # 1. Knowledge Graph entity matches (photos where Surya or the requested person directly appears)
+    # 0. Continuous video clips (>= 2s) matching the prompt
+    for clip in continuous_video_clips:
+        u = clip.get("id") or clip.get("url")
+        if u and u not in seen_urls:
+            seen_urls.add(u)
+            prompt_relevant_items.append(clip)
+            print(f"  [VideoJournal Task] Added continuous {clip.get('duration')}s video clip: '{clip.get('caption')}' (t={clip.get('start_time')}s..{clip.get('end_time')}s)")
+
+    # 1. Knowledge Graph entity matches (photos where requested entities/albums directly appear)
     for it in image_results:
         if it.get("source") == "knowledge_graph":
             u = it.get("url")
@@ -276,8 +606,20 @@ def generate_video_journal(self, prompt, user_id, mem_space_id, album_id=None, a
                 seen_urls.add(u)
                 prompt_relevant_items.append(it)
 
-    # 2. High-scoring album items (scored >= 10 on prompt keywords / synonyms)
+    # 2. High-scoring album items, fairly interleaved across all albums
+    album_buckets = {}
     for it in high_scoring_items:
+        alb = it.get("title") or "default"
+        album_buckets.setdefault(alb, []).append(it)
+
+    interleaved_high_scoring = []
+    max_b = max((len(b) for b in album_buckets.values()), default=0)
+    for idx in range(max_b):
+        for alb, b_items in album_buckets.items():
+            if idx < len(b_items):
+                interleaved_high_scoring.append(b_items[idx])
+
+    for it in interleaved_high_scoring:
         u = it.get("url")
         if u and u not in seen_urls:
             seen_urls.add(u)
@@ -293,11 +635,29 @@ def generate_video_journal(self, prompt, user_id, mem_space_id, album_id=None, a
                 seen_urls.add(u)
                 prompt_relevant_items.append(it)
 
+    # Deduplicate burst shots & diversify with MMR before counting matching items
+    try:
+        from MemoryRAG.image_deduplication import deduplicate_and_diversify_images
+    except ImportError:
+        try:
+            from AI.MemoryRAG.image_deduplication import deduplicate_and_diversify_images
+        except ImportError:
+            deduplicate_and_diversify_images = None
+
+    if deduplicate_and_diversify_images:
+        prompt_relevant_items = deduplicate_and_diversify_images(
+            items=prompt_relevant_items,
+            target_count=max(required_count * 2, 12),
+            similarity_threshold=0.88,
+            burst_window_seconds=15.0,
+            lambda_mmr=0.65,
+        )
+
     # Sort prompt_relevant_items descending by score so the most relevant photos ALWAYS come first!
     prompt_relevant_items.sort(key=lambda x: x.get("score", 0.0), reverse=True)
 
     matching_count = len(prompt_relevant_items)
-    print(f"[VideoJournal Task] Evaluated prompt relevance: {matching_count} relevant photos found vs {required_count} needed for {int(duration_val)}s video (allow_lower_threshold={allow_lower_threshold}).")
+    print(f"[VideoJournal Task] Evaluated prompt relevance after deduplication: {matching_count} unique relevant photos found vs {required_count} needed for {int(duration_val)}s video (allow_lower_threshold={allow_lower_threshold}).")
 
     # If matching photos are fewer than required and user hasn't explicitly allowed other images:
     # HALT and ask for user permission instead of adding unrelated photos!
@@ -327,15 +687,31 @@ def generate_video_journal(self, prompt, user_id, mem_space_id, album_id=None, a
     render_items = list(prompt_relevant_items)
 
     # If user explicitly allowed other images and we need more items to satisfy the duration,
-    # fill remaining slots from album_items
+    # fill remaining slots from album_items, balancing across all albums
     if allow_lower_threshold and len(render_items) < required_count:
+        remaining_buckets = {}
         for a in album_items:
             u = a.get("url")
             if u and u not in seen_urls:
-                seen_urls.add(u)
-                render_items.append(a)
-                if len(render_items) >= required_count:
-                    break
+                alb = a.get("title") or "default"
+                remaining_buckets.setdefault(alb, []).append(a)
+
+        max_rem = max((len(b) for b in remaining_buckets.values()), default=0)
+        for idx in range(max_rem):
+            for alb, r_items in remaining_buckets.items():
+                if idx < len(r_items) and len(render_items) < required_count:
+                    it = r_items[idx]
+                    seen_urls.add(it.get("url"))
+                    render_items.append(it)
+
+    if deduplicate_and_diversify_images and len(render_items) > required_count:
+        render_items = deduplicate_and_diversify_images(
+            items=render_items,
+            target_count=required_count,
+            similarity_threshold=0.88,
+            burst_window_seconds=15.0,
+            lambda_mmr=0.65,
+        )
 
     if not render_items:
         print(f"[VideoJournal Task] No direct vector/album items matched. Fetching user's uploaded images as fallback...")

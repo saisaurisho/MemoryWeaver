@@ -138,24 +138,81 @@ def get_neo4j_driver():
 
 
 def _extract_query_entities(query_text: str):
-    """Extracts cleaned keywords and related relationship terms."""
+    """Extracts cleaned keywords, related relationship terms, and explicitly mentioned album titles."""
     clean_text = (query_text or "").lower()
     raw_words = re.findall(r'\b[a-zA-Z]{2,}\b', clean_text)
     meaningful = [w for w in raw_words if w not in STOP_WORDS]
     keywords = meaningful if meaningful else raw_words
+
+    # Extract album titles enclosed in quotes: '...' or "..."
+    # e.g. "Create a video journal for Alice's 'Beach Trip', 'Birthday' and Bob's 'Hiking 2024'"
+    # -> ['Beach Trip', 'Birthday', 'Hiking 2024']
+    quoted_albums = re.findall(r"['\"]([^'\"]+)['\"]", query_text or "")
+    mentioned_albums = [a.strip() for a in quoted_albums if a.strip()]
 
     rel_terms = set()
     for w in raw_words:
         if w in RELATION_SYNONYMS:
             rel_terms.update(RELATION_SYNONYMS[w])
 
-    return keywords, list(rel_terms)
+    return keywords, list(rel_terms), mentioned_albums
 
 
-def _mongo_entity_fallback(keywords, rel_terms, user_id, mem_space_id, top_k=10):
+def _fetch_media_from_album_doc(doc, is_uniquepics=False, seen_urls=None):
+    """Helper to extract normalized media items from a MongoDB album document (uniquepics or memories)."""
+    items = []
+    if not doc:
+        return items
+    if seen_urls is None:
+        seen_urls = set()
+
+    album_title = (doc.get("albumName") if is_uniquepics else doc.get("title")) or "Memory Album"
+    album_date = doc.get("createdAt") if is_uniquepics else doc.get("dateFormatted") or ""
+    album_loc = doc.get("location") or ""
+    media_list = doc.get("images") if is_uniquepics else doc.get("media") or []
+
+    for m in media_list:
+        if not isinstance(m, dict):
+            continue
+        url = m.get("path") or m.get("url") or m.get("thumbnailUrl")
+        if not url or url in seen_urls:
+            continue
+        seen_urls.add(url)
+
+        caption = m.get("caption") or m.get("description") or doc.get("description") or ""
+        if isinstance(caption, dict):
+            caption = caption.get("caption", "")
+
+        m_id = str(m.get("id") or m.get("_id") or "")
+        captured_at = m.get("capturedAt") or m.get("timestamp") or m.get("date") or album_date
+
+        items.append({
+            "id": m_id or url,
+            "mediaId": m_id or url,
+            "url": url,
+            "fileName": m.get("originalname") or url,
+            "caption": caption,
+            "snippet": caption or f"Photo from {album_title}",
+            "location": m.get("locationName") or album_loc,
+            "eventTitle": album_title,
+            "albumName": album_title,
+            "timestamp": str(captured_at),
+            "date": str(captured_at),
+            "capturedAt": str(captured_at),
+            "tags": [],
+            "people": [],
+            "graphScore": 35.0,
+            "score": 35.0,
+            "source": "knowledge_graph",
+        })
+    return items
+
+
+def _mongo_entity_fallback(keywords, rel_terms, user_id, mem_space_id, top_k=10, mentioned_albums=None):
     """
     Fallback graph entity matching in MongoDB when Neo4j has no edges yet or is unreachable.
-    Finds photos matching detected persons, tags, and captions.
+    Guarantees retrieval of photos from ALL albums mentioned in the prompt,
+    plus matching persons, face clusters, and text keywords.
     """
     if not get_mongo_db:
         return []
@@ -163,26 +220,71 @@ def _mongo_entity_fallback(keywords, rel_terms, user_id, mem_space_id, top_k=10)
     try:
         db = get_mongo_db()
         search_terms = set(keywords) | set(rel_terms)
-        if not search_terms:
-            return []
 
         matched_items = []
         seen_urls = set()
 
-        # 1. Search in people / persons collection for matching name or relation
+        # ── 1. GUARANTEED RETRIEVAL FROM ALL MENTIONED ALBUMS ──
+        # If specific albums were mentioned in the prompt (e.g. 'Beach Trip', 'Birthday'):
+        # Retrieve media from EVERY single mentioned album across uniquepics & memories.
+        all_albums_to_check = list(mentioned_albums or [])
+
+        # If no quoted albums, also check if any known album title appears in search keywords
+        if not all_albums_to_check and keywords:
+            try:
+                for u in db["uniquepics"].find({}, {"albumName": 1}):
+                    an = u.get("albumName")
+                    if an and any(w.lower() in an.lower() for w in keywords if len(w) > 3):
+                        if an not in all_albums_to_check:
+                            all_albums_to_check.append(an)
+                for m in db["memories"].find({}, {"title": 1}):
+                    mt = m.get("title")
+                    if mt and any(w.lower() in mt.lower() for w in keywords if len(w) > 3):
+                        if mt not in all_albums_to_check:
+                            all_albums_to_check.append(mt)
+            except Exception:
+                pass
+
+        album_media_map = {}
+        if all_albums_to_check:
+            for alb_name in all_albums_to_check:
+                alb_items = []
+                alb_regex = {"$regex": re.escape(alb_name), "$options": "i"}
+
+                # Check uniquepics collection
+                for u_doc in db["uniquepics"].find({"albumName": alb_regex}):
+                    alb_items.extend(_fetch_media_from_album_doc(u_doc, is_uniquepics=True, seen_urls=seen_urls))
+
+                # Check memories collection
+                for m_doc in db["memories"].find({"title": alb_regex}):
+                    alb_items.extend(_fetch_media_from_album_doc(m_doc, is_uniquepics=False, seen_urls=seen_urls))
+
+                if alb_items:
+                    album_media_map[alb_name] = alb_items
+                    print(f"[graph_retrieval] KG retrieved {len(alb_items)} items from mentioned album '{alb_name}'")
+
+            # Interleave / balance across all mentioned albums so NO mentioned album is left out!
+            if album_media_map:
+                max_items_in_any = max(len(v) for v in album_media_map.values())
+                for idx in range(max_items_in_any):
+                    for alb_name, items_list in album_media_map.items():
+                        if idx < len(items_list):
+                            matched_items.append(items_list[idx])
+
+        # ── 2. Search in people / persons collection for matching name or relation ──
         person_keys = set()
         people_col = db["people"] if "people" in db.list_collection_names() else db.get("persons")
-        if people_col is not None and user_id:
+        if people_col is not None and user_id and search_terms:
             regex_list = [{"relation": {"$regex": re.escape(t), "$options": "i"}} for t in search_terms]
             regex_list.extend([{"name": {"$regex": re.escape(t), "$options": "i"}} for t in search_terms])
             for p in people_col.find({"userId": str(user_id), "$or": regex_list}):
                 if p.get("key"):
                     person_keys.add(p["key"])
 
-        # 2. Check face clusters directly (by personId, personName, or relationship)
+        # ── 3. Check face clusters directly (by personId, personName, or relationship) ──
         matched_image_ids = set()
         matched_face_urls = set()
-        if "faceclusters" in db.list_collection_names():
+        if "faceclusters" in db.list_collection_names() and search_terms:
             fc_or = []
             if person_keys:
                 fc_or.append({"personId": {"$in": list(person_keys)}})
@@ -215,85 +317,102 @@ def _mongo_entity_fallback(keywords, rel_terms, user_id, mem_space_id, top_k=10)
                 if u:
                     meta_cache[u] = doc
 
-        # 3. Retrieve media items from memories collection
-        filter_q = {}
-        if user_id:
-            filter_q["userId"] = str(user_id)
-        if mem_space_id and mem_space_id != "default":
-            filter_q["$or"] = [{"memSpaceId": str(mem_space_id)}, {"memSpaceId": {"$exists": False}}]
+        # ── 4. Retrieve additional media items matching keywords from memories collection ──
+        if search_terms:
+            filter_q = {}
+            if user_id:
+                filter_q["userId"] = str(user_id)
+            if mem_space_id and mem_space_id != "default":
+                filter_q["$or"] = [{"memSpaceId": str(mem_space_id)}, {"memSpaceId": {"$exists": False}}]
 
-        for mem in db["memories"].find(filter_q):
-            mem_title = mem.get("title", "")
-            mem_loc = mem.get("location", "")
-            for m in mem.get("media", []):
-                if not isinstance(m, dict):
-                    continue
-                url = m.get("url") or m.get("path")
-                if not url or url in seen_urls:
-                    continue
+            for mem in db["memories"].find(filter_q):
+                mem_title = mem.get("title", "")
+                mem_loc = mem.get("location", "")
+                for m in mem.get("media", []):
+                    if not isinstance(m, dict):
+                        continue
+                    url = m.get("url") or m.get("path")
+                    if not url or url in seen_urls:
+                        continue
 
-                caption = m.get("caption") or mem.get("description") or ""
-                if isinstance(caption, dict):
-                    caption = caption.get("caption", "")
+                    caption = m.get("caption") or mem.get("description") or ""
+                    if isinstance(caption, dict):
+                        caption = caption.get("caption", "")
 
-                text_blob = f"{mem_title} {mem_loc} {caption} {m.get('locationName', '')}".lower()
+                    text_blob = f"{mem_title} {mem_loc} {caption} {m.get('locationName', '')}".lower()
 
-                # Merge AI caption and detected objects from ImageMetadata
-                tags_found = []
-                if url in meta_cache:
-                    ai_doc = meta_cache[url]
-                    ai_cap = ai_doc.get("caption")
-                    if isinstance(ai_cap, dict):
-                        ai_cap = ai_cap.get("caption", "")
-                    if ai_cap and isinstance(ai_cap, str):
-                        if not caption or caption.endswith((".jpg", ".png", ".jpeg")):
-                            caption = ai_cap
-                        text_blob += f" {ai_cap.lower()}"
-                    for obj in (ai_doc.get("objects") or {}).get("objects", []):
-                        oname = obj.get("name")
-                        if oname:
-                            tags_found.append(oname)
-                            text_blob += f" {oname.lower()}"
+                    # Merge AI caption and detected objects from ImageMetadata
+                    tags_found = []
+                    if url in meta_cache:
+                        ai_doc = meta_cache[url]
+                        ai_cap = ai_doc.get("caption")
+                        if isinstance(ai_cap, dict):
+                            ai_cap = ai_cap.get("caption", "")
+                        if ai_cap and isinstance(ai_cap, str):
+                            if not caption or caption.endswith((".jpg", ".png", ".jpeg")):
+                                caption = ai_cap
+                            text_blob += f" {ai_cap.lower()}"
+                        for obj in (ai_doc.get("objects") or {}).get("objects", []):
+                            oname = obj.get("name")
+                            if oname:
+                                tags_found.append(oname)
+                                text_blob += f" {oname.lower()}"
 
-                score = 0.0
-                m_id = str(m.get("id") or m.get("_id") or "")
-                if (m_id and m_id in matched_image_ids) or (url and url in matched_face_urls):
-                    score += 20.0
+                    score = 0.0
+                    m_id = str(m.get("id") or m.get("_id") or "")
+                    if (m_id and m_id in matched_image_ids) or (url and url in matched_face_urls):
+                        score += 20.0
 
-                for term in search_terms:
-                    if term in text_blob:
-                        score += 5.0
+                    for term in search_terms:
+                        if term in text_blob:
+                            score += 5.0
 
-                if score > 0:
-                    seen_urls.add(url)
-                    matched_items.append({
-                        "mediaId": m_id,
-                        "url": url,
-                        "fileName": m.get("originalname") or url,
-                        "caption": caption,
-                        "location": m.get("locationName") or mem_loc,
-                        "eventTitle": mem_title,
-                        "tags": [],
-                        "people": list(person_keys),
-                        "graphScore": score,
-                        "source": "knowledge_graph",
-                    })
+                    if score > 0:
+                        seen_urls.add(url)
+                        matched_items.append({
+                            "mediaId": m_id,
+                            "url": url,
+                            "fileName": m.get("originalname") or url,
+                            "caption": caption,
+                            "location": m.get("locationName") or mem_loc,
+                            "eventTitle": mem_title,
+                            "tags": tags_found,
+                            "people": list(person_keys),
+                            "graphScore": score,
+                            "source": "knowledge_graph",
+                        })
 
-        matched_items.sort(key=lambda x: x["graphScore"], reverse=True)
-        return matched_items[:top_k]
+        matched_items.sort(key=lambda x: x.get("graphScore", 0.0), reverse=True)
+        try:
+            from image_deduplication import deduplicate_and_diversify_images
+        except ImportError:
+            from AI.MemoryRAG.image_deduplication import deduplicate_and_diversify_images
+
+        target_limit = max(top_k, len(album_media_map) * 3 if album_media_map else top_k)
+        diversified = deduplicate_and_diversify_images(
+            items=matched_items,
+            target_count=target_limit,
+            similarity_threshold=0.88,
+            burst_window_seconds=15.0,
+        )
+        return diversified[:target_limit]
 
     except Exception as err:
         print(f"[graph_retrieval] MongoDB fallback note: {err}")
         return []
 
 
-def retrieve_knowledge_graph(query_text: str, user_id: str = "", mem_space_id: str = "", top_k: int = 5) -> dict:
+def retrieve_knowledge_graph(query_text: str, user_id: str = "", mem_space_id: str = "", top_k: int = 5, album_names: list = None) -> dict:
     """
     Traverses Knowledge Graph (Neo4j with Mongo fallback) for user's memories matching terms in query_text.
     Supports both live sync schema (ObjectConcept/ObjectDetection) and standalone schema (Tag/DEPICTS).
     Returns matching nodes, relationships, and retrieved media items with graph context.
     """
-    keywords, rel_terms = _extract_query_entities(query_text)
+    keywords, rel_terms, mentioned_albums = _extract_query_entities(query_text)
+    if album_names:
+        for an in album_names:
+            if an and str(an).strip() and str(an).strip() not in mentioned_albums:
+                mentioned_albums.append(str(an).strip())
     driver = get_neo4j_driver()
 
     if driver:
@@ -373,6 +492,7 @@ def retrieve_knowledge_graph(query_text: str, user_id: str = "", mem_space_id: s
                     user_id=str(user_id or ""),
                     words=keywords,
                     rel_terms=rel_terms,
+                    album_names=mentioned_albums,
                     top_k=top_k,
                 )
                 records = list(result)
@@ -443,9 +563,30 @@ def retrieve_knowledge_graph(query_text: str, user_id: str = "", mem_space_id: s
             print(f"[graph_retrieval] Neo4j traversal notice: {e}")
 
     # Fallback to MongoDB knowledge graph entities if Neo4j returns 0 items or is unavailable
-    fallback_media = _mongo_entity_fallback(keywords, rel_terms, user_id, mem_space_id, top_k)
+    fallback_media = _mongo_entity_fallback(keywords, rel_terms, user_id, mem_space_id, top_k, mentioned_albums=mentioned_albums)
+
+    # Build Graph nodes and relationships from fallback media so the knowledge graph result structure is complete
+    nodes = []
+    relationships = []
+    for item in fallback_media:
+        m_id = str(item.get("id") or item.get("mediaId") or item.get("url"))
+        nodes.append({"id": m_id, "type": "Media", "label": item.get("fileName") or m_id})
+        ev = item.get("eventTitle") or item.get("albumName")
+        if ev:
+            nodes.append({"id": f"event_{ev}", "type": "Event", "label": ev})
+            relationships.append({"source": m_id, "target": f"event_{ev}", "type": "PART_OF"})
+        loc = item.get("location")
+        if loc:
+            nodes.append({"id": f"place_{loc}", "type": "Place", "label": loc})
+            relationships.append({"source": m_id, "target": f"place_{loc}", "type": "LOCATED_AT"})
+        for p in item.get("people", []):
+            nodes.append({"id": f"person_{p}", "type": "Person", "label": str(p)})
+            relationships.append({"source": f"person_{p}", "target": m_id, "type": "APPEARS_IN"})
+
+    unique_nodes = list({n["id"]: n for n in nodes}.values())
+
     return {
-        "nodes": [],
-        "relationships": [],
+        "nodes": unique_nodes,
+        "relationships": relationships,
         "media_results": fallback_media,
     }

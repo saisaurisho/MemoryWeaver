@@ -26,7 +26,7 @@ except ImportError:
         retrieve_documents = None
 
 
-def memory_rag_agent(user_prompt: str, user_id: str = "", mem_space_id: str = "", top_k: int = 5) -> dict:
+def memory_rag_agent(user_prompt: str, user_id: str = "", mem_space_id: str = "", top_k: int = 5, album_names: list = None) -> dict:
     """
     MemoryRAG Agent
 
@@ -58,15 +58,24 @@ def memory_rag_agent(user_prompt: str, user_id: str = "", mem_space_id: str = ""
     except Exception as e:
         print(f"[MemoryRAG Agent] Query embedding failed: {e}")
 
+    import re
+    quoted_albums = re.findall(r"['\"‘“]([^'\"’”]+)['\"’”]", user_prompt or "")
+    mentioned_albums = [a.strip() for a in quoted_albums if a.strip()]
+    if album_names:
+        for an in album_names:
+            if an and str(an).strip() and str(an).strip() not in mentioned_albums:
+                mentioned_albums.append(str(an).strip())
+
     # 3. Retrieve relevant images (MongoDB Atlas or local cosine similarity fallback)
     image_results = []
-    if query_vector and user_id and mem_space_id:
+    if query_vector:
         try:
             image_results = search_similar_images(
                 query_vector=query_vector,
                 user_id=user_id,
                 mem_space_id=mem_space_id,
                 top_k=top_k,
+                album_names=mentioned_albums,
             )
         except Exception as e:
             print(f"[MemoryRAG Agent] Image vector search error: {e}")
@@ -84,7 +93,7 @@ def memory_rag_agent(user_prompt: str, user_id: str = "", mem_space_id: str = ""
         except Exception as e:
             print(f"[MemoryRAG Agent] Document vector search error: {e}")
 
-    # 5. Retrieve Knowledge Graph subgraph & media (Neo4j Cypher Traversal)
+    # 5. Retrieve Knowledge Graph subgraph & media (Neo4j Cypher Traversal & MongoDB Fallback)
     knowledge_graph_results = {"nodes": [], "relationships": [], "media_results": []}
     try:
         try:
@@ -92,11 +101,14 @@ def memory_rag_agent(user_prompt: str, user_id: str = "", mem_space_id: str = ""
         except ImportError:
             from AI.MemoryRAG.graph_retrieval import retrieve_knowledge_graph
 
+        # Pass user_prompt (preserving exact quoted album names) alongside refined terms
+        kg_query = f"{user_prompt} {refined_prompt}".strip() if refined_prompt != user_prompt else user_prompt
         knowledge_graph_results = retrieve_knowledge_graph(
-            query_text=refined_prompt or user_prompt,
+            query_text=kg_query,
             user_id=user_id,
             mem_space_id=mem_space_id,
             top_k=top_k,
+            album_names=mentioned_albums,
         )
     except Exception as e:
         print(f"[MemoryRAG Agent] Knowledge Graph retrieval error: {e}")

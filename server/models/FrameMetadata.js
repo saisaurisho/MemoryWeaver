@@ -99,9 +99,12 @@ const frameMetadataSchema = new Schema(
       index: true,
     },
 
-    // --- Frame position ---
+    // --- Frame position & temporal segment bounds ---
     frameNumber: { type: Number, required: true },
     timestampSeconds: { type: Number, required: true },
+    startTime: { type: Number, default: null },
+    endTime: { type: Number, default: null },
+    durationSeconds: { type: Number, default: null },
     sceneClusterSize: { type: Number, default: 1 },
 
     // --- AI metadata ---

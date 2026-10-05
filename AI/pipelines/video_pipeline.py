@@ -228,6 +228,9 @@ def deduplicate_candidate_frames(sampled_frames, dedup_threshold=DEDUP_SIMILARIT
     if not embeddings or len(embeddings) == 1:
         for f in sampled_frames:
             f["scene_cluster_size"] = 1
+            f["start_time"] = f["timestamp_seconds"]
+            f["end_time"] = round(f["timestamp_seconds"] + DEFAULT_SAMPLE_INTERVAL_SECONDS, 2)
+            f["duration_seconds"] = DEFAULT_SAMPLE_INTERVAL_SECONDS
             f["is_keyframe"] = True
         return sampled_frames
 
@@ -238,40 +241,51 @@ def deduplicate_candidate_frames(sampled_frames, dedup_threshold=DEDUP_SIMILARIT
     sim_matrix = norm_embeddings @ norm_embeddings.T
 
     n = len(valid_indices)
-    parent = list(range(n))
 
-    def find(i):
-        while parent[i] != i:
-            parent[i] = parent[parent[i]]
-            i = parent[i]
-        return i
+    # ── Temporal Contiguity Constraint ───────────────────────────────────────
+    # A scene shot must be both visually similar (cosine sim >= threshold) AND
+    # contiguous in real time (gap between adjacent sampled frames <= max_gap).
+    # Frames from different moments (e.g. 2 minutes apart) will NEVER be grouped.
+    max_temporal_gap = 1.0  # seconds
 
-    def union(i, j):
-        ri, rj = find(i), find(j)
-        if ri != rj:
-            parent[rj] = ri
+    clusters = []
+    current_cluster = [0]
+    for curr_i in range(1, n):
+        prev_i = curr_i - 1
+        curr_ts = sampled_frames[valid_indices[curr_i]]["timestamp_seconds"]
+        prev_ts = sampled_frames[valid_indices[prev_i]]["timestamp_seconds"]
+        time_gap = curr_ts - prev_ts
+        similarity = float(sim_matrix[prev_i, curr_i])
+        anchor_sim = float(sim_matrix[current_cluster[0], curr_i])
 
-    for i in range(n):
-        for j in range(i + 1, n):
-            if sim_matrix[i, j] >= dedup_threshold:
-                union(i, j)
-
-    clusters = {}
-    for i in range(n):
-        root = find(i)
-        clusters.setdefault(root, []).append(i)
+        if time_gap <= max_temporal_gap and similarity >= dedup_threshold and anchor_sim >= (dedup_threshold - 0.05):
+            current_cluster.append(curr_i)
+        else:
+            clusters.append(current_cluster)
+            current_cluster = [curr_i]
+    if current_cluster:
+        clusters.append(current_cluster)
 
     keyframes = []
-    for cluster_root, indices in clusters.items():
+    for indices in clusters:
         best_local_idx = max(indices, key=lambda idx: scores[idx])
         original_frame_idx = valid_indices[best_local_idx]
         kf = sampled_frames[original_frame_idx]
+
+        cluster_timestamps = [sampled_frames[valid_indices[idx]]["timestamp_seconds"] for idx in indices]
+        start_t = min(cluster_timestamps)
+        end_t = max(cluster_timestamps)
+        duration_t = round(end_t - start_t + DEFAULT_SAMPLE_INTERVAL_SECONDS, 2)
+
         kf["scene_cluster_size"] = len(indices)
+        kf["start_time"] = start_t
+        kf["end_time"] = round(end_t + DEFAULT_SAMPLE_INTERVAL_SECONDS, 2)
+        kf["duration_seconds"] = duration_t
         kf["is_keyframe"] = True
         keyframes.append(kf)
 
     keyframes.sort(key=lambda k: k["frame_number"])
-    print(f"  [Dedup Pass] Reduced {len(sampled_frames)} candidate frames down to {len(keyframes)} keyframe(s) across distinct scenes.")
+    print(f"  [Dedup Pass] Segmented {len(sampled_frames)} frames into {len(keyframes)} contiguous shot keyframe(s).")
     return keyframes
 
 
@@ -400,6 +414,9 @@ def _process_frame(frame_info, media_id):
     return {
         "frame_number": frame_info["frame_number"],
         "timestamp_seconds": frame_info["timestamp_seconds"],
+        "start_time": frame_info.get("start_time", frame_info["timestamp_seconds"]),
+        "end_time": frame_info.get("end_time", round(frame_info["timestamp_seconds"] + DEFAULT_SAMPLE_INTERVAL_SECONDS, 2)),
+        "duration_seconds": frame_info.get("duration_seconds", DEFAULT_SAMPLE_INTERVAL_SECONDS),
         "scene_cluster_size": frame_info.get("scene_cluster_size", 1),
         "caption": caption_result.get("caption", "") if cap_status == "ok" else "",
         "objects": objects_list,
@@ -635,6 +652,9 @@ def aggregate_video_metadata(video_path, frame_analyses, video_info, uploaded_by
             {
                 "frame_number": f["frame_number"],
                 "timestamp_seconds": f["timestamp_seconds"],
+                "start_time": f.get("start_time", f["timestamp_seconds"]),
+                "end_time": f.get("end_time", f["timestamp_seconds"]),
+                "duration_seconds": f.get("duration_seconds", 0.0),
                 "scene_cluster_size": f.get("scene_cluster_size", 1),
                 "caption": f["caption"],
                 "object_names": [o["name"] for o in f["objects"]],
