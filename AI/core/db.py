@@ -15,7 +15,7 @@ from pymongo import MongoClient, ASCENDING
 
 load_dotenv()
 
-MONGO_URI = os.getenv("MONGO_URI") or os.getenv("MONGODB_URI") or "mongodb+srv://ramakrishna118g:1176Ka97@cluster0.8zcrjyr.mongodb.net/memoryweaver?appName=Cluster0"
+MONGO_URI = os.getenv("MONGO_URI") or os.getenv("MONGODB_URI") or "mongodb://localhost:27017/memoryweaver"
 MONGO_DB_NAME = os.getenv("MONGO_DB_NAME", "memoryweaver")
 MONGO_COLLECTION_NAME = "MediaMetadata"
 
@@ -28,7 +28,7 @@ _mongo_client = None
 def get_mongo_db():
     global _mongo_client
     if _mongo_client is None:
-        uri = os.getenv("MONGO_URI") or os.getenv("MONGODB_URI") or "mongodb+srv://ramakrishna118g:1176Ka97@cluster0.8zcrjyr.mongodb.net/memoryweaver?appName=Cluster0"
+        uri = os.getenv("MONGO_URI") or os.getenv("MONGODB_URI") or "mongodb://localhost:27017/memoryweaver"
         _mongo_client = MongoClient(uri)
     db_name = os.getenv("MONGO_DB_NAME", "memoryweaver")
     return _mongo_client[db_name]

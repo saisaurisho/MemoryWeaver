@@ -1,12 +1,20 @@
 import mongoose from "mongoose";
 import dotenv from "dotenv";
+import path from "path";
+import { fileURLToPath } from "url";
 import User from "../models/User.js";
 
-dotenv.config({ path: ".env" });
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+dotenv.config({ path: path.resolve(__dirname, "../../.env") });
+dotenv.config({ path: path.resolve(__dirname, "../.env") });
 
 async function check() {
-  const mongoUri = process.env.MONGODB_URI || "mongodb+srv://ramakrishna118g:1176Ka97@cluster0.8zcrjyr.mongodb.net/memoryweaver?appName=Cluster0";
-  console.log("Connecting to MongoDB:", mongoUri);
+  const mongoUri = process.env.MONGODB_URI || process.env.MONGO_URI;
+  if (!mongoUri) {
+    console.error("MONGODB_URI environment variable is required.");
+    process.exit(1);
+  }
+  console.log("Connecting to MongoDB...");
   await mongoose.connect(mongoUri);
   console.log("Connected successfully.");
 

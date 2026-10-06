@@ -79,6 +79,11 @@ out/
 
 coverage/
 .nyc_output/
+playwright-report/
+test-results/
+tests/ui/playwright-report/
+tests/ui/results.json
+tests/ui/.auth/
 
 # ===========================================
 # Cache
@@ -187,3 +192,4 @@ AI/assets/uniquepics_output.json
 *.mp4
 AI/assets/video_journals/
 AI/AI/
+verification-results.json
