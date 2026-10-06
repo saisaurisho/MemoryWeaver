@@ -116,6 +116,10 @@ def sync_memory_graph_task(self, memory_id, user_id, mem_space_id):
             "removed_event_count": len(removed_event_ids),
         }
     except Exception as error:
+        err_str = str(error).lower()
+        if "404" in err_str or "not found" in err_str:
+            print(f"[sync_memory_graph_task] Memory {memory_id} was deleted. Skipping graph sync without retry.")
+            return {"memory_id": memory_id, "aborted": True, "reason": "Memory not found"}
         print(f"[sync_memory_graph_task] Failed for memory {memory_id}: {error}")
         try:
             raise self.retry(exc=error, countdown=60)
@@ -172,3 +176,24 @@ def delete_memory_graph_task(self, memory_id, user_id, mem_space_id):
         except self.MaxRetriesExceededError:
             print(f"[delete_memory_graph_task] Giving up on memory {memory_id} after retries: {error}")
             return {"memory_id": memory_id, "error": str(error)}
+
+
+@celery_app.task(name="delete_event_graph", bind=True, max_retries=1)
+def delete_event_graph_task(self, event_id, user_id, mem_space_id):
+    """
+    Removes a single Event's Neo4j footprint.
+    Enqueued by server/routes/events.js's DELETE /:id route.
+    Idempotent.
+    """
+    try:
+        driver = _get_driver()
+        graph_sync.delete_event_graph(driver, user_id, mem_space_id, event_id)
+        return {"event_id": event_id, "deleted": True}
+    except Exception as error:
+        print(f"[delete_event_graph_task] Failed for event {event_id}: {error}")
+        try:
+            raise self.retry(exc=error, countdown=60)
+        except self.MaxRetriesExceededError:
+            print(f"[delete_event_graph_task] Giving up on event {event_id} after retries: {error}")
+            return {"event_id": event_id, "error": str(error)}
+

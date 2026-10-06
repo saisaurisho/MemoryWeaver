@@ -671,48 +671,61 @@ def ingest_single_image_to_kg(user_id, memspace_id, memory_id, media_id, url, me
             "caption": str(caption or ""),
             "aesthetic_score": metadata.get("aesthetic_score") or metadata.get("score"),
             "location": location,
+            "placeGraphKey": make_graph_key(user_id, memspace_id, "place", location) if location and location != "Unknown" else None,
             "event_id": str(memory_id),
-            "people": person_keys,
-            "tags": tag_names,
+            "eventGraphKey": make_graph_key(user_id, memspace_id, "event", str(memory_id)) if memory_id else None,
+            "people": [
+                {"key": pk, "graphKey": make_graph_key(user_id, memspace_id, "person", pk)}
+                for pk in person_keys
+            ],
+            "tags": [
+                {"name": tn, "graphKey": make_graph_key(user_id, memspace_id, "tag", tn)}
+                for tn in tag_names
+            ],
             "memSpaceId": str(memspace_id or "default"),
             "userId": str(user_id or ""),
         }
 
         query = """
-        MERGE (m:Media {media_id: $row.media_id, memSpaceId: $row.memSpaceId})
-        SET m.file_name = $row.file_name, m.caption = $row.caption,
-            m.aesthetic_score = $row.aesthetic_score, m.userId = $row.userId
+        MERGE (m:Media {graphKey: $row.graphKey})
+        SET m.mediaId = $row.media_id, m.media_id = $row.media_id,
+            m.file_name = $row.file_name, m.caption = $row.caption,
+            m.aesthetic_score = $row.aesthetic_score, m.userId = $row.userId,
+            m.memSpaceId = $row.memSpaceId
 
         WITH $row AS row, m
         CALL {
           WITH row, m
-          WITH row, m WHERE row.location IS NOT NULL AND row.location <> "Unknown"
-          MERGE (pl:Place {name: row.location, memSpaceId: row.memSpaceId})
-          SET pl.userId = row.userId
+          WITH row, m WHERE row.placeGraphKey IS NOT NULL
+          MERGE (pl:Place {graphKey: row.placeGraphKey})
+          SET pl.userId = row.userId, pl.memSpaceId = row.memSpaceId, pl.name = row.location
           MERGE (m)-[:LOCATED_AT]->(pl)
         }
 
         WITH row, m
         CALL {
           WITH row, m
-          WITH row, m WHERE row.event_id IS NOT NULL AND row.event_id <> ""
-          MERGE (e:Event {event_id: row.event_id, memSpaceId: row.memSpaceId})
+          WITH row, m WHERE row.eventGraphKey IS NOT NULL
+          MERGE (e:Event {graphKey: row.eventGraphKey})
+          SET e.eventId = row.event_id, e.event_id = row.event_id, e.userId = row.userId, e.memSpaceId = row.memSpaceId
           MERGE (m)-[:PART_OF]->(e)
         }
 
         WITH row, m
         CALL {
           WITH row, m
-          UNWIND row.people AS person_key
-          MERGE (p:Person {key: person_key, memSpaceId: row.memSpaceId})
+          UNWIND row.people AS pinfo
+          MERGE (p:Person {graphKey: pinfo.graphKey})
+          SET p.key = pinfo.key, p.userId = row.userId, p.memSpaceId = row.memSpaceId
           MERGE (p)-[:APPEARS_IN]->(m)
         }
 
         WITH row, m
         CALL {
           WITH row, m
-          UNWIND row.tags AS tag_name
-          MERGE (t:Tag {name: tag_name, memSpaceId: row.memSpaceId})
+          UNWIND row.tags AS tinfo
+          MERGE (t:Tag {graphKey: tinfo.graphKey})
+          SET t.name = tinfo.name, t.userId = row.userId, t.memSpaceId = row.memSpaceId
           MERGE (m)-[:DEPICTS]->(t)
         }
         """
@@ -729,7 +742,7 @@ def ingest_single_image_to_kg(user_id, memspace_id, memory_id, media_id, url, me
 def delete_album_from_kg(user_id, memory_id):
     """
     Deletes all Media and Event nodes associated with a specific album (memory_id) for a user,
-    along with their relationships, and cleans up any orphaned Place/Tag/Person nodes.
+    along with their relationships, and cleans up any orphaned Place/Tag nodes.
     """
     if GraphDatabase is None:
         return False
@@ -744,21 +757,40 @@ def delete_album_from_kg(user_id, memory_id):
             return False
 
         with driver.session() as session:
+            # 1. Match Memory node and attached Events and Media
             session.run("""
-            MATCH (m:Media {event_id: $memory_id})
-            WHERE m.userId = $user_id OR $user_id = ""
-            DETACH DELETE m
+            MATCH (mem:Memory)
+            WHERE (mem.memoryId = $memory_id OR mem.graphKey ENDS WITH (":memory:" + $memory_id))
+              AND (mem.userId = $user_id OR $user_id = "" OR mem.userId IS NULL)
+            OPTIONAL MATCH (mem)<-[:PART_OF]-(e:Event)
+            OPTIONAL MATCH (e)<-[:PART_OF]-(m:Media)
+            OPTIONAL MATCH (m)-[:CONTAINS_DETECTION]->(det:ObjectDetection)
+            DETACH DELETE det, m, e, mem
             """, memory_id=str(memory_id), user_id=str(user_id or ""))
 
+            # 2. Match any Event nodes keyed by this memory_id
             session.run("""
-            MATCH (e:Event {event_id: $memory_id})
-            WHERE e.userId = $user_id OR $user_id = ""
-            DETACH DELETE e
+            MATCH (e:Event)
+            WHERE (e.eventId = $memory_id OR e.memoryId = $memory_id OR e.event_id = $memory_id OR e.graphKey ENDS WITH (":event:" + $memory_id))
+              AND (e.userId = $user_id OR $user_id = "" OR e.userId IS NULL)
+            OPTIONAL MATCH (e)<-[:PART_OF]-(m:Media)
+            OPTIONAL MATCH (m)-[:CONTAINS_DETECTION]->(det:ObjectDetection)
+            DETACH DELETE det, m, e
             """, memory_id=str(memory_id), user_id=str(user_id or ""))
 
+            # 3. Clean any orphaned Media matching this memory
+            session.run("""
+            MATCH (m:Media)
+            WHERE (m.mediaId = $memory_id OR m.event_id = $memory_id)
+              AND (m.userId = $user_id OR $user_id = "" OR m.userId IS NULL)
+            OPTIONAL MATCH (m)-[:CONTAINS_DETECTION]->(det:ObjectDetection)
+            DETACH DELETE det, m
+            """, memory_id=str(memory_id), user_id=str(user_id or ""))
+
+            # 4. Clean truly orphaned Place and Tag nodes
             session.run("""
             MATCH (n)
-            WHERE (n:Place OR n:Tag OR n:Person) AND NOT (n)--()
+            WHERE (n:Place OR n:Tag) AND NOT (n)--()
             DELETE n
             """)
 

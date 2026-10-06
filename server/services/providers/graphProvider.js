@@ -296,6 +296,10 @@ export class GraphRetrievalProvider {
       }
 
       // Build candidate memory representation for candidate fusion
+      const isMongoFallback = bestItem.source === "mongo_fallback";
+      const labelPrefix = isMongoFallback ? "Document Match" : "Knowledge Graph Match";
+      const matchType = isMongoFallback ? "mongo_fallback" : "graph_traversal";
+
       candidateMemories.push({
         sourceType: "memory",
         id: memId,
@@ -303,11 +307,11 @@ export class GraphRetrievalProvider {
         mediaId: bestItem.mediaId || bestItem.id,
         userId: userId?.toString(),
         memSpaceId: memSpaceId?.toString(),
-        memoryTitle: bestItem.eventTitle || "Knowledge Graph Memory",
-        title: bestItem.eventTitle || "Knowledge Graph Memory",
+        memoryTitle: bestItem.eventTitle || (isMongoFallback ? "Document Memory" : "Knowledge Graph Memory"),
+        title: bestItem.eventTitle || (isMongoFallback ? "Document Memory" : "Knowledge Graph Memory"),
         snippet: bestItem.caption
-          ? `Knowledge Graph Match: ${bestItem.caption}`
-          : `Knowledge Graph Event: ${bestItem.eventTitle || "Memory"}`,
+          ? `${labelPrefix}: ${bestItem.caption}`
+          : `${labelPrefix}: ${bestItem.eventTitle || "Memory"}`,
         location: bestItem.location || undefined,
         tags: bestItem.tags || [],
         peopleIds: Array.from(allPeopleInMem),
@@ -315,7 +319,7 @@ export class GraphRetrievalProvider {
         bothInSameMedia: hasBothInAnyMedia,
         bothInSameMemory: hasBothInMemory,
         score: hasBothInAnyMedia ? 0.98 : hasBothInMemory ? 0.92 : 0.85,
-        matchType: "graph_traversal",
+        matchType: matchType,
       });
     }
 

@@ -145,31 +145,29 @@ router.post("/image-metadata", protectService, async (req, res) => {
     // 4. undefined
     let resolvedCapturedAt = (typeof capturedAt === "string" && capturedAt.trim()) ? capturedAt.trim() : undefined;
 
+    const parentMemory = await Memory.findById(memoryId).select("media timeline").lean();
+    if (!parentMemory) {
+      return res.status(404).json({ message: "Parent memory not found; metadata not saved" });
+    }
+
     if (!resolvedCapturedAt) {
-      try {
-        const parentMemory = await Memory.findById(memoryId).select("media timeline").lean();
-        if (parentMemory) {
-          const allMedia = [
-            ...(Array.isArray(parentMemory.media) ? parentMemory.media : []),
-            ...(Array.isArray(parentMemory.timeline) ? parentMemory.timeline.flatMap((t) => t.media || []) : []),
-          ];
+      const allMedia = [
+        ...(Array.isArray(parentMemory.media) ? parentMemory.media : []),
+        ...(Array.isArray(parentMemory.timeline) ? parentMemory.timeline.flatMap((t) => t.media || []) : []),
+      ];
 
-          const match = allMedia.find((m) => {
-            if (m.id && m.id === imageId) return true;
-            if (m._id && m._id.toString() === imageId) return true;
-            return false;
-          }) || (url ? allMedia.find((m) => m.url && m.url === url) : null);
+      const match = allMedia.find((m) => {
+        if (m.id && m.id === imageId) return true;
+        if (m._id && m._id.toString() === imageId) return true;
+        return false;
+      }) || (url ? allMedia.find((m) => m.url && m.url === url) : null);
 
-          if (match) {
-            if (typeof match.capturedAt === "string" && match.capturedAt.trim()) {
-              resolvedCapturedAt = match.capturedAt.trim();
-            } else if (typeof match.timestamp === "string" && match.timestamp.trim()) {
-              resolvedCapturedAt = match.timestamp.trim();
-            }
-          }
+      if (match) {
+        if (typeof match.capturedAt === "string" && match.capturedAt.trim()) {
+          resolvedCapturedAt = match.capturedAt.trim();
+        } else if (typeof match.timestamp === "string" && match.timestamp.trim()) {
+          resolvedCapturedAt = match.timestamp.trim();
         }
-      } catch (lookupErr) {
-        console.warn(`[internal/image-metadata] Parent memory media lookup skipped for ${imageId}:`, lookupErr.message);
       }
     }
 

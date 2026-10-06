@@ -4,6 +4,7 @@ import User from "../models/User.js";
 import Memory from "../models/Memory.js";
 import { protect } from "../middleware/auth.js";
 import Notification from "../models/Notification.js";
+import { areFriends } from "../utils/friendship.js";
 
 const router = express.Router();
 
@@ -303,6 +304,110 @@ router.get("/status/:userId", protect, async (req, res) => {
     }
 
     return res.json({ status: "none" });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// @desc    Get shared memories from all accepted friends accessible to current user
+// @route   GET /api/friends/shared-memories
+// @access  Private
+router.get("/shared-memories", protect, async (req, res) => {
+  const userId = req.user._id.toString();
+
+  try {
+    const friendships = await Friendship.find({
+      status: "accepted",
+      $or: [{ requester: userId }, { recipient: userId }],
+    });
+
+    const friendIds = friendships.map((f) =>
+      f.requester === userId ? f.recipient : f.requester
+    );
+
+    if (!friendIds.length) {
+      return res.json([]);
+    }
+
+    const friends = await User.find({ _id: { $in: friendIds } })
+      .select("name username displayName profilePicture");
+
+    const memories = await Memory.find({
+      userId: { $in: friendIds },
+      restrictedUsers: { $ne: userId },
+    })
+      .select("title subtitle coverImage coverMimeType media mediaCount dateFormatted location tags isFavorite createdAt userId")
+      .sort({ createdAt: -1 });
+
+    const grouped = friends.map((friend) => {
+      const fid = friend._id.toString();
+      const friendMemories = memories
+        .filter((m) => m.userId && m.userId.toString() === fid)
+        .map((m) => ({
+          _id: m._id.toString(),
+          id: m._id.toString(),
+          title: m.title || "Untitled Memory",
+          subtitle: m.subtitle || "",
+          mediaCount: (Array.isArray(m.media) && m.media.length > 0) ? m.media.length : (m.mediaCount || 0),
+          coverImage: m.coverImage || (Array.isArray(m.media) && m.media[0]?.url) || null,
+          dateFormatted: m.dateFormatted,
+          location: m.location,
+          createdAt: m.createdAt,
+          ownerName: friend.displayName || friend.name || friend.username || "Friend",
+          ownerId: fid,
+          isFriendMemory: true,
+        }));
+
+      return {
+        friendId: fid,
+        friendName: friend.displayName || friend.name || friend.username || "Friend",
+        friendUsername: friend.username || "",
+        friendProfilePicture: friend.profilePicture || "",
+        memories: friendMemories,
+      };
+    });
+
+    return res.json(grouped);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// @desc    Get memories for a specific friend accessible to current user
+// @route   GET /api/friends/:friendId/memories
+// @access  Private
+router.get("/:friendId/memories", protect, async (req, res) => {
+  const userId = req.user._id.toString();
+  const { friendId } = req.params;
+
+  try {
+    const isFriend = await areFriends(userId, friendId);
+    if (!isFriend) {
+      return res.status(403).json({ message: "Not authorized to access memories from this user" });
+    }
+
+    const memories = await Memory.find({
+      userId: friendId,
+      restrictedUsers: { $ne: userId },
+    })
+      .select("title subtitle coverImage coverMimeType media mediaCount dateFormatted location tags isFavorite createdAt userId")
+      .sort({ createdAt: -1 });
+
+    const formatted = memories.map((m) => ({
+      _id: m._id.toString(),
+      id: m._id.toString(),
+      title: m.title || "Untitled Memory",
+      subtitle: m.subtitle || "",
+      mediaCount: (Array.isArray(m.media) && m.media.length > 0) ? m.media.length : (m.mediaCount || 0),
+      coverImage: m.coverImage || (Array.isArray(m.media) && m.media[0]?.url) || null,
+      dateFormatted: m.dateFormatted,
+      location: m.location,
+      createdAt: m.createdAt,
+      ownerId: friendId,
+      isFriendMemory: true,
+    }));
+
+    return res.json(formatted);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

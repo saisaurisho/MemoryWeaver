@@ -2,6 +2,7 @@ import express from "express";
 import Event from "../models/Event.js";
 import Memory from "../models/Memory.js";
 import { protect } from "../middleware/auth.js";
+import { triggerCeleryTask } from "../services/celeryClient.js";
 
 const router = express.Router();
 
@@ -117,6 +118,11 @@ router.post("/", protect, async (req, res) => {
       );
     }
 
+    // Trigger Neo4j graph resync
+    triggerCeleryTask("sync_memory_graph", [memoryId, userId, newEvent.memSpaceId]).catch((err) => {
+      console.warn(`[Graph Sync] Failed to enqueue sync after manual event creation for ${newEvent._id}:`, err.message);
+    });
+
     return res.status(201).json({
       ...newEvent.toObject(),
       id: newEvent._id.toString(),
@@ -177,6 +183,11 @@ router.put("/:id", protect, async (req, res) => {
 
     await event.save();
 
+    // Trigger Neo4j graph resync
+    triggerCeleryTask("sync_memory_graph", [event.memoryId, userId, event.memSpaceId]).catch((err) => {
+      console.warn(`[Graph Sync] Failed to enqueue sync after event update for ${id}:`, err.message);
+    });
+
     return res.json({
       ...event.toObject(),
       id: event._id.toString(),
@@ -208,6 +219,14 @@ router.delete("/:id", protect, async (req, res) => {
     );
 
     await Event.deleteOne({ _id: id });
+
+    // Clean up Neo4j Event node and re-sync parent memory graph
+    triggerCeleryTask("delete_event_graph", [id, userId, event.memSpaceId]).catch((err) => {
+      console.warn(`[Graph Cleanup] Failed to enqueue event deletion for ${id}:`, err.message);
+    });
+    triggerCeleryTask("sync_memory_graph", [event.memoryId, userId, event.memSpaceId]).catch((err) => {
+      console.warn(`[Graph Sync] Failed to enqueue memory sync after event deletion for ${id}:`, err.message);
+    });
 
     return res.json({ message: "Event deleted successfully", id });
   } catch (error) {

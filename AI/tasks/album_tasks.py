@@ -28,7 +28,13 @@ def process_album(self, memory_id):
                 "message": "Fetching media and clustering visual scenes...",
             },
         )
-        _album_name, user_id, _mem_space_id, all_media = fetch_album_media(memory_id)
+        try:
+            _album_name, user_id, _mem_space_id, all_media = fetch_album_media(memory_id)
+        except Exception as fetch_err:
+            if "404" in str(fetch_err) or "not found" in str(fetch_err).lower():
+                print(f"[process_album] Memory {memory_id} was deleted before processing started. Aborting.")
+                return {"memory_id": memory_id, "aborted": True, "reason": "Memory not found"}
+            raise
 
         image_items = []
         video_items = []
@@ -70,7 +76,7 @@ def process_album(self, memory_id):
                     processed_images += 1
                 else:
                     metadata = analyze_image(item["path"])
-                    save_image_metadata(
+                    res = save_image_metadata(
                         user_id,
                         memory_id,
                         item["id"],
@@ -79,6 +85,10 @@ def process_album(self, memory_id):
                         mem_space_id=_mem_space_id,
                         captured_at=item.get("capturedAt"),
                     )
+                    if isinstance(res, dict) and res.get("warning") and ("404" in res.get("warning") or "not found" in res.get("warning").lower()):
+                        print(f"[process_album] Memory {memory_id} was deleted during processing. Aborting.")
+                        return {"memory_id": memory_id, "aborted": True, "reason": "Memory deleted"}
+
                     try:
                         try:
                             from standalone.kg_ingest import ingest_single_image_to_kg
@@ -186,6 +196,10 @@ def process_album(self, memory_id):
             "cover_image": best_cover_url,
         }
     except Exception as error:
+        err_str = str(error).lower()
+        if "404" in err_str or "not found" in err_str:
+            print(f"[process_album] Memory {memory_id} was deleted. Skipping failure status and retries.")
+            return {"memory_id": memory_id, "aborted": True, "reason": "Memory not found"}
         try:
             update_memory_status(
                 memory_id,

@@ -95,11 +95,11 @@ export function validateTargetContext(context) {
  * @returns {Object} Structured retrieval output
  */
 export function formatRetrievalOutput({ mode, targets = [], candidates = [] }) {
-  const targetIds = targets.map((t) => (typeof t === "string" ? t : t.personId || t.name || "unknown"));
+  const targetLabels = targets.map((t) => (typeof t === "string" ? t : t.name || t.personId || "unknown"));
 
   return {
-    mode: mode || (targetIds.length > 1 ? TargetMode.RELATIONSHIP : TargetMode.PERSON),
-    targets: targetIds,
+    mode: mode || (targetLabels.length > 1 ? TargetMode.RELATIONSHIP : TargetMode.PERSON),
+    targets: targetLabels,
     candidates: candidates.map((cand) => {
       const evidence = {};
       if (cand.evidence && typeof cand.evidence === "object") {

@@ -106,9 +106,9 @@ export async function resolveTargetContext({
 
   // 3. Check for "me" / "myself" / "I" (Self)
   // Distinguish conversational assistant commands ("show me", "find me", "tell me")
-  // from actual self-presence in the memory ("me and my sister", "photos of me", "with me")
+  // from actual self-presence in the memory ("me and my sister", "photos of me", "with me", "where I am present", "my photos")
   const strippedConversational = cleanQuery.replace(/\b(show|tell|find|give|send|help|remind|let|search)\s+me\b/gi, " ");
-  const selfRegex = /\b(me|myself)\b|\b(i\s+and|and\s+i)\b/i;
+  const selfRegex = /\b(me|myself)\b|\b(i\s+and|and\s+i)\b|\b(?:where\s+i\s+am(?:\s+present)?|i\s+am\s+present)\b|\bmy\s+(?:photos|pictures|pics|images|memories|moments)(?:\s*$|\s*[?!.])/i;
   const mentionsSelf = selfRegex.test(strippedConversational);
 
   if (mentionsSelf) {
@@ -191,6 +191,35 @@ export async function resolveTargetContext({
         isSelf: false,
       });
       matchedPersonIds.add(personId);
+    }
+  }
+
+  // 6. Check for "with <person>" co-presence semantics
+  // If the query asks for photos/memories "with" a known person (e.g. "photos with my sister", "memories with Varshini"),
+  // the natural interpretation includes the user (self) alongside the specified person.
+  const selfId = user?._id ? user._id.toString() : (userId ? userId.toString() : "self");
+  if (!matchedPersonIds.has(selfId) && resolvedTargets.length > 0) {
+    const hasWithKeyword = /\bwith\b/i.test(cleanQuery);
+    if (hasWithKeyword) {
+      const isWithTarget = resolvedTargets.some((t) => {
+        const terms = [t.name, t.relation].filter(Boolean);
+        return terms.some((term) => {
+          const withPattern = new RegExp(`\\bwith\\s+(?:(?:my|the)\\s+)?(?:[a-zA-Z]+\\s+)?${escapeRegex(term)}`, "i");
+          return withPattern.test(cleanQuery) || new RegExp(`\\bwith\\b.*\\b${escapeRegex(term)}\\b`, "i").test(cleanQuery);
+        });
+      });
+
+      if (isWithTarget) {
+        const selfName = user?.name || user?.displayName || "Me";
+        resolvedTargets.unshift({
+          personId: selfId,
+          name: selfName,
+          relation: "self",
+          avatar: user?.profilePicture || "",
+          isSelf: true,
+        });
+        matchedPersonIds.add(selfId);
+      }
     }
   }
 

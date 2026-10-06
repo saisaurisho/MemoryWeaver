@@ -49,6 +49,10 @@ export function buildUnifiedContext(results = [], options = {}) {
         chunkIndex: item.chunkIndex,
         matchType: item.matchType,
         score: item.score,
+        category: item.category,
+        sourceCategory: item.category,
+        evidence: item.evidence,
+        snippet: item.snippet,
       });
     } else if (item.sourceType === "image") {
       const citationTag = `[IMG:${item.imageId || item.id}]`;
@@ -66,6 +70,11 @@ export function buildUnifiedContext(results = [], options = {}) {
         memoryId: item.memoryId || undefined,
         matchType: item.matchType,
         score: item.score,
+        category: item.category,
+        sourceCategory: item.category,
+        evidence: item.evidence,
+        snippet: item.snippet,
+        caption: item.caption,
       });
     } else if (item.sourceType === "memory") {
       const citationTag = `[MEM:${item.memoryId}]`;
@@ -84,6 +93,11 @@ export function buildUnifiedContext(results = [], options = {}) {
         location: item.location,
         matchType: item.matchType,
         score: item.score,
+        category: item.category,
+        sourceCategory: item.category,
+        evidence: item.evidence,
+        snippet: item.snippet,
+        coverImage: item.coverImage,
       });
     }
   }

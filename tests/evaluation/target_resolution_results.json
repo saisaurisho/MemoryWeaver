@@ -164,17 +164,18 @@
     "category": "Relationship pair",
     "query": "Show me photos with my sister",
     "expectedMode": "relationship",
-    "actualMode": "person",
+    "actualMode": "relationship",
     "expectedTargets": [
       "self",
       "Tulasi"
     ],
     "actualTargets": [
+      "self",
       "Tulasi"
     ],
-    "correct": false,
+    "correct": true,
     "reason": "Co-presence phrasing 'with my sister' implies user + sister",
-    "status": "FAIL"
+    "status": "PASS"
   },
   {
     "id": "B02",
@@ -217,17 +218,18 @@
     "category": "Relationship pair",
     "query": "Show me photos with my brother",
     "expectedMode": "relationship",
-    "actualMode": "person",
+    "actualMode": "relationship",
     "expectedTargets": [
       "self",
       "Surya"
     ],
     "actualTargets": [
+      "self",
       "Surya"
     ],
-    "correct": false,
+    "correct": true,
     "reason": "Co-presence phrasing 'with my brother' implies user + brother",
-    "status": "FAIL"
+    "status": "PASS"
   },
   {
     "id": "B05",
@@ -270,17 +272,18 @@
     "category": "Relationship pair",
     "query": "Memories with Varshini",
     "expectedMode": "relationship",
-    "actualMode": "person",
+    "actualMode": "relationship",
     "expectedTargets": [
       "self",
       "Varshini"
     ],
     "actualTargets": [
+      "self",
       "Varshini"
     ],
-    "correct": false,
+    "correct": true,
     "reason": "Co-presence phrasing 'with Varshini' implies user + Varshini",
-    "status": "FAIL"
+    "status": "PASS"
   },
   {
     "id": "B08",
@@ -305,17 +308,18 @@
     "category": "Relationship pair",
     "query": "Photos with Karthik",
     "expectedMode": "relationship",
-    "actualMode": "person",
+    "actualMode": "relationship",
     "expectedTargets": [
       "self",
       "Karthik"
     ],
     "actualTargets": [
+      "self",
       "Karthik"
     ],
-    "correct": false,
+    "correct": true,
     "reason": "Co-presence phrasing 'with Karthik' implies user + Karthik",
-    "status": "FAIL"
+    "status": "PASS"
   },
   {
     "id": "B10",
@@ -383,12 +387,13 @@
       "Karthik"
     ],
     "actualTargets": [
+      "self",
       "Tulasi",
       "Karthik"
     ],
-    "correct": false,
+    "correct": true,
     "reason": "Co-presence with two distinct known people",
-    "status": "FAIL"
+    "status": "PASS"
   },
   {
     "id": "C04",
@@ -465,14 +470,16 @@
     "category": "Self references",
     "query": "Photos where I am present",
     "expectedMode": "person",
-    "actualMode": null,
+    "actualMode": "person",
     "expectedTargets": [
       "self"
     ],
-    "actualTargets": [],
-    "correct": false,
+    "actualTargets": [
+      "self"
+    ],
+    "correct": true,
     "reason": "Direct self presence request",
-    "status": "FAIL"
+    "status": "PASS"
   },
   {
     "id": "D04",

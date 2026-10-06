@@ -129,7 +129,7 @@ export class MemoryStructuredProvider {
             ...baseFilter,
             title: { $regex: titleRegex },
           })
-            .select("_id title subtitle description location dateFormatted tags timeline createdAt")
+            .select("_id title subtitle description location dateFormatted tags timeline createdAt coverImage media")
             .sort({ createdAt: -1 })
             .limit(perAlbumLimit)
             .lean();
@@ -157,7 +157,7 @@ export class MemoryStructuredProvider {
           $and: conditions,
         };
         memories = await Memory.find(mongoQuery)
-          .select("_id title subtitle description location dateFormatted tags timeline createdAt")
+          .select("_id title subtitle description location dateFormatted tags timeline createdAt coverImage media")
           .sort({ createdAt: -1 })
           .limit(Math.max(1, Math.min(20, limit)))
           .lean();
@@ -180,6 +180,7 @@ export class MemoryStructuredProvider {
           snippet: `Memory: "${memory.title}"\nDate: ${memory.dateFormatted || "Unknown"}\nLocation: ${memory.location || "None"}\nDescription: ${memory.description || "None"}${memory.tags?.length ? `\nTags: ${memory.tags.join(", ")}` : ""}${timelineSnippet ? `\nTimeline Events:\n${timelineSnippet}` : ""}`,
           date: memory.dateFormatted,
           location: memory.location,
+          coverImage: memory.coverImage || memory.media?.[0]?.url || null,
           score: isTemporal ? 0.9 : 0.7, // Structured match indicator
           matchType: isTemporal ? "temporal_filter" : "text_keyword", // Explicitly non-semantic
         };

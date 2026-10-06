@@ -93,6 +93,8 @@ export class EntityRetrievalProvider {
       const selfTarget = targets.find((t) => t.isSelf || t.relation === "self");
       if (selfTarget) {
         allTargetIdentifiers.add(selfTarget.personId);
+        allTargetIdentifiers.add("me");
+        allTargetIdentifiers.add("self");
       }
 
       // 2. Query FaceClusters for visual face occurrences

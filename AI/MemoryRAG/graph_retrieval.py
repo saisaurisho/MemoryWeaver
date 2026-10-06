@@ -10,6 +10,7 @@ Includes intelligent keyword/relationship extraction and fallback handling.
 import os
 import re
 from dotenv import load_dotenv
+from bson import ObjectId
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _AI_DIR = os.path.dirname(_HERE)
@@ -317,73 +318,91 @@ def _mongo_entity_fallback(keywords, rel_terms, user_id, mem_space_id, top_k=10,
                 if u:
                     meta_cache[u] = doc
 
-        # ── 4. Retrieve additional media items matching keywords from memories collection ──
-        if search_terms:
-            filter_q = {}
-            if user_id:
-                filter_q["userId"] = str(user_id)
-            if mem_space_id and mem_space_id != "default":
-                filter_q["$or"] = [{"memSpaceId": str(mem_space_id)}, {"memSpaceId": {"$exists": False}}]
+        # 3. Get memory IDs associated with resolved people (person-aware filtering)
+        person_aware_memory_ids = set()
+        if person_keys:
+            # Get shared memories from Person records
+            for p in people_col.find({"userId": str(user_id), "key": {"$in": list(person_keys)}}):
+                shared_mems = p.get("sharedMemories", [])
+                for mem_id in shared_mems:
+                    person_aware_memory_ids.add(str(mem_id))
 
-            for mem in db["memories"].find(filter_q):
-                mem_id = str(mem.get("_id") or "")
-                mem_title = mem.get("title", "")
-                mem_loc = mem.get("location", "")
-                for m in mem.get("media", []):
-                    if not isinstance(m, dict):
-                        continue
-                    url = m.get("url") or m.get("path")
-                    if not url or url in seen_urls:
-                        continue
+            # Also get memories where peopleIds contains resolved person keys
+            for mem in db["memories"].find({"userId": str(user_id)}):
+                people_ids = mem.get("peopleIds", [])
+                if any(pid in person_keys for pid in people_ids):
+                    person_aware_memory_ids.add(str(mem.get("_id")))
 
-                    caption = m.get("caption") or mem.get("description") or ""
-                    if isinstance(caption, dict):
-                        caption = caption.get("caption", "")
+        # 4. Retrieve media items from memories collection
+        filter_q = {}
+        if user_id:
+            filter_q["userId"] = str(user_id)
+        if mem_space_id and mem_space_id != "default":
+            filter_q["$or"] = [{"memSpaceId": str(mem_space_id)}, {"memSpaceId": {"$exists": False}}]
 
-                    text_blob = f"{mem_title} {mem_loc} {caption} {m.get('locationName', '')}".lower()
+        # If we have resolved people, restrict to their associated memories
+        if person_aware_memory_ids:
+            filter_q["_id"] = {"$in": [ObjectId(mid) for mid in person_aware_memory_ids if len(mid) == 24]}
 
-                    # Merge AI caption and detected objects from ImageMetadata
-                    tags_found = []
-                    if url in meta_cache:
-                        ai_doc = meta_cache[url]
-                        ai_cap = ai_doc.get("caption")
-                        if isinstance(ai_cap, dict):
-                            ai_cap = ai_cap.get("caption", "")
-                        if ai_cap and isinstance(ai_cap, str):
-                            if not caption or caption.endswith((".jpg", ".png", ".jpeg")):
-                                caption = ai_cap
-                            text_blob += f" {ai_cap.lower()}"
-                        for obj in (ai_doc.get("objects") or {}).get("objects", []):
-                            oname = obj.get("name")
-                            if oname:
-                                tags_found.append(oname)
-                                text_blob += f" {oname.lower()}"
+        for mem in db["memories"].find(filter_q):
+            mem_id = str(mem.get("_id") or "")
+            mem_title = mem.get("title", "")
+            mem_loc = mem.get("location", "")
+            for m in mem.get("media", []):
+                if not isinstance(m, dict):
+                    continue
+                url = m.get("url") or m.get("path")
+                if not url or url in seen_urls:
+                    continue
 
-                    score = 0.0
-                    m_id = str(m.get("id") or m.get("_id") or "")
-                    if (m_id and m_id in matched_image_ids) or (url and url in matched_face_urls):
-                        score += 20.0
+                caption = m.get("caption") or mem.get("description") or ""
+                if isinstance(caption, dict):
+                    caption = caption.get("caption", "")
 
-                    for term in search_terms:
-                        if term in text_blob:
-                            score += 5.0
+                text_blob = f"{mem_title} {mem_loc} {caption} {m.get('locationName', '')}".lower()
 
-                    if score > 0:
-                        seen_urls.add(url)
-                        matched_items.append({
-                            "id": m_id or url,
-                            "mediaId": m_id,
-                            "memoryId": mem_id,
-                            "url": url,
-                            "fileName": m.get("originalname") or url,
-                            "caption": caption,
-                            "location": m.get("locationName") or mem_loc,
-                            "eventTitle": mem_title,
-                            "tags": tags_found,
-                            "people": list(person_keys),
-                            "graphScore": score,
-                            "source": "knowledge_graph",
-                        })
+                # Merge AI caption and detected objects from ImageMetadata
+                tags_found = []
+                if url in meta_cache:
+                    ai_doc = meta_cache[url]
+                    ai_cap = ai_doc.get("caption")
+                    if isinstance(ai_cap, dict):
+                        ai_cap = ai_cap.get("caption", "")
+                    if ai_cap and isinstance(ai_cap, str):
+                        if not caption or caption.endswith((".jpg", ".png", ".jpeg")):
+                            caption = ai_cap
+                        text_blob += f" {ai_cap.lower()}"
+                    for obj in (ai_doc.get("objects") or {}).get("objects", []):
+                        oname = obj.get("name")
+                        if oname:
+                            tags_found.append(oname)
+                            text_blob += f" {oname.lower()}"
+
+                score = 0.0
+                m_id = str(m.get("id") or m.get("_id") or "")
+                if (m_id and m_id in matched_image_ids) or (url and url in matched_face_urls):
+                    score += 20.0
+
+                for term in search_terms:
+                    if term in text_blob:
+                        score += 5.0
+
+                if score > 0:
+                    seen_urls.add(url)
+                    matched_items.append({
+                        "id": m_id or url,
+                        "mediaId": m_id,
+                        "memoryId": mem_id,
+                        "url": url,
+                        "fileName": m.get("originalname") or url,
+                        "caption": caption,
+                        "location": m.get("locationName") or mem_loc,
+                        "eventTitle": mem_title,
+                        "tags": tags_found,
+                        "people": list(person_keys),
+                        "graphScore": score,
+                        "source": "knowledge_graph",
+                    })
 
         matched_items.sort(key=lambda x: x.get("graphScore", 0.0), reverse=True)
         try:

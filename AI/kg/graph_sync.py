@@ -550,13 +550,39 @@ def delete_memory_graph(driver, user_id, mem_space_id, memory_id):
         session.run(
             """
             // op: delete_memory
-            MATCH (mem:Memory {graphKey: $memoryGraphKey})
+            MATCH (mem:Memory)
+            WHERE mem.graphKey = $memoryGraphKey OR (mem.memoryId = $memoryId AND (mem.userId = $userId OR $userId = ""))
             OPTIONAL MATCH (mem)<-[:PART_OF]-(e:Event)
             OPTIONAL MATCH (e)<-[:PART_OF]-(m:Media)
             OPTIONAL MATCH (m)-[:CONTAINS_DETECTION]->(det:ObjectDetection)
             DETACH DELETE det, m, e, mem
             """,
             memoryGraphKey=memory_graph_key,
+            memoryId=str(memory_id),
+            userId=str(user_id or ""),
+        )
+
+
+def delete_event_graph(driver, user_id, mem_space_id, event_id):
+    """
+    Removes a single Event node and relationships touching it (PART_OF->Memory,
+    Media-[:PART_OF]->Event, Person-[:FEATURED_IN]->Event, Event-[:LOCATED_AT]->Place).
+    Does NOT delete Media, Memory, Place, or Person nodes.
+    Idempotent.
+    """
+    event_graph_key = make_graph_key(user_id, mem_space_id, "event", str(event_id))
+
+    with driver.session() as session:
+        session.run(
+            """
+            // op: delete_event
+            MATCH (e:Event)
+            WHERE e.graphKey = $eventGraphKey OR (e.eventId = $eventId AND (e.userId = $userId OR $userId = ""))
+            DETACH DELETE e
+            """,
+            eventGraphKey=event_graph_key,
+            eventId=str(event_id),
+            userId=str(user_id or ""),
         )
 
 

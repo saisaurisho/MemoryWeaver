@@ -12,6 +12,9 @@ import {
 } from "../middleware/upload.js";
 import Document from "../models/Document.js";
 import Event from "../models/Event.js";
+import Person from "../models/Person.js";
+import Place from "../models/Place.js";
+import FaceCluster from "../models/FaceCluster.js";
 import { getMediaItems, selectBestCoverMedia, countUniqueMediaItems, getMediaKind } from "../utils/media.js";
 import { extractMediaMetadata } from "../utils/exif.js";
 import { buildTimelineEvents } from "../utils/timeline.js";
@@ -483,7 +486,15 @@ router.post("/:id/trigger", protect, async (req, res) => {
       return res.status(404).json({ message: "Memory not found" });
     }
 
-    await triggerAiPipeline(memory._id);
+    try {
+      await triggerAiPipeline(memory._id);
+    } catch (flaskErr) {
+      try {
+        await triggerCeleryTask("process_album", [memory._id.toString()]);
+      } catch (celeryErr) {
+        throw new Error(`Failed to dispatch AI trigger via Flask (${flaskErr.message}) and RabbitMQ (${celeryErr.message})`);
+      }
+    }
     memory.status = "Processing";
     memory.processingError = undefined;
     memory.pipelineProgress = {
@@ -775,6 +786,16 @@ router.post(
         try { await triggerDocumentPipeline(document._id); }
         catch (error) { console.warn(`[Document Pipeline] Trigger deferred for ${document._id}:`, error.message); }
       }));
+
+      // Associate memory with matching Place document if location is set
+      if (memory.location && memory.location.trim()) {
+        const locEscaped = memory.location.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        await Place.updateMany(
+          { userId, name: new RegExp(`^${locEscaped}$`, "i") },
+          { $addToSet: { memoryIds: memory._id.toString() } }
+        ).catch((pErr) => console.warn(`[Place Association] Failed for memory ${memory._id}:`, pErr.message));
+      }
+
       return res.status(201).json(memory);
     } catch (error) {
       await cleanupUploadedAssets(uploadedAssets);
@@ -965,14 +986,76 @@ router.put("/:id", protect, async (req, res) => {
   const { id } = req.params;
 
   try {
+    const existingMemory = await Memory.findOne({ _id: id, userId });
+    if (!existingMemory) {
+      return res.status(404).json({ message: "Memory not found" });
+    }
+
     const memory = await Memory.findOneAndUpdate(
       { _id: id, userId },
       req.body,
       { new: true, runValidators: true }
     );
-    if (!memory) {
-      return res.status(404).json({ message: "Memory not found" });
+
+    // If peopleIds changed, reconcile Person.sharedMemories
+    if (Array.isArray(req.body.peopleIds)) {
+      const oldPeople = new Set((existingMemory.peopleIds || []).map(String));
+      const newPeople = new Set(req.body.peopleIds.map(String));
+
+      const added = [...newPeople].filter((p) => !oldPeople.has(p));
+      const removed = [...oldPeople].filter((p) => !newPeople.has(p));
+
+      if (added.length > 0) {
+        await Person.updateMany(
+          {
+            userId,
+            $or: [
+              { key: { $in: added } },
+              { _id: { $in: added.filter((p) => p.match(/^[0-9a-fA-F]{24}$/)) } },
+            ],
+          },
+          { $addToSet: { sharedMemories: id } }
+        );
+      }
+      if (removed.length > 0) {
+        await Person.updateMany(
+          {
+            userId,
+            $or: [
+              { key: { $in: removed } },
+              { _id: { $in: removed.filter((p) => p.match(/^[0-9a-fA-F]{24}$/)) } },
+            ],
+          },
+          { $pull: { sharedMemories: id } }
+        );
+      }
     }
+
+    // If location changed, synchronize Place.memoryIds
+    if (req.body.location !== undefined && req.body.location !== existingMemory.location) {
+      if (existingMemory.location && existingMemory.location.trim()) {
+        const oldLoc = existingMemory.location.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        await Place.updateMany(
+          { userId, name: new RegExp(`^${oldLoc}$`, "i") },
+          { $pull: { memoryIds: id } }
+        ).catch(() => {});
+      }
+      if (memory.location && memory.location.trim()) {
+        const newLoc = memory.location.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        await Place.updateMany(
+          { userId, name: new RegExp(`^${newLoc}$`, "i") },
+          { $addToSet: { memoryIds: id } }
+        ).catch(() => {});
+      }
+    }
+
+    // Trigger Neo4j graph resync if title, location, people, or date changed
+    if (req.body.title || req.body.location || req.body.peopleIds || req.body.dateFormatted) {
+      triggerCeleryTask("sync_memory_graph", [id, userId, memory.memSpaceId]).catch((err) => {
+        console.warn(`[Graph Sync] Failed to enqueue resync after memory update for ${id}:`, err.message);
+      });
+    }
+
     return res.json(memory);
   } catch (error) {
     res.status(400).json({ message: error.message });
@@ -980,6 +1063,29 @@ router.put("/:id", protect, async (req, res) => {
 });
 
 
+
+// @desc    Mark a memory as viewed (for "Recently Added" badge)
+// @route   PATCH /api/memories/:id/viewed
+// @access  Private
+router.patch("/:id/viewed", protect, async (req, res) => {
+  const userId = req.user._id.toString();
+  const { id } = req.params;
+
+  try {
+    const memory = await Memory.findOne({ _id: id, userId });
+    if (!memory) {
+      return res.status(404).json({ message: "Memory not found" });
+    }
+
+    // Update viewedAt to current time
+    memory.viewedAt = new Date();
+    await memory.save();
+
+    return res.json({ viewedAt: memory.viewedAt });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
 
 // @desc    Delete a single media item from a memory
 // @route   DELETE /api/memories/:id/media/:mediaId
@@ -1041,6 +1147,23 @@ router.delete("/:id/media/:mediaId", protect, async (req, res) => {
 
     // Clean up ImageMetadata record for this single image
     await ImageMetadata.deleteMany({ memoryId: id, imageId: mediaId });
+
+    // Clean up Event mediaIds references to this deleted media item
+    await Event.updateMany(
+      { memoryId: id, userId, mediaIds: mediaId },
+      { $pull: { mediaIds: mediaId } }
+    );
+
+    // Clean up FaceCluster occurrences for this media item
+    await FaceCluster.updateMany(
+      { userId, mediaIds: mediaId },
+      {
+        $pull: {
+          mediaIds: mediaId,
+          occurrences: { imageId: mediaId },
+        },
+      }
+    );
 
     // Clean up Document record and Milvus vectors if this was a document
     try {
@@ -1123,12 +1246,35 @@ router.delete("/:id", protect, async (req, res) => {
     // 2. Delete associated documents from Atlas MongoDB collections
     await ImageMetadata.deleteMany({ memoryId: id });
 
+    // Clean up Person.sharedMemories references to this memory
+    await Person.updateMany(
+      { userId, sharedMemories: id },
+      { $pull: { sharedMemories: id } }
+    );
+
+    // Clean up FaceCluster references to this memory and its media
+    const deletedMediaIds = mediaItems.map((m) => m.id).filter(Boolean);
+    await FaceCluster.updateMany(
+      { userId, memoryIds: id },
+      {
+        $pull: {
+          memoryIds: id,
+          occurrences: { memoryId: id },
+          ...(deletedMediaIds.length > 0 ? { mediaIds: { $in: deletedMediaIds } } : {}),
+        },
+      }
+    );
+
     // Clean up Knowledge Graph nodes & relationships in Neo4j
     try {
       const triggerUrl = process.env.PYTHON_TRIGGER_URL || "http://127.0.0.1:6001";
+      const serviceKey = process.env.SERVICE_API_KEY;
       await fetch(`${triggerUrl}/delete/album`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(serviceKey ? { "X-Service-Key": serviceKey } : {}),
+        },
         body: JSON.stringify({ memoryId: id, userId }),
       });
     } catch (kgErr) {
@@ -1142,6 +1288,12 @@ router.delete("/:id", protect, async (req, res) => {
     // Mongo-only operation, so it's done synchronously here alongside
     // the other Mongo cleanup above, not deferred to the async Neo4j job.
     await Event.deleteMany({ memoryId: id, userId });
+
+    // Clean up Place.memoryIds references to this memory
+    await Place.updateMany(
+      { userId, memoryIds: id },
+      { $pull: { memoryIds: id } }
+    );
 
     // 3. Delete files from Cloudinary
     const processedPublicIds = new Set();

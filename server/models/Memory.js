@@ -124,6 +124,11 @@ const MemorySchema = new mongoose.Schema(
       unique: true,
       sparse: true,
     },
+    // Track when the owner last viewed this memory (for "Recently Added" badge)
+    viewedAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,

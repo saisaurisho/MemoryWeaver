@@ -1,5 +1,5 @@
 {
-  "benchmark_date": "2026-09-30T07:23:12.838Z",
+  "benchmark_date": "2026-10-01T02:06:04.888Z",
   "aggregate_summary": {
     "totalQueries": 5,
     "baseline": {
@@ -15,8 +15,8 @@
       "r5": 0.7166666666666666,
       "ndcg5": 0.8433954909491851,
       "mrr": 1,
-      "top1Precision": 1,
-      "coPresenceRatio": 0.68
+      "top1Precision": 0.6,
+      "coPresenceRatio": 0.6
     }
   },
   "per_query_results": [
@@ -278,8 +278,8 @@
         "r5": 0.5,
         "ndcg5": 0.6131471927654584,
         "mrr": 1,
-        "top1Precision": 1,
-        "coPresenceRatio": 0.2
+        "top1Precision": 0,
+        "coPresenceRatio": 0
       },
       "rankComparison": [
         {
@@ -294,9 +294,9 @@
           },
           "proposed": {
             "id": "6ab78c1fe67f6bb8da285434",
-            "score": 0.981,
-            "category": "DIRECT_SHARED",
-            "isCoPresence": true,
+            "score": 0.791,
+            "category": "SHARED_EVENT",
+            "isCoPresence": false,
             "grade": 3
           }
         },
@@ -397,8 +397,8 @@
         "r5": 1,
         "ndcg5": 0.9324441894571632,
         "mrr": 1,
-        "top1Precision": 1,
-        "coPresenceRatio": 0.2
+        "top1Precision": 0,
+        "coPresenceRatio": 0
       },
       "rankComparison": [
         {
@@ -413,9 +413,9 @@
           },
           "proposed": {
             "id": "6ab78c1fe67f6bb8da285434",
-            "score": 0.99,
-            "category": "DIRECT_SHARED",
-            "isCoPresence": true,
+            "score": 0.807,
+            "category": "SHARED_EVENT",
+            "isCoPresence": false,
             "grade": 3
           }
         },
@@ -492,8 +492,8 @@
           }
         }
       ],
-      "soloPersonDominationInBaseline": true,
-      "rankInversions": 1,
+      "soloPersonDominationInBaseline": false,
+      "rankInversions": 0,
       "status": "PROPOSED_SUPERIOR"
     },
     {

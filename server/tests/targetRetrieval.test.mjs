@@ -108,7 +108,7 @@ async function runTests() {
   // ----------------------------------------------------
   await runAsync("TEST C: Named people ('Sarah and John' -> two Person targets)", async () => {
     const res = await resolveTargetContext({
-      query: "Memories with Sarah and John in 2025",
+      query: "Memories of Sarah and John in 2025",
       userId: "P01",
       currentUser: mockUser,
       knownPeople: mockPeople,
@@ -433,7 +433,7 @@ async function runTests() {
     assert.equal(q1.targets.length, 1);
     assert.equal(q1.targets[0].name, "Sarah");
 
-    // 2. "Show me photos with my sister" -> person mode
+    // 2. "Show me photos with my sister" -> relationship mode (self + sister)
     const q2 = await resolveTargetContext({
       query: "Show me photos with my sister",
       userId: "P01",
@@ -441,9 +441,10 @@ async function runTests() {
       knownPeople: mockPeople,
     });
     assert.equal(q2.resolved, true);
-    assert.equal(q2.mode, TargetMode.PERSON);
-    assert.equal(q2.targets.length, 1);
-    assert.equal(q2.targets[0].relation, "sister");
+    assert.equal(q2.mode, TargetMode.RELATIONSHIP);
+    assert.equal(q2.targets.length, 2);
+    assert.ok(q2.targets.some((t) => t.isSelf));
+    assert.ok(q2.targets.some((t) => t.relation === "sister"));
 
     // 3. "Show me photos of me and Sarah" -> relationship mode
     const q3 = await resolveTargetContext({
