@@ -90,13 +90,29 @@ function MemoryCard({ memory, layout = "grid", presentation = "default", isMulti
   };
 
   const isRecent = () => {
+    // If already viewed, don't show "Recently Added" badge
     if (memory.viewedAt) {
-      const viewedDate = new Date(memory.viewedAt);
-      const now = new Date();
-      const diffDays = Math.floor((now - viewedDate) / (1000 * 60 * 60 * 24));
-      return diffDays <= 3;
+      return false;
     }
-    return true;
+
+    // Check if memory was created within the last 7 days
+    if (!memory.createdAt) {
+      return false;
+    }
+
+    try {
+      const createdDate = new Date(memory.createdAt);
+      const now = new Date();
+      const diffMs = now - createdDate;
+      const diffDays = diffMs / (1000 * 60 * 60 * 24);
+
+      // Show badge only if memory is less than 7 days old
+      return diffDays < 7;
+    } catch (err) {
+      // If date parsing fails, don't show badge
+      console.warn("Failed to parse memory createdAt:", err);
+      return false;
+    }
   };
 
   const formatDate = () => {

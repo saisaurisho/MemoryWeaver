@@ -702,6 +702,7 @@ export const journalsAPI = {
   },
 };
 
+export const videoJournalsAPI = {
   create: async (prompt, memSpaceId, albumId = null, allowLowerThreshold = false, targetDuration = 30, style = "nostalgic", extra = {}) => {
     const token = getToken();
     const extraObj = (extra && typeof extra === "object" && !Array.isArray(extra)) ? extra : {};

@@ -184,6 +184,20 @@ function MemoryDetailPage() {
           console.log("AI metadata currently unavailable for memory:", id);
         }
 
+        // Mark memory as viewed for "Recently Added" badge
+        try {
+          const token = localStorage.getItem("token");
+          if (token) {
+            await fetch(`${import.meta.env.VITE_API_URL || "http://localhost:5000/api"}/memories/${id}/viewed`, {
+              method: "PATCH",
+              headers: { Authorization: `Bearer ${token}` }
+            });
+          }
+        } catch (viewErr) {
+          // Non-critical: don't fail the entire page load if viewed marking fails
+          console.warn("Failed to mark memory as viewed:", viewErr);
+        }
+
 
       } catch (err) {
         console.error("Failed to fetch memory detail", err);
