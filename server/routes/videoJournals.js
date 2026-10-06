@@ -6,6 +6,7 @@ import { fileURLToPath } from "url";
 import MemSpace from "../models/MemSpace.js";
 import Memory from "../models/Memory.js";
 import UniquePics from "../models/UniquePics.js";
+import Journal from "../models/Journal.js";
 import { protect } from "../middleware/auth.js";
 import { triggerCeleryTask } from "../services/celeryClient.js";
 
@@ -125,6 +126,39 @@ router.post("/", protect, async (req, res) => {
       "video_journal_generation"
     );
 
+    // Persist Journal record for traceability
+    try {
+      const journalMemIds = [];
+      if (albumId && mongoose.isValidObjectId(albumId)) {
+        journalMemIds.push(albumId);
+      }
+      if (Array.isArray(req.body.memoryIds)) {
+        req.body.memoryIds.forEach((id) => {
+          if (mongoose.isValidObjectId(id) && !journalMemIds.includes(id)) {
+            journalMemIds.push(id);
+          }
+        });
+      }
+
+      await Journal.create({
+        userId: req.user._id,
+        memSpaceId,
+        title: resolvedAlbumTitle ? `${resolvedAlbumTitle} Video Journal` : (req.body.title || prompt.slice(0, 50)),
+        description: `Generated from prompt: "${prompt}"`,
+        type: "video",
+        status: "generating",
+        memoryIds: journalMemIds,
+        sourceConversationId: req.body.sourceConversationId && mongoose.isValidObjectId(req.body.sourceConversationId) ? req.body.sourceConversationId : null,
+        output: {
+          taskId,
+          duration: targetDuration,
+          style,
+        },
+      });
+    } catch (jErr) {
+      console.warn("[VideoJournals API] Failed to create journal record:", jErr.message);
+    }
+
     return res.status(202).json({
       status: "queued",
       taskId,
@@ -204,16 +238,25 @@ router.get("/:taskId/status", protect, async (req, res) => {
       try {
         const statusJson = JSON.parse(fs.readFileSync(statusPath, "utf-8"));
         if (statusJson.status === "insufficient_data") {
+          await Journal.findOneAndUpdate(
+            { "output.taskId": taskId },
+            { status: "failed", "output.metadata": statusJson }
+          ).catch(() => {});
           return res.json({
             taskId,
             ...statusJson,
           });
         }
         if (statusJson.status === "completed") {
+          const videoUrl = `${baseUrl}/api/video-journals/stream/video_journal_${taskId}.mp4`;
+          await Journal.findOneAndUpdate(
+            { "output.taskId": taskId },
+            { status: "ready", "output.url": videoUrl, "output.metadata": statusJson }
+          ).catch(() => {});
           return res.json({
             taskId,
             ...statusJson,
-            videoUrl: `${baseUrl}/api/video-journals/stream/video_journal_${taskId}.mp4`,
+            videoUrl,
           });
         }
       } catch (parseErr) {
@@ -226,10 +269,15 @@ router.get("/:taskId/status", protect, async (req, res) => {
       const stats = fs.statSync(exactPath);
       // Ensure file is non-empty and finished rendering
       if (stats.size > 1000) {
+        const videoUrl = `${baseUrl}/api/video-journals/stream/video_journal_${taskId}.mp4`;
+        await Journal.findOneAndUpdate(
+          { "output.taskId": taskId },
+          { status: "ready", "output.url": videoUrl, "output.fileSize": stats.size }
+        ).catch(() => {});
         return res.json({
           status: "completed",
           taskId,
-          videoUrl: `${baseUrl}/api/video-journals/stream/video_journal_${taskId}.mp4`,
+          videoUrl,
         });
       }
     }

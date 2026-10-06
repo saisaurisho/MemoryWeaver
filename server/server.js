@@ -22,6 +22,7 @@ import askRoutes from "./routes/ask.js";
 import systemRoutes from "./routes/system.js";
 import videoJournalsRoutes from "./routes/videoJournals.js";
 import videoFramesRoutes from "./routes/videoFrames.js";
+import journalsRoutes from "./routes/journals.js";
 
 
 const __filename = fileURLToPath(import.meta.url);
@@ -64,6 +65,7 @@ app.use("/api/ask", askRoutes);
 app.use("/api/system", systemRoutes);
 app.use("/api/video-journals", videoJournalsRoutes);
 app.use("/api/video-frames", videoFramesRoutes);
+app.use("/api/journals", journalsRoutes);
 
 
 // Health check endpoint
