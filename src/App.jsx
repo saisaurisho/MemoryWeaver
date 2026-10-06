@@ -15,6 +15,7 @@ const PersonDetailPage = lazy(() => import("./pages/PersonDetailPage"));
 const PlacesPage = lazy(() => import("./pages/PlacesPage"));
 const PlaceDetailPage = lazy(() => import("./pages/PlaceDetailPage"));
 const AskMemoryWeaverPage = lazy(() => import("./pages/AskMemoryWeaverPage"));
+const JournalsPage = lazy(() => import("./pages/JournalsPage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
 const NotificationsPage = lazy(() => import("./pages/NotificationsPage"));
@@ -116,6 +117,7 @@ function App() {
                 <Route path="/places" element={<ProtectedRoute><PlacesPage /></ProtectedRoute>} />
                 <Route path="/places/:id" element={<ProtectedRoute><PlaceDetailPage /></ProtectedRoute>} />
                 <Route path="/ask-memoryweaver" element={<ProtectedRoute><AskMemoryWeaverPage /></ProtectedRoute>} />
+                <Route path="/journals" element={<ProtectedRoute><JournalsPage /></ProtectedRoute>} />
                 <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
                 <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
                 <Route path="/notifications" element={<ProtectedRoute><NotificationsPage /></ProtectedRoute>} />

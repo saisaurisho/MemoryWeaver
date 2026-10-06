@@ -105,8 +105,41 @@ export function buildAskPayload({ question, memSpaceId, limit = 8, documentId = 
   return payload;
 }
 
+export function getTargetBadges(targetContextResult, currentUserName = "") {
+  if (!targetContextResult || !Array.isArray(targetContextResult.targets) || targetContextResult.targets.length === 0) {
+    return null;
+  }
+
+  const { mode, targets } = targetContextResult;
+  const userLower = (currentUserName || "").trim().toLowerCase();
+  const isSelf = (t) => {
+    if (typeof t === "object" && t.isSelf) return true;
+    const n = (typeof t === "string" ? t : (t.name || t.relation || "")).toLowerCase();
+    return n === "me" || n === "self" || (userLower && n === userLower);
+  };
+
+  const formattedTargets = targets.map((t) => {
+    const rawName = typeof t === "string" ? t : (t.name || t.relation || "Person");
+    const self = isSelf(t);
+    return {
+      label: self ? "You" : (t.relation && t.relation !== rawName.toLowerCase() ? `${rawName} (${t.relation})` : rawName),
+      isSelf: self,
+      relation: typeof t === "object" ? t.relation : "",
+      avatar: typeof t === "object" ? t.avatar : "",
+    };
+  });
+
+  return {
+    mode: mode || "person",
+    modeLabel: mode === "relationship" ? "Together" : null,
+    targets: formattedTargets,
+    feedback: formatTargetFeedback(targetContextResult, currentUserName),
+  };
+}
+
 export default {
   formatTargetFeedback,
   annotateMemorySourcesWithCategories,
   buildAskPayload,
+  getTargetBadges,
 };

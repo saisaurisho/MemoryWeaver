@@ -429,6 +429,15 @@ export const memoriesAPI = {
       headers: { Authorization: `Bearer ${token}` }
     });
     return handleResponse(response);
+  },
+
+  markViewed: async (id) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/memories/${id}/viewed`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    return handleResponse(response);
   }
 };
 
@@ -607,14 +616,100 @@ export const askAPI = {
     });
     return handleResponse(response);
   },
+
+  listConversations: async (memSpaceId) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/ask/conversations?memSpaceId=${encodeURIComponent(memSpaceId)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return handleResponse(response);
+  },
+
+  createConversation: async (memSpaceId, title = "New Conversation") => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/ask/conversations`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ memSpaceId, title }),
+    });
+    return handleResponse(response);
+  },
+
+  getConversation: async (conversationId) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/ask/conversations/${encodeURIComponent(conversationId)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return handleResponse(response);
+  },
+
+  deleteConversation: async (conversationId) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/ask/conversations/${encodeURIComponent(conversationId)}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return handleResponse(response);
+  },
+
+  sendMessage: async (conversationId, question, options = {}) => {
+    const token = getToken();
+    const payload = { question, ...options };
+    const response = await fetch(`${API_URL}/ask/conversations/${encodeURIComponent(conversationId)}/messages`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload),
+    });
+    return handleResponse(response);
+  },
 };
 
-export const videoJournalsAPI = {
-  create: async (prompt, memSpaceId, albumId = null, allowLowerThreshold = false, targetDuration = 30, style = "nostalgic", albumIds = null) => {
+export const journalsAPI = {
+  list: async (memSpaceId) => {
     const token = getToken();
-    const payload = { prompt, memSpaceId, albumId, allowLowerThreshold, targetDuration, style };
-    if (albumIds && Array.isArray(albumIds) && albumIds.length > 0) {
-      payload.albumIds = albumIds;
+    const url = memSpaceId ? `${API_URL}/journals?memSpaceId=${encodeURIComponent(memSpaceId)}` : `${API_URL}/journals`;
+    const response = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return handleResponse(response);
+  },
+
+  create: async (data) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/journals`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify(data),
+    });
+    return handleResponse(response);
+  },
+
+  get: async (id) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/journals/${encodeURIComponent(id)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return handleResponse(response);
+  },
+
+  delete: async (id) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/journals/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return handleResponse(response);
+  },
+};
+
+  create: async (prompt, memSpaceId, albumId = null, allowLowerThreshold = false, targetDuration = 30, style = "nostalgic", extra = {}) => {
+    const token = getToken();
+    const extraObj = (extra && typeof extra === "object" && !Array.isArray(extra)) ? extra : {};
+    const albumIdsParam = Array.isArray(extra) ? extra : extraObj.albumIds;
+
+    const payload = { prompt, memSpaceId, albumId, allowLowerThreshold, targetDuration, style, ...extraObj };
+    if (albumIdsParam && Array.isArray(albumIdsParam) && albumIdsParam.length > 0) {
+      payload.albumIds = albumIdsParam;
     } else if (typeof albumId === "string" && albumId.includes(",")) {
       payload.albumIds = albumId.split(",").map(s => s.trim()).filter(Boolean);
     }
@@ -783,6 +878,14 @@ export const friendsAPI = {
     const token = getToken();
     const response = await fetch(`${API_URL}/friends`, {
       headers: { Authorization: `Bearer ${token}` }
+    });
+    return handleResponse(response);
+  },
+
+  getSharedMemories: async () => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/friends/shared-memories`, {
+      headers: { Authorization: `Bearer ${token}` },
     });
     return handleResponse(response);
   },

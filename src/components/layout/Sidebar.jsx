@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Home, Clock3, UsersRound, MapPin, ChevronDown, Pencil, Shuffle, Plus, Trash2, User, Settings, LogOut, UserRound, Briefcase, Image, Sparkles } from "lucide-react";
+import { Home, Clock3, UsersRound, MapPin, ChevronDown, Pencil, Shuffle, Plus, Trash2, User, Settings, LogOut, UserRound, Briefcase, Image, Sparkles, Film } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useMemSpace } from "../../context/MemSpaceContext";
 import { useToast } from "../../context/ToastContext";
@@ -81,6 +81,7 @@ function Sidebar() {
     { name: "Home", path: "/app", icon: <Home size={20} strokeWidth={2} /> },
     { name: "Memories", path: "/memories", icon: <Image size={20} strokeWidth={2} /> },
     { name: "Ask MemoryWeaver", path: "/ask-memoryweaver", icon: <Sparkles size={20} strokeWidth={2} /> },
+    { name: "Journals", path: "/journals", icon: <Film size={20} strokeWidth={2} /> },
     { name: "Timeline", path: "/timeline", icon: <Clock3 size={20} strokeWidth={2} /> },
     { name: "People", path: "/people", icon: <UsersRound size={20} strokeWidth={2} /> },
     { name: "Places", path: "/places", icon: <MapPin size={20} strokeWidth={2} /> }
@@ -231,8 +232,8 @@ function Sidebar() {
         <p className="dashboard-nav-label" style={{ margin: "0 12px 8px" }}>MEMSPACE</p>
       </div>
 
-      {/* 3. SCROLLABLE MEMSPACES CONTENT AREA */}
-      <div className="memspace-section" style={{ marginBottom: "1.5rem", flexGrow: 1, overflow: "visible" }}>
+      {/* 4. MEMSPACES CONTENT AREA */}
+      <div className="memspace-section" style={{ marginBottom: "1rem", flexShrink: 0, overflow: "visible" }}>
 
         <div style={{ position: "relative" }}>
           {/* Active MemSpace Pill Card */}
