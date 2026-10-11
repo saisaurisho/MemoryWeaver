@@ -55,6 +55,7 @@ lerna-debug.log*
 .env.production.local
 .env.*
 !.env.example
+!.env.production.example
 *.pem
 *.key
 *.crt

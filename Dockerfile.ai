@@ -1,0 +1,36 @@
+FROM python:3.11-slim
+
+# Prevent interactive prompts during build
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+# Install system dependencies required for OpenCV, PyMuPDF, PaddleOCR, FFmpeg, and C++ compilation
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    python3-dev \
+    git \
+    ffmpeg \
+    libgl1-mesa-glx \
+    libglib2.0-0 \
+    libgomp1 \
+    poppler-utils \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy AI requirements and install Python packages
+COPY AI/requirements.txt ./requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Copy entire repository or AI folder
+COPY AI/ ./AI/
+COPY server/ ./server/
+
+# Set Python Path to include repository root for module resolution
+ENV PYTHONPATH=/app
+
+# Expose Flask AI trigger service port
+EXPOSE 6001
+
+CMD ["python", "-m", "AI.services.trigger_service"]

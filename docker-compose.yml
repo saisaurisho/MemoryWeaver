@@ -1,0 +1,161 @@
+version: '3.8'
+
+services:
+  # ---------------------------------------------------------------------------
+  # 1. DATABASES & QUEUES
+  # ---------------------------------------------------------------------------
+  mongodb:
+    image: mongo:7.0
+    container_name: memoryweaver-mongodb
+    restart: always
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+
+  redis:
+    image: redis:7-alpine
+    container_name: memoryweaver-redis
+    restart: always
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+  # ---------------------------------------------------------------------------
+  # 2. CORE BACKEND & FRONTEND SERVICES
+  # ---------------------------------------------------------------------------
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: memoryweaver-backend
+    restart: always
+    ports:
+      - "5000:5000"
+    environment:
+      - PORT=5000
+      - NODE_ENV=production
+      - MONGODB_URI=mongodb://mongodb:27017/memoryweaver
+      - JWT_SECRET=${JWT_SECRET:-super_secret_jwt_key_production}
+      - SERVICE_API_KEY=${SERVICE_API_KEY:-shared_internal_service_key_123}
+      - PYTHON_TRIGGER_URL=http://ai-trigger:6001
+      - CLOUDINARY_CLOUD_NAME=${CLOUDINARY_CLOUD_NAME}
+      - CLOUDINARY_API_KEY=${CLOUDINARY_API_KEY}
+      - CLOUDINARY_API_SECRET=${CLOUDINARY_API_SECRET}
+      - LLM_PROVIDER=${LLM_PROVIDER:-local}
+      - LOCAL_LLM_BASE_URL=${LOCAL_LLM_BASE_URL:-http://host.docker.internal:11434}
+      - LOCAL_LLM_MODEL=${LOCAL_LLM_MODEL:-llama3:latest}
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - OPENAI_CHAT_MODEL=${OPENAI_CHAT_MODEL:-gpt-4o}
+    depends_on:
+      - mongodb
+      - ai-trigger
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: memoryweaver-frontend
+    restart: always
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+
+  # ---------------------------------------------------------------------------
+  # 3. AI FLASK SERVICE (Vector Store & Microservice Gateway)
+  # ---------------------------------------------------------------------------
+  ai-trigger:
+    build:
+      context: .
+      dockerfile: Dockerfile.ai
+    container_name: memoryweaver-ai-trigger
+    restart: always
+    ports:
+      - "6001:6001"
+    command: python -m AI.services.trigger_service
+    environment:
+      - API_BASE_URL=http://backend:5000/api
+      - SERVICE_API_KEY=${SERVICE_API_KEY:-shared_internal_service_key_123}
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - MONGODB_URI=mongodb://mongodb:27017/memoryweaver
+      - MILVUS_DB_PATH=/app/AI/models/memory.db
+      - HF_HOME=/root/.cache/huggingface
+      - INSIGHTFACE_HOME=/root/.insightface
+      - DEEPFACE_HOME=/root/.deepface
+      - PADDLE_PDX_CACHE_HOME=/root/.paddlex
+    volumes:
+      - milvus_data:/app/AI/models
+      - huggingface_cache:/root/.cache/huggingface
+      - insightface_cache:/root/.insightface
+      - deepface_cache:/root/.deepface
+      - paddlex_cache:/root/.paddlex
+    depends_on:
+      - mongodb
+      - redis
+
+  # ---------------------------------------------------------------------------
+  # 4. PIPELINE 1 WORKER: MULTIMODAL VISION & MEDIA PIPELINE
+  # Handles Photos, Video keyframes, Florence-2, YOLO11n, InsightFace & DeepFace
+  # ---------------------------------------------------------------------------
+  ai-worker-vision:
+    build:
+      context: .
+      dockerfile: Dockerfile.ai
+    container_name: memoryweaver-worker-vision
+    restart: always
+    command: celery -A AI.celery_app worker --loglevel=info --queues=vision_queue,celery -c 2
+    environment:
+      - API_BASE_URL=http://backend:5000/api
+      - SERVICE_API_KEY=${SERVICE_API_KEY:-shared_internal_service_key_123}
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - MONGODB_URI=mongodb://mongodb:27017/memoryweaver
+      - MILVUS_DB_PATH=/app/AI/models/memory.db
+      - HF_HOME=/root/.cache/huggingface
+      - INSIGHTFACE_HOME=/root/.insightface
+      - DEEPFACE_HOME=/root/.deepface
+    volumes:
+      - milvus_data:/app/AI/models
+      - huggingface_cache:/root/.cache/huggingface
+      - insightface_cache:/root/.insightface
+      - deepface_cache:/root/.deepface
+    depends_on:
+      - redis
+      - mongodb
+
+  # ---------------------------------------------------------------------------
+  # 5. PIPELINE 2 WORKER: DEEP DOCUMENT PROCESSING & VECTOR RAG PIPELINE
+  # Handles PDF, Docx, PyMuPDF, PaddleOCR, SentenceTransformers & Milvus Lite indexing
+  # ---------------------------------------------------------------------------
+  ai-worker-document:
+    build:
+      context: .
+      dockerfile: Dockerfile.ai
+    container_name: memoryweaver-worker-document
+    restart: always
+    command: celery -A AI.celery_app worker --loglevel=info --queues=document_queue,celery -c 2
+    environment:
+      - API_BASE_URL=http://backend:5000/api
+      - SERVICE_API_KEY=${SERVICE_API_KEY:-shared_internal_service_key_123}
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - MONGODB_URI=mongodb://mongodb:27017/memoryweaver
+      - MILVUS_DB_PATH=/app/AI/models/memory.db
+      - HF_HOME=/root/.cache/huggingface
+      - PADDLE_PDX_CACHE_HOME=/root/.paddlex
+    volumes:
+      - milvus_data:/app/AI/models
+      - huggingface_cache:/root/.cache/huggingface
+      - paddlex_cache:/root/.paddlex
+    depends_on:
+      - redis
+      - mongodb
+
+volumes:
+  mongodb_data:
+  redis_data:
+  milvus_data:
+  huggingface_cache:
+  insightface_cache:
+  deepface_cache:
+  paddlex_cache:
