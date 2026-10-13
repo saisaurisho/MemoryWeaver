@@ -23,6 +23,11 @@ import systemRoutes from "./routes/system.js";
 import videoJournalsRoutes from "./routes/videoJournals.js";
 import videoFramesRoutes from "./routes/videoFrames.js";
 import journalsRoutes from "./routes/journals.js";
+import { protect } from "./middleware/auth.js";
+import { errorHandler } from "./middleware/errorHandler.js";
+import Memory from "./models/Memory.js";
+import Document from "./models/Document.js";
+import { areFriends } from "./utils/friendship.js";
 
 
 const __filename = fileURLToPath(import.meta.url);
@@ -42,9 +47,52 @@ app.use(cors({
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 
-// Serve uploaded photos/videos statically, e.g. GET /uploads/memories/<userId>/<filename>
-app.use("/uploads", express.static(path.join(__dirname, "uploads")));
-app.use("/video_journals", express.static(path.join(__dirname, "../AI/assets/video_journals")));
+// Local uploaded media is private. Authorize the owner's directory or a
+// specific media URL attached to an unrestricted memory shared by a friend.
+const uploadsRoot = path.resolve(__dirname, "uploads");
+app.use("/uploads", protect, async (req, res, next) => {
+  try {
+    const relativePath = decodeURIComponent(req.path).replace(/^[/\\]+/, "");
+    const filePath = path.resolve(uploadsRoot, relativePath);
+    const relative = path.relative(uploadsRoot, filePath);
+    if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) {
+      return res.status(404).end();
+    }
+
+    const segments = relative.replace(/\\/g, "/").split("/");
+    if (segments[0] !== "memories" || !segments[1]) return res.status(404).end();
+    const ownerId = segments[1];
+    const requesterId = req.user._id.toString();
+    const publicPath = `/uploads/${segments.join("/")}`;
+    const urlVariants = [publicPath, publicPath.slice(1), `http://localhost:5000${publicPath}`];
+    let authorized = ownerId === requesterId;
+
+    if (!authorized && await areFriends(requesterId, ownerId)) {
+      const sharedMemory = await Memory.exists({
+        userId: ownerId,
+        restrictedUsers: { $ne: requesterId },
+        $or: [
+          { "media.url": { $in: urlVariants } },
+          { "timeline.media.url": { $in: urlVariants } },
+          { coverImage: { $in: urlVariants } },
+        ],
+      });
+      authorized = Boolean(sharedMemory);
+    }
+
+    if (!authorized) {
+      const ownedDocument = await Document.exists({
+        userId: requesterId,
+        url: { $in: urlVariants },
+      });
+      if (!ownedDocument) return res.status(404).end();
+    }
+
+    return express.static(uploadsRoot, { dotfiles: "deny", index: false })(req, res, next);
+  } catch (error) {
+    return next(error);
+  }
+});
 
 // Routes
 app.use("/api/internal", internalRoutes);
@@ -72,6 +120,14 @@ app.use("/api/journals", journalsRoutes);
 app.get("/api/health", (req, res) => {
   res.json({ status: "ok", message: "Server is running smoothly" });
 });
+
+// Fallback 404 for unhandled API routes
+app.use("/api/*", (req, res) => {
+  res.status(404).json({ message: "API endpoint not found", code: "NOT_FOUND" });
+});
+
+// Global error handler
+app.use(errorHandler);
 
 // Database connection
 const PORT = process.env.PORT || 5000;

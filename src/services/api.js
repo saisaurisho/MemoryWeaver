@@ -34,9 +34,22 @@ export const getCurrentUserId = () => {
 export async function handleResponse(response) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const errorMsg = data.message || "An unexpected error occurred.";
+    if (response.status === 401) {
+      const url = response.url || "";
+      const isPublicAuth = url.includes("/auth/login") || url.includes("/auth/register");
+      if (!isPublicAuth && getToken()) {
+        window.dispatchEvent(new CustomEvent("mw-session-expired", { detail: { status: 401 } }));
+      }
+    }
+
+    let errorMsg = data.message || "An unexpected error occurred.";
+    if (/mongo|mongoose|cast to objectid|econnrefused|celery|traceback|syntaxerror/i.test(errorMsg)) {
+      errorMsg = "Something went wrong. Please try again.";
+    }
+
     const error = new Error(errorMsg);
-    error.status = response.status; // NEW
+    error.status = response.status;
+    error.code = data.code;
     throw error;
   }
   return data;

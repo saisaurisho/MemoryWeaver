@@ -8,6 +8,7 @@ import Person from "../models/Person.js";
 import Place from "../models/Place.js";
 import { protect } from "../middleware/auth.js";
 import { upload, uploadBufferToCloudinary, cloudinary } from "../middleware/upload.js";
+import { countUniqueMediaItems } from "../utils/media.js";
 
 const router = express.Router();
 
@@ -382,21 +383,12 @@ router.get("/statistics", protect, async (req, res) => {
     // Count total memories
     const totalMemories = memories.length;
 
-    // Count total media files across all memories
-    let totalMediaFiles = 0;
-    memories.forEach(memory => {
-      if (memory.media && Array.isArray(memory.media)) {
-        totalMediaFiles += memory.media.length;
-      }
-      // Also count media in timeline
-      if (memory.timeline && Array.isArray(memory.timeline)) {
-        memory.timeline.forEach(event => {
-          if (event.media && Array.isArray(event.media)) {
-            totalMediaFiles += event.media.length;
-          }
-        });
-      }
-    });
+    // Match the media count shown on each memory card: unique media across
+    // the flat list and timeline (timeline entries can mirror the flat list).
+    const totalMediaFiles = memories.reduce(
+      (total, memory) => total + countUniqueMediaItems(memory),
+      0
+    );
 
     // Count unique places
     const uniquePlaceKeys = new Set();
@@ -407,20 +399,11 @@ router.get("/statistics", protect, async (req, res) => {
     });
     const totalPlaces = uniquePlaceKeys.size;
 
-    // Count unique people associated with memories
-    const uniquePeopleIds = new Set();
-    memories.forEach(memory => {
-      if (memory.peopleIds && Array.isArray(memory.peopleIds)) {
-        memory.peopleIds.forEach(personId => uniquePeopleIds.add(personId));
-      }
-    });
-    const totalPeopleInMemories = uniquePeopleIds.size;
-
-    // Count total people records
-    const totalPeopleRecords = await Person.countDocuments({ userId });
-
-    // Use the larger of the two counts for people
-    const totalPeople = Math.max(totalPeopleInMemories, totalPeopleRecords);
+    // The People page lists Person records scoped to the active MemSpace.
+    // Use the same source and scope so the dashboard and People page agree.
+    const personQuery = { userId };
+    if (memSpaceId) personQuery.memSpaceId = memSpaceId;
+    const totalPeople = await Person.countDocuments(personQuery);
 
     // Calculate first and latest memory dates
     let firstMemoryDate = null;
@@ -622,9 +605,9 @@ router.post("/avatar/upload", protect, upload.single("avatar"), async (req, res)
       return res.status(400).json({ message: "Only image files are allowed" });
     }
 
-    // Upload to Cloudinary
+    // Upload to Cloudinary (avatars remain intentionally public)
     const folder = `memoryweaver/avatars/${userId}`;
-    const result = await uploadBufferToCloudinary(req.file, folder);
+    const result = await uploadBufferToCloudinary(req.file, folder, { type: "upload" });
 
     // Update user profile with new avatar URL
     const user = await User.findById(userId);

@@ -56,9 +56,13 @@ router.put("/:id", protect, async (req, res) => {
   const { id } = req.params;
 
   try {
+    const allowedFields = ["name", "description", "icon", "tags", "contributors"];
+    const updates = Object.fromEntries(
+      allowedFields.filter((field) => Object.hasOwn(req.body, field)).map((field) => [field, req.body[field]])
+    );
     const memSpace = await MemSpace.findOneAndUpdate(
       { _id: id, userId },
-      req.body,
+      { $set: updates },
       { new: true, runValidators: true }
     );
     if (!memSpace) {

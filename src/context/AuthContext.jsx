@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback, useMemo } from "react";
+import { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { authAPI, getToken } from "../services/api";
 
 const AuthContext = createContext(null);
@@ -15,6 +15,7 @@ export function AuthProvider({ children }) {
   });
 
   const [token, setTokenState] = useState(() => getToken());
+  const profileRequestRef = useRef(null);
   
   // Only initializing if token exists but no user is cached yet
   const [isInitializing, setIsInitializing] = useState(() => {
@@ -24,33 +25,48 @@ export function AuthProvider({ children }) {
   });
 
   // Verify and refresh profile from server
-  const refreshUser = useCallback(async () => {
+  const refreshUser = useCallback(() => {
     const currentToken = getToken();
     if (!currentToken) {
       setUser(null);
       setIsInitializing(false);
-      return null;
+      return Promise.resolve(null);
     }
 
-    try {
-      const data = await authAPI.getProfile();
-      if (data && data.user) {
-        setUser(data.user);
-        localStorage.setItem("mw-user", JSON.stringify(data.user));
-        return data.user;
-      }
-    } catch (err) {
-      console.error("Failed to verify user profile:", err);
-      // If 401 or invalid token, log out cleanly
-      if (err.status === 401 || err.message?.includes("token") || err.message?.includes("authorized")) {
-        authAPI.logout();
-        setUser(null);
-        setTokenState(null);
-      }
-    } finally {
-      setIsInitializing(false);
+    if (profileRequestRef.current?.token === currentToken) {
+      return profileRequestRef.current.promise;
     }
-    return null;
+
+    const request = (async () => {
+      try {
+        const data = await authAPI.getProfile();
+        if (data && data.user) {
+          setUser(data.user);
+          localStorage.setItem("mw-user", JSON.stringify(data.user));
+          return data.user;
+        }
+      } catch (err) {
+        console.error("Failed to verify user profile:", err);
+        // If 401 or invalid token, log out cleanly
+        if (err.status === 401 || err.message?.includes("token") || err.message?.includes("authorized")) {
+          authAPI.logout();
+          setUser(null);
+          setTokenState(null);
+        }
+      } finally {
+        setIsInitializing(false);
+      }
+
+      return null;
+    })();
+
+    const trackedRequest = request.finally(() => {
+      if (profileRequestRef.current?.promise === trackedRequest) {
+        profileRequestRef.current = null;
+      }
+    });
+    profileRequestRef.current = { token: currentToken, promise: trackedRequest };
+    return trackedRequest;
   }, []);
 
   // Initial load verification
@@ -62,9 +78,10 @@ export function AuthProvider({ children }) {
     }
   }, [refreshUser]);
 
-  // Listen to auth changes (login, logout, storage events)
+  // Same-tab auth changes already persist the server-returned user. Only
+  // cross-tab token changes need a profile verification request.
   useEffect(() => {
-    const handleAuthChange = () => {
+    const syncAuthState = ({ verifyToken = false } = {}) => {
       const currentToken = getToken();
       setTokenState(currentToken);
       if (currentToken) {
@@ -74,22 +91,43 @@ export function AuthProvider({ children }) {
         } catch (err) {
           console.warn("[AuthContext] Failed to parse cached user from localStorage:", err);
         }
-        refreshUser();
+        if (verifyToken) {
+          setIsInitializing(true);
+          refreshUser();
+        } else if (profileRequestRef.current?.token !== currentToken) {
+          setIsInitializing(false);
+        }
       } else {
         setUser(null);
         setIsInitializing(false);
       }
     };
 
-    window.addEventListener("mw-auth-changed", handleAuthChange);
-    window.addEventListener("storage", (e) => {
-      if (e.key === "token" || e.key === "mw-user") {
-        handleAuthChange();
+    const handleAuthChange = () => syncAuthState();
+    const handleStorageChange = (event) => {
+      if (event.key === "token" || event.key === "mw-user") {
+        syncAuthState({ verifyToken: event.key === "token" && !!getToken() });
       }
-    });
+    };
+
+    const handleSessionExpired = () => {
+      authAPI.logout();
+      setUser(null);
+      setTokenState(null);
+      setIsInitializing(false);
+      window.dispatchEvent(new CustomEvent("mw-toast-alert", {
+        detail: { message: "Your session has expired. Please sign in again.", type: "warning" }
+      }));
+    };
+
+    window.addEventListener("mw-auth-changed", handleAuthChange);
+    window.addEventListener("storage", handleStorageChange);
+    window.addEventListener("mw-session-expired", handleSessionExpired);
 
     return () => {
       window.removeEventListener("mw-auth-changed", handleAuthChange);
+      window.removeEventListener("storage", handleStorageChange);
+      window.removeEventListener("mw-session-expired", handleSessionExpired);
     };
   }, [refreshUser]);
 

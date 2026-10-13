@@ -138,11 +138,18 @@ function ForgotPasswordPage() {
                 shortly.
               </p>
 
-              <Button type="button" className="auth-submit">
-                <Link to="/login" className="button-link">
-                  Back to Login
-                </Link>
-              </Button>
+              <Link
+                to="/login"
+                className="app-button auth-submit"
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  textDecoration: "none"
+                }}
+              >
+                Back to Login
+              </Link>
 
               <button
                 type="button"

@@ -146,26 +146,22 @@
   }
 }
 
-@media (max-width: 700px) {
+@media (max-width: 800px) {
   .auth-visual {
-    padding: 24px 20px 0;
+    display: none;
   }
 
-  .auth-logo .brand-logo {
-    width: 232px;
-    height: 66px;
-  }
-
-  .auth-visual-content {
-    margin-top: 34px;
-  }
-
-  .auth-visual-content h1 {
-    font-size: clamp(2.5rem, 12vw, 3.7rem);
+  .auth-form-side {
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: 24px 16px;
+    align-items: center;
   }
 
   .auth-form-container {
-    padding: 26px 20px 22px;
+    width: 100%;
+    max-width: 440px;
+    padding: 28px 20px 24px;
     border-radius: 24px;
   }
 
@@ -174,16 +170,18 @@
   }
 
   .auth-form-heading h2 {
-    font-size: 1.95rem;
+    font-size: 1.85rem;
   }
 
   .auth-mobile-logo {
     display: block;
     margin-bottom: 16px;
+    text-align: center;
   }
 
   .auth-mobile-logo .brand-logo {
-    width: 228px;
-    height: 64px;
+    width: 220px;
+    height: 62px;
+    margin: 0 auto;
   }
 }

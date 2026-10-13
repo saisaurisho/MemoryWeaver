@@ -1,10 +1,12 @@
 import express from "express";
+import mongoose from "mongoose";
 import Friendship from "../models/Friendship.js";
 import User from "../models/User.js";
 import Memory from "../models/Memory.js";
 import { protect } from "../middleware/auth.js";
 import Notification from "../models/Notification.js";
 import { areFriends } from "../utils/friendship.js";
+import { sanitizeErrorMessage } from "../middleware/errorHandler.js";
 
 const router = express.Router();
 
@@ -17,6 +19,10 @@ router.post("/request/:userId", protect, async (req, res) => {
 
   if (requester === recipient) {
     return res.status(400).json({ message: "You can't friend yourself" });
+  }
+
+  if (!mongoose.isValidObjectId(recipient)) {
+    return res.status(404).json({ message: "User not found" });
   }
 
   try {
@@ -67,98 +73,126 @@ router.post("/request/:userId", protect, async (req, res) => {
       read: false,
     });
 
-    return res.status(201).json(friendship);
-  } catch (error) {
-    res.status(400).json({ message: error.message });
-  }
-});
+      return res.status(201).json(friendship);
+    } catch (error) {
+      if (error.name === "CastError") {
+        return res.status(404).json({ message: "User not found" });
+      }
+      console.error("Friend request error:", error);
+      res.status(400).json({ message: sanitizeErrorMessage(error, "Failed to send friend request") });
+    }
+  });
 
-// @desc    Accept a friend request
-// @route   PUT /api/friends/accept/:friendshipId
-// @access  Private
-router.put("/accept/:friendshipId", protect, async (req, res) => {
-  const userId = req.user._id.toString();
-  const { friendshipId } = req.params;
+  // @desc    Accept a friend request
+  // @route   PUT /api/friends/accept/:friendshipId
+  // @access  Private
+  router.put("/accept/:friendshipId", protect, async (req, res) => {
+    const userId = req.user._id.toString();
+    const { friendshipId } = req.params;
 
-  try {
-    const friendship = await Friendship.findById(friendshipId);
-    if (!friendship) {
+    if (!mongoose.isValidObjectId(friendshipId)) {
       return res.status(404).json({ message: "Friend request not found" });
     }
-    if (friendship.recipient !== userId) {
-      return res.status(403).json({ message: "Not authorized to accept this request" });
+
+    try {
+      const friendship = await Friendship.findById(friendshipId);
+      if (!friendship) {
+        return res.status(404).json({ message: "Friend request not found" });
+      }
+      if (friendship.recipient !== userId) {
+        return res.status(403).json({ message: "Not authorized to accept this request" });
+      }
+      if (friendship.status !== "pending") {
+        return res.status(400).json({ message: "This request is no longer pending" });
+      }
+
+      friendship.status = "accepted";
+      await friendship.save();
+
+      // Notify the original requester that their friend request was accepted
+      await Notification.create({
+        userId: friendship.requester,
+        message: `${req.user.displayName || req.user.name || "Someone"} accepted your friend request`,
+        type: "system",
+        read: false,
+      });
+
+      return res.json(friendship);
+    } catch (error) {
+      if (error.name === "CastError") {
+        return res.status(404).json({ message: "Friend request not found" });
+      }
+      console.error("Accept friend request error:", error);
+      res.status(400).json({ message: sanitizeErrorMessage(error, "Failed to accept friend request") });
     }
-    if (friendship.status !== "pending") {
-      return res.status(400).json({ message: "This request is no longer pending" });
-    }
+  });
 
-    friendship.status = "accepted";
-    await friendship.save();
+  // @desc    Reject a friend request
+  // @route   PUT /api/friends/reject/:friendshipId
+  // @access  Private
+  router.put("/reject/:friendshipId", protect, async (req, res) => {
+    const userId = req.user._id.toString();
+    const { friendshipId } = req.params;
 
-    // Notify the original requester that their friend request was accepted
-    await Notification.create({
-      userId: friendship.requester,
-      message: `${req.user.displayName || req.user.name || "Someone"} accepted your friend request`,
-      type: "system",
-      read: false,
-    });
-
-    return res.json(friendship);
-  } catch (error) {
-    res.status(400).json({ message: error.message });
-  }
-});
-
-// @desc    Reject a friend request
-// @route   PUT /api/friends/reject/:friendshipId
-// @access  Private
-router.put("/reject/:friendshipId", protect, async (req, res) => {
-  const userId = req.user._id.toString();
-  const { friendshipId } = req.params;
-
-  try {
-    const friendship = await Friendship.findById(friendshipId);
-    if (!friendship) {
+    if (!mongoose.isValidObjectId(friendshipId)) {
       return res.status(404).json({ message: "Friend request not found" });
     }
-    if (friendship.recipient !== userId) {
-      return res.status(403).json({ message: "Not authorized to reject this request" });
+
+    try {
+      const friendship = await Friendship.findById(friendshipId);
+      if (!friendship) {
+        return res.status(404).json({ message: "Friend request not found" });
+      }
+      if (friendship.recipient !== userId) {
+        return res.status(403).json({ message: "Not authorized to reject this request" });
+      }
+
+      friendship.status = "rejected";
+      await friendship.save();
+      return res.json(friendship);
+    } catch (error) {
+      if (error.name === "CastError") {
+        return res.status(404).json({ message: "Friend request not found" });
+      }
+      console.error("Reject friend request error:", error);
+      res.status(400).json({ message: sanitizeErrorMessage(error, "Failed to reject friend request") });
     }
+  });
 
-    friendship.status = "rejected";
-    await friendship.save();
-    return res.json(friendship);
-  } catch (error) {
-    res.status(400).json({ message: error.message });
-  }
-});
+  // @desc    Remove/cancel a friendship (works for accepted friends or cancelling your own sent request)
+  // @route   DELETE /api/friends/:friendshipId
+  // @access  Private
+  router.delete("/:friendshipId", protect, async (req, res) => {
+    const userId = req.user._id.toString();
+    const { friendshipId } = req.params;
 
-// @desc    Remove/cancel a friendship (works for accepted friends or cancelling your own sent request)
-// @route   DELETE /api/friends/:friendshipId
-// @access  Private
-router.delete("/:friendshipId", protect, async (req, res) => {
-  const userId = req.user._id.toString();
-  const { friendshipId } = req.params;
-
-  try {
-    const friendship = await Friendship.findById(friendshipId);
-    if (!friendship) {
+    if (!mongoose.isValidObjectId(friendshipId)) {
       return res.status(404).json({ message: "Friendship not found" });
     }
-    if (friendship.requester !== userId && friendship.recipient !== userId) {
-      return res.status(403).json({ message: "Not authorized" });
+
+    try {
+      const friendship = await Friendship.findById(friendshipId);
+      if (!friendship) {
+        return res.status(404).json({ message: "Friendship not found" });
+      }
+      if (friendship.requester !== userId && friendship.recipient !== userId) {
+        return res.status(403).json({ message: "Not authorized" });
+      }
+
+      await Friendship.findByIdAndDelete(friendshipId);
+
+      // Clean up any pending friend request notifications for this friendship
+      await Notification.deleteMany({ friendshipId: friendshipId.toString() }).catch(() => {});
+
+      return res.json({ message: "Friendship removed" });
+    } catch (error) {
+      if (error.name === "CastError") {
+        return res.status(404).json({ message: "Friendship not found" });
+      }
+      console.error("Remove friendship error:", error);
+      res.status(500).json({ message: sanitizeErrorMessage(error, "Failed to remove friendship") });
     }
-
-    await Friendship.findByIdAndDelete(friendshipId);
-
-    // Clean up any pending friend request notifications for this friendship
-    await Notification.deleteMany({ friendshipId: friendshipId.toString() }).catch(() => {});
-
-    return res.json({ message: "Friendship removed" });
-  } catch (error) {
-    res.status(500).json({ message: error.message });
-  }
-});
+  });
 
 // @desc    List accepted friends with memory and photo stats
 // @route   GET /api/friends
@@ -236,7 +270,8 @@ router.get("/", protect, async (req, res) => {
 
     return res.json(result);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error("Failed to list friends:", error);
+    res.status(500).json({ message: sanitizeErrorMessage(error, "Failed to list friends") });
   }
 });
 
@@ -267,7 +302,8 @@ router.get("/requests", protect, async (req, res) => {
 
     return res.json(result);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error("Failed to list friend requests:", error);
+    res.status(500).json({ message: sanitizeErrorMessage(error, "Failed to list friend requests") });
   }
 });
 
@@ -277,6 +313,10 @@ router.get("/requests", protect, async (req, res) => {
 router.get("/status/:userId", protect, async (req, res) => {
   const userId = req.user._id.toString();
   const { userId: otherUserId } = req.params;
+
+  if (!mongoose.isValidObjectId(otherUserId)) {
+    return res.json({ status: "none" });
+  }
 
   try {
     if (userId === otherUserId) {
@@ -305,7 +345,8 @@ router.get("/status/:userId", protect, async (req, res) => {
 
     return res.json({ status: "none" });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error("Friend status error:", error);
+    res.status(500).json({ message: sanitizeErrorMessage(error, "Failed to check friend status") });
   }
 });
 
@@ -369,7 +410,8 @@ router.get("/shared-memories", protect, async (req, res) => {
 
     return res.json(grouped);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error("Failed to get shared memories:", error);
+    res.status(500).json({ message: sanitizeErrorMessage(error, "Failed to retrieve shared memories") });
   }
 });
 
@@ -379,6 +421,10 @@ router.get("/shared-memories", protect, async (req, res) => {
 router.get("/:friendId/memories", protect, async (req, res) => {
   const userId = req.user._id.toString();
   const { friendId } = req.params;
+
+  if (!mongoose.isValidObjectId(friendId)) {
+    return res.status(404).json({ message: "Friend not found" });
+  }
 
   try {
     const isFriend = await areFriends(userId, friendId);
@@ -409,7 +455,11 @@ router.get("/:friendId/memories", protect, async (req, res) => {
 
     return res.json(formatted);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    if (error.name === "CastError") {
+      return res.status(404).json({ message: "Friend not found" });
+    }
+    console.error("Failed to get friend memories:", error);
+    res.status(500).json({ message: sanitizeErrorMessage(error, "Failed to retrieve friend memories") });
   }
 });
 
