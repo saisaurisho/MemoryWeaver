@@ -71,9 +71,9 @@ def process_document(self, document_id):
             if idx_resp.ok:
                 index_result = idx_resp.json()
             else:
-                index_result = index_chunks(serializable_doc, result["chunks"])
-        except Exception:
-            index_result = index_chunks(serializable_doc, result["chunks"])
+                raise RuntimeError(f"Milvus owner service returned HTTP {idx_resp.status_code}: {idx_resp.text[:300]}")
+        except Exception as error:
+            raise RuntimeError(f"Document vector indexing through the Milvus owner service failed: {error}") from error
         update_document_status(
             document_id,
             "ready",

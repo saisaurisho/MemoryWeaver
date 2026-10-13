@@ -13,6 +13,8 @@ import MemSpace from "../models/MemSpace.js";
 import Memory from "../models/Memory.js";
 import { protect } from "../middleware/auth.js";
 import { cloudinary } from "../middleware/upload.js";
+import { signDocumentRecord, signMediaItem } from "../utils/cloudinarySecurity.js";
+import { sanitizeErrorMessage } from "../middleware/errorHandler.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -44,7 +46,9 @@ async function findOfficeExecutable() {
 
 async function readDocumentSource(document) {
   if (document.url?.startsWith("http://") || document.url?.startsWith("https://")) {
-    const response = await fetch(document.url);
+    const signedItem = signMediaItem({ url: document.url, publicId: document.publicId, resourceType: "raw" });
+    const fetchUrl = signedItem?.url || document.url;
+    const response = await fetch(fetchUrl);
     if (!response.ok) throw new Error("Failed to retrieve the source document from storage");
     return Buffer.from(await response.arrayBuffer());
   }
@@ -146,25 +150,25 @@ async function deleteDocumentVectors(documentId) {
 async function deleteFromCloudinary(publicId, url = "") {
   if (!publicId) return;
 
-  const isVideo = url && (/\.(mp4|mov|avi|mkv|webm)$/i.test(url) || url.includes("/video/upload/"));
-  const isRaw = url && (/\.(pdf|docx|pptx|xlsx|txt|csv|doc|ppt|xls)$/i.test(url) || url.includes("/raw/upload/"));
+  const isVideo = url && (/\.(mp4|mov|avi|mkv|webm)$/i.test(url) || url.includes("/video/"));
+  const isRaw = url && (/\.(pdf|docx|pptx|xlsx|txt|csv|doc|ppt|xls)$/i.test(url) || url.includes("/raw/"));
 
   let primaryType = "image";
   if (isVideo) primaryType = "video";
   else if (isRaw) primaryType = "raw";
 
-  const fallbackTypes = ["image", "video", "raw"].filter((t) => t !== primaryType);
+  const deliveryTypes = url.includes("/authenticated/") ? ["authenticated", "upload"] : ["upload", "authenticated"];
+  const resourceTypes = [primaryType, ...["image", "video", "raw"].filter((t) => t !== primaryType)];
 
-  try {
-    const res = await cloudinary.uploader.destroy(publicId, { resource_type: primaryType });
-    if (res && res.result === "not found") {
-      for (const fallback of fallbackTypes) {
-        const fallbackRes = await cloudinary.uploader.destroy(publicId, { resource_type: fallback });
-        if (fallbackRes && fallbackRes.result === "ok") break;
+  for (const dType of deliveryTypes) {
+    for (const rType of resourceTypes) {
+      try {
+        const res = await cloudinary.uploader.destroy(publicId, { resource_type: rType, type: dType });
+        if (res && res.result === "ok") return;
+      } catch (err) {
+        // Continue to fallback
       }
     }
-  } catch (err) {
-    console.error(`Failed to delete Cloudinary file (${publicId}):`, err.message);
   }
 }
 
@@ -221,14 +225,17 @@ router.get("/", protect, async (req, res) => {
       .populate("memoryId", "title")
       .sort({ createdAt: -1 })
       .lean();
-    const response = documents.map((document) => ({
-      ...document,
-      memoryTitle: document.memoryId?.title,
-      memoryId: document.memoryId?._id || document.memoryId,
-    }));
+    const response = documents.map((document) =>
+      signDocumentRecord({
+        ...document,
+        memoryTitle: document.memoryId?.title,
+        memoryId: document.memoryId?._id || document.memoryId,
+      })
+    );
     return res.json(response);
   } catch (error) {
-    return res.status(500).json({ message: error.message });
+    console.error("Failed to list documents:", error);
+    return res.status(500).json({ message: sanitizeErrorMessage(error, "Failed to retrieve documents") });
   }
 });
 
@@ -252,7 +259,13 @@ router.get("/:id", protect, async (req, res) => {
       return res.status(403).json({ message: "You do not have access to this document's MemSpace" });
     }
 
-    return res.json({ ...document, memoryTitle: document.memoryId?.title, memoryId: document.memoryId?._id || document.memoryId });
+    return res.json(
+      signDocumentRecord({
+        ...document,
+        memoryTitle: document.memoryId?.title,
+        memoryId: document.memoryId?._id || document.memoryId,
+      })
+    );
   } catch (error) {
     return res.status(500).json({ message: "Failed to retrieve document" });
   }
@@ -313,7 +326,9 @@ router.get("/:id/file", protect, async (req, res) => {
     res.setHeader("Cache-Control", "private, no-cache, no-store, must-revalidate");
 
     if (document.url.startsWith("http://") || document.url.startsWith("https://")) {
-      const fileResponse = await fetch(document.url);
+      const signedItem = signMediaItem({ url: document.url, publicId: document.publicId, resourceType: "raw" });
+      const fetchUrl = signedItem?.url || document.url;
+      const fileResponse = await fetch(fetchUrl);
       if (!fileResponse.ok) {
         return res.status(502).json({ message: "Failed to retrieve file from storage provider" });
       }
@@ -452,7 +467,7 @@ router.delete("/:id", protect, async (req, res) => {
     return res.json({ message: "Document deleted successfully", documentId: document._id });
   } catch (error) {
     console.error("Document deletion failed:", error);
-    return res.status(500).json({ message: error.message || "Failed to delete document" });
+    return res.status(500).json({ message: sanitizeErrorMessage(error, "Failed to delete document") });
   }
 });
 

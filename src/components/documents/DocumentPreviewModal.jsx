@@ -255,7 +255,7 @@ function DocumentPreviewModal({ documentId, memSpaceId, initialDocument = null, 
         <AlertCircle size={40} style={{ color: "var(--accent-primary)", marginBottom: "16px" }} />
         <h3 style={{ fontSize: "18px", margin: "0 0 8px 0", color: "var(--text-primary)" }}>Document Content Ready</h3>
         <p style={{ fontSize: "14px", color: "var(--text-secondary)", margin: "0 0 20px 0" }}>
-          This file is indexed in MemoryWeaver RAG and ready for Ask queries.
+          This file is indexed and ready for Ask queries.
         </p>
         <button className="primary-button compact" onClick={download}>
           <Download size={14} /> Download Original File
