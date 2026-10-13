@@ -107,7 +107,7 @@ function VideoConfigPanel({
                 color: "var(--text-primary)",
                 margin: 0
               }}>
-                Create Memory Video
+                Create Video Journal
               </h2>
               <p style={{
                 fontSize: "0.8rem",
@@ -373,7 +373,7 @@ function VideoConfigPanel({
             ) : (
               <>
                 <Sparkles size={16} strokeWidth={2} />
-                Generate Video
+                Create Video Journal
               </>
             )}
           </button>

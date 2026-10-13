@@ -15,7 +15,7 @@ function VideoGenerationProgress({ currentStage, stages }) {
         marginBottom: "16px",
         fontWeight: "500"
       }}>
-        Creating your memory video...
+        Creating your video journal...
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
         {stages.map((stage, index) => {

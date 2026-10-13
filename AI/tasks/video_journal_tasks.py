@@ -16,6 +16,7 @@ for _p in [_HERE, _AI_DIR]:
 from celery_app import celery_app
 from MemoryRAG.agent import memory_rag_agent
 from core.db import get_mongo_db
+from services.video_journal_sources import memory_lookup_filter, extract_source_memory_media
 
 try:
     from generator.video_composer import compile_video_journal
@@ -28,7 +29,7 @@ except ImportError:
     from AI.MemoryRAG.arrange_narration_images import get_narration_agent_output, arrange_images_chronologically
 
 
-def _fetch_album_media_items(album_id=None, prompt=None):
+def _fetch_album_media_items(album_id=None, prompt=None, memory_refs=None, user_id=None, mem_space_id=None):
     """
     Fetch photos and media items from MongoDB for given album_id(s) and/or album titles mentioned in prompt.
     Checks uniquepics first (deduplicated), then memories collection.
@@ -43,180 +44,41 @@ def _fetch_album_media_items(album_id=None, prompt=None):
         else:
             candidate_ids.append(str(album_id))
 
-    mentioned_titles = []
-    if prompt:
-        import re
-        quoted = re.findall(r"['\"‘“]([^'\"’”]+)['\"’”]", prompt)
-        for q in quoted:
-            if q.strip() and q.strip() not in mentioned_titles:
-                mentioned_titles.append(q.strip())
-
-    if not candidate_ids and not mentioned_titles:
-        return []
-
-    try:
-        from bson import ObjectId
-
-        db = get_mongo_db()
-        album_media_buckets = {}
-
-        def _extract_media_from_uniquepics(u_doc):
-            album_title = u_doc.get("albumName") or "Memory Album"
-            album_date = u_doc.get("createdAt") or ""
-            images = u_doc.get("images") or []
-            items = []
-            for img in images:
-                if not isinstance(img, dict):
+    # Worker-side source lookups must revalidate every ID against the owner and
+    # MemSpace supplied by the authenticated Express journal record.
+    if candidate_ids:
+        try:
+            from bson import ObjectId
+            db = get_mongo_db()
+            refs_by_id = {
+                str(ref.get("memory_id")): ref
+                for ref in (memory_refs or [])
+                if isinstance(ref, dict) and ref.get("memory_id")
+            }
+            safe_items = []
+            for memory_id in dict.fromkeys(candidate_ids):
+                ref = refs_by_id.get(str(memory_id)) or {
+                    "user_id": user_id,
+                    "mem_space_id": mem_space_id,
+                }
+                owner_id = ref.get("user_id")
+                source_space_id = ref.get("mem_space_id")
+                if not owner_id or not source_space_id:
                     continue
-                url = img.get("path") or img.get("url")
-                if not url:
-                    continue
-                cap = img.get("caption") or img.get("description")
-                if isinstance(cap, dict):
-                    cap = cap.get("caption", "")
-
-                img_meta = db["imagemetadatas"].find_one({"url": url})
-                emb = None
-                if img_meta:
-                    if not cap or str(cap).endswith((".jpg", ".png", ".jpeg")):
-                        meta_cap = img_meta.get("caption")
-                        if isinstance(meta_cap, dict):
-                            meta_cap = meta_cap.get("caption", "")
-                        if meta_cap and isinstance(meta_cap, str):
-                            cap = meta_cap
-                    clip_data = img_meta.get("clip")
-                    if isinstance(clip_data, dict):
-                        emb = clip_data.get("embedding")
-                    elif isinstance(clip_data, list):
-                        emb = clip_data
-
-                img_date = None
-                if img_meta:
-                    img_date = img_meta.get("capturedAt") or img_meta.get("timestamp") or img_meta.get("createdAt")
-                if not img_date:
-                    img_date = img.get("capturedAt") or img.get("date") or album_date
-
-                items.append({
-                    "title": album_title,
-                    "snippet": cap or f"Photo from {album_title}",
-                    "date": str(img_date) if img_date else "",
-                    "timestamp": str(img_date) if img_date else "",
-                    "location": img.get("locationName") or "",
-                    "url": url,
-                    "embedding": emb,
-                })
-            return album_title, items
-
-        def _extract_media_from_memories(m_doc):
-            album_title = m_doc.get("title") or "Memory Album"
-            album_date = m_doc.get("dateFormatted") or ""
-            album_loc = m_doc.get("location") or ""
-            media_list = m_doc.get("media") or []
-            items = []
-            for m in media_list:
-                if not isinstance(m, dict):
-                    continue
-                url = m.get("url") or m.get("path") or m.get("thumbnailUrl")
-                if not url:
-                    continue
-                cap = m.get("caption") or m_doc.get("description")
-                if isinstance(cap, dict):
-                    cap = cap.get("caption", "")
-                img_meta = db["imagemetadatas"].find_one({"url": url})
-                emb = None
-                if img_meta:
-                    if not cap or str(cap).endswith((".jpg", ".png", ".jpeg")):
-                        meta_cap = img_meta.get("caption")
-                        if isinstance(meta_cap, dict):
-                            meta_cap = meta_cap.get("caption", "")
-                        if meta_cap and isinstance(meta_cap, str):
-                            cap = meta_cap
-                    clip_data = img_meta.get("clip")
-                    if isinstance(clip_data, dict):
-                        emb = clip_data.get("embedding")
-                    elif isinstance(clip_data, list):
-                        emb = clip_data
-                items.append({
-                    "title": album_title,
-                    "snippet": cap or f"Photo from {album_title}",
-                    "date": m.get("capturedAt") or album_date,
-                    "location": m.get("locationName") or album_loc,
-                    "url": url,
-                    "embedding": emb,
-                })
-            return album_title, items
-
-        processed_album_names = set()
-
-        # 1. Look up by candidate IDs
-        for a_id in candidate_ids:
-            oid_filter = {"_id": ObjectId(str(a_id)) if ObjectId.is_valid(str(a_id)) else str(a_id)}
-            # Check uniquepics first
-            u_doc = db["uniquepics"].find_one(oid_filter)
-            if u_doc:
-                name, items = _extract_media_from_uniquepics(u_doc)
-                if name and items:
-                    processed_album_names.add(name.lower())
-                    album_media_buckets[name] = items
-                continue
-
-            # Check memories
-            m_doc = db["memories"].find_one(oid_filter)
-            if m_doc:
-                # If memories title is in uniquepics, prefer uniquepics
-                mem_title = m_doc.get("title")
-                if mem_title:
-                    u_match = db["uniquepics"].find_one({"albumName": mem_title})
-                    if u_match:
-                        name, items = _extract_media_from_uniquepics(u_match)
-                        if name and items:
-                            processed_album_names.add(name.lower())
-                            album_media_buckets[name] = items
-                            continue
-                name, items = _extract_media_from_memories(m_doc)
-                if name and items:
-                    processed_album_names.add(name.lower())
-                    album_media_buckets[name] = items
-
-        # 2. Look up by mentioned titles from prompt
-        import re
-        for title in mentioned_titles:
-            if title.lower() in processed_album_names:
-                continue
-            title_regex = {"$regex": re.escape(title), "$options": "i"}
-            # Check uniquepics
-            found = False
-            for u_doc in db["uniquepics"].find({"albumName": title_regex}):
-                name, items = _extract_media_from_uniquepics(u_doc)
-                if name and items:
-                    processed_album_names.add(name.lower())
-                    album_media_buckets[name] = items
-                    found = True
-            if not found:
-                for m_doc in db["memories"].find({"title": title_regex}):
-                    name, items = _extract_media_from_memories(m_doc)
-                    if name and items:
-                        processed_album_names.add(name.lower())
-                        album_media_buckets[name] = items
-
-        if not album_media_buckets:
+                object_id = ObjectId(str(memory_id)) if ObjectId.is_valid(str(memory_id)) else str(memory_id)
+                memory = db["memories"].find_one(memory_lookup_filter(
+                    memory_id, owner_id, source_space_id, object_id
+                ))
+                if memory:
+                    safe_items.extend(extract_source_memory_media(memory))
+            return safe_items
+        except Exception as err:
+            print(f"[VideoJournal Task] Scoped source-media lookup failed: {err}")
             return []
 
-        # Fair interleaving across all albums so all mentioned albums are represented!
-        interleaved_items = []
-        max_bucket_len = max(len(items) for items in album_media_buckets.values())
-        for idx in range(max_bucket_len):
-            for alb_name, items_list in album_media_buckets.items():
-                if idx < len(items_list):
-                    interleaved_items.append(items_list[idx])
+    return []
 
-        return interleaved_items
-    except Exception as err:
-        print(f"[VideoJournal Task] Failed to fetch album media for album_id='{album_id}', prompt='{prompt}': {err}")
-        return []
-
-
-def _retrieve_continuous_video_clips(user_id, mem_space_id, prompt, album_id=None, min_clip_duration=2.0):
+def _retrieve_continuous_video_clips(user_id, mem_space_id, prompt, album_id=None, memory_refs=None, min_clip_duration=2.0):
     """
     Scans video frames in MongoDB (videoframes + framemetadatas collections) for the user.
     Finds frames relevant to the user prompt, detects contiguous temporal clusters,
@@ -234,12 +96,6 @@ def _retrieve_continuous_video_clips(user_id, mem_space_id, prompt, album_id=Non
         vf_col = db["videoframes"]
         fm_col = db["framemetadatas"]
 
-        user_filter = [str(user_id)]
-        try:
-            user_filter.append(ObjectId(str(user_id)))
-        except Exception:
-            pass
-
         candidate_album_ids = []
         if album_id:
             if isinstance(album_id, str):
@@ -249,49 +105,56 @@ def _retrieve_continuous_video_clips(user_id, mem_space_id, prompt, album_id=Non
             else:
                 candidate_album_ids.append(str(album_id))
 
-        if prompt:
-            quoted = re.findall(r"['\"‘“]([^'\"’”]+)['\"’”]", prompt)
-            for q in quoted:
-                if q.strip():
-                    for m in db["memories"].find({"title": {"$regex": re.escape(q.strip()), "$options": "i"}}):
-                        candidate_album_ids.append(str(m["_id"]))
-                    for u in db["uniquepics"].find({"albumName": {"$regex": re.escape(q.strip()), "$options": "i"}}):
-                        candidate_album_ids.append(str(u["_id"]))
-
-        album_filter = []
-        for aid in candidate_album_ids:
-            album_filter.append(str(aid))
-            try:
-                album_filter.append(ObjectId(str(aid)))
-            except Exception:
-                pass
-
-        if album_filter:
-            vf_query = {
-                "$or": [
-                    {"albumId": {"$in": album_filter}},
-                    {"userId": {"$in": user_filter}},
-                ]
+        refs_by_id = {
+            str(ref.get("memory_id")): ref
+            for ref in (memory_refs or [])
+            if isinstance(ref, dict) and ref.get("memory_id")
+        }
+        source_memories = {}
+        source_scopes = {}
+        candidate_videos = []
+        for memory_id in dict.fromkeys(candidate_album_ids):
+            ref = refs_by_id.get(str(memory_id)) or {
+                "user_id": user_id,
+                "mem_space_id": mem_space_id,
             }
-        else:
-            vf_query = {"userId": {"$in": user_filter}}
-
-        candidate_videos = list(vf_col.find(vf_query))
+            owner_id = ref.get("user_id")
+            source_space_id = ref.get("mem_space_id")
+            if not owner_id or not source_space_id or not ObjectId.is_valid(str(memory_id)):
+                continue
+            memory_oid = ObjectId(str(memory_id))
+            mem_doc = db["memories"].find_one(memory_lookup_filter(
+                memory_id, owner_id, source_space_id, memory_oid
+            ))
+            if not mem_doc:
+                continue
+            source_memories[str(memory_id)] = mem_doc
+            source_scopes[str(memory_id)] = (str(owner_id), str(source_space_id))
+            space_oid = ObjectId(str(source_space_id)) if ObjectId.is_valid(str(source_space_id)) else source_space_id
+            owner_values = [str(owner_id)]
+            if ObjectId.is_valid(str(owner_id)):
+                owner_values.append(ObjectId(str(owner_id)))
+            candidate_videos.extend(vf_col.find({
+                "albumId": {"$in": [str(memory_id), memory_oid]},
+                "userId": {"$in": owner_values},
+                "memSpaceId": {"$in": [str(source_space_id), space_oid]},
+            }))
 
         # Fallback check in memories collection if no videoframes doc exists yet for album
-        if not candidate_videos and album_filter:
-            for aid_obj in album_filter:
-                mem_doc = db["memories"].find_one({"_id": aid_obj})
-                if mem_doc and mem_doc.get("media"):
-                    for m in mem_doc["media"]:
-                        if m.get("resourceType") == "video" or any(str(m.get("url", "")).lower().endswith(ext) for ext in [".mp4", ".mov", ".avi", ".webm"]):
-                            candidate_videos.append({
-                                "_id": m.get("id"),
-                                "videoId": m.get("id"),
-                                "videoUrl": m.get("url"),
-                                "albumTitle": mem_doc.get("title", ""),
-                                "durationSeconds": m.get("duration"),
-                            })
+        if not candidate_videos:
+            for memory_id, mem_doc in source_memories.items():
+                source_owner_id, source_space_id = source_scopes[memory_id]
+                for media in mem_doc.get("media", []):
+                    if media.get("resourceType") == "video" or any(str(media.get("url", "")).lower().endswith(ext) for ext in [".mp4", ".mov", ".avi", ".webm"]):
+                        candidate_videos.append({
+                            "_id": media.get("id"),
+                            "videoId": media.get("id"),
+                            "videoUrl": media.get("url"),
+                            "albumTitle": mem_doc.get("title", ""),
+                            "durationSeconds": media.get("duration"),
+                            "userId": source_owner_id,
+                            "memSpaceId": source_space_id,
+                        })
 
         if not candidate_videos:
             return []
@@ -308,7 +171,13 @@ def _retrieve_continuous_video_clips(user_id, mem_space_id, prompt, album_id=Non
             v_duration = float(vf.get("durationSeconds") or 60.0)
 
             # Query keyframes for this video, ordered chronologically
-            frame_query = {"$or": [{"videoId": v_id}, {"videoFramesId": vf.get("_id")}]}
+            frame_query = {
+                "$and": [
+                    {"$or": [{"videoId": v_id}, {"videoFramesId": vf.get("_id")}]},
+                    {"userId": vf.get("userId", str(user_id))},
+                    {"memSpaceId": vf.get("memSpaceId", str(mem_space_id))},
+                ]
+            }
             keyframes = list(fm_col.find(frame_query).sort("timestampSeconds", 1))
 
             if not keyframes:
@@ -437,7 +306,7 @@ def _retrieve_continuous_video_clips(user_id, mem_space_id, prompt, album_id=Non
 
 
 @celery_app.task(name="tasks.video_journal_tasks.generate_video_journal", bind=True)
-def generate_video_journal(self, prompt, user_id, mem_space_id, album_id=None, allow_lower_threshold=False, target_duration=30, style="nostalgic"):
+def generate_video_journal(self, prompt, user_id, mem_space_id, album_id=None, allow_lower_threshold=False, target_duration=30, style="nostalgic", memory_ids=None, memory_refs=None):
     """
     Celery task for the Video Journal Pipeline.
     Routed specifically to 'video_journal_queue'.
@@ -449,10 +318,56 @@ def generate_video_journal(self, prompt, user_id, mem_space_id, album_id=None, a
     print(f"[VideoJournal Task] Starting video journal generation for user={user_id}, mem_space={mem_space_id}, album_id={album_id}, allow_lower_threshold={allow_lower_threshold}, target_duration={target_duration}, style={style}")
     self.update_state(state="PROGRESS", meta={"stage": "prompt_enhancement_and_rag", "progress": 25})
 
+    import json
+    task_id = self.request.id or "standalone"
+    status_dir = os.path.join(_AI_DIR, "assets", "video_journals")
+    os.makedirs(status_dir, exist_ok=True)
+
+    def write_failure(stage, reason):
+        try:
+            with open(os.path.join(status_dir, f"status_{task_id}.json"), "w", encoding="utf-8") as status_file:
+                json.dump({"status": "failed", "stage": stage, "task_id": task_id, "message": str(reason)}, status_file)
+        except Exception as status_error:
+            print(f"[VideoJournal Task] Failed to write failure status: {status_error}")
+
     # Stage 1: Prompt Enhancement & Dual Vector RAG Retrieval
     import re
     quoted_titles = re.findall(r"['\"‘“]([^'\"’”]+)['\"’”]", prompt) if prompt else []
     db = get_mongo_db()
+    source_memory_ids = list(dict.fromkeys(str(value) for value in (memory_ids or []) if value))
+    source_memory_docs = []
+    source_memory_items = []
+    if source_memory_ids:
+        from bson import ObjectId
+        object_ids = [ObjectId(value) for value in source_memory_ids if ObjectId.is_valid(value)]
+        if len(object_ids) != len(source_memory_ids):
+            write_failure("source_memory_resolution", "A selected source memory ID is invalid")
+            raise ValueError("A selected source memory ID is invalid")
+        refs_by_id = {str(ref.get("memory_id")): ref for ref in (memory_refs or []) if isinstance(ref, dict) and ref.get("memory_id")}
+        if memory_refs and set(refs_by_id) != set(source_memory_ids):
+            write_failure("source_memory_resolution", "The authorized source memory list did not match the task memory IDs")
+            raise ValueError("The authorized source memory list did not match the task memory IDs")
+        for memory_id, object_id in zip(source_memory_ids, object_ids):
+            ref = refs_by_id.get(memory_id) or {
+                "user_id": str(user_id),
+                "mem_space_id": str(mem_space_id),
+            }
+            # Each lookup is scoped by both its verified owner and MemSpace.
+            doc = db["memories"].find_one(memory_lookup_filter(
+                memory_id, ref.get("user_id") or user_id,
+                ref.get("mem_space_id") or mem_space_id, object_id,
+            ))
+            if doc:
+                source_memory_docs.append(doc)
+        found_ids = {str(memory["_id"]) for memory in source_memory_docs}
+        if found_ids != set(source_memory_ids):
+            write_failure("source_memory_resolution", "A selected source memory is missing or outside this user and MemSpace")
+            raise ValueError("A selected source memory is missing or outside this user and MemSpace")
+        for memory in source_memory_docs:
+            source_memory_items.extend(extract_source_memory_media(memory))
+        if not source_memory_items:
+            write_failure("source_media_resolution", "The selected source memories contain no usable media")
+            raise ValueError("The selected source memories contain no usable media")
     candidate_album_ids = []
     if album_id:
         if isinstance(album_id, str):
@@ -473,18 +388,31 @@ def generate_video_journal(self, prompt, user_id, mem_space_id, album_id=None, a
         except Exception:
             pass
 
-    rag_result = memory_rag_agent(
-        user_prompt=prompt,
-        user_id=str(user_id),
-        mem_space_id=str(mem_space_id),
-        top_k=10,
-        album_names=quoted_titles if quoted_titles else None,
-    )
+    try:
+        rag_result = memory_rag_agent(
+            user_prompt=prompt,
+            user_id=str(user_id),
+            mem_space_id=str(mem_space_id),
+            top_k=10,
+            album_names=quoted_titles if quoted_titles else None,
+        )
+    except Exception as retrieval_error:
+        if not source_memory_items:
+            write_failure("memory_retrieval", retrieval_error)
+            raise
+        print(f"[VideoJournal Task] RAG failed; using the explicitly selected, verified source memories: {retrieval_error}")
+        rag_result = {
+            "image_results": [], "document_results": [], "knowledge_graph_results": {},
+            "refined_prompt": prompt, "image_retrieval_status": "failed",
+            "image_retrieval_error": str(retrieval_error),
+            "document_retrieval_status": "failed", "document_retrieval_error": str(retrieval_error),
+        }
 
     image_results = rag_result.get("image_results", [])
     document_results = rag_result.get("document_results", [])
     kg_results = rag_result.get("knowledge_graph_results", {})
     kg_media = kg_results.get("media_results", [])
+    image_results = source_memory_items + image_results
 
     # Merge Knowledge Graph retrieved media items at the TOP of image_results
     if kg_media:
@@ -516,13 +444,18 @@ def generate_video_journal(self, prompt, user_id, mem_space_id, album_id=None, a
         image_results = merged_kg_results
 
     # Fetch photos directly from named Memory Album(s) if album_id or prompt mentions are specified (using uniquepics deduplicated schema)
-    album_items = _fetch_album_media_items(album_id=album_id, prompt=prompt) if (album_id or quoted_titles) else []
+    album_items = _fetch_album_media_items(
+        album_id=album_id,
+        memory_refs=memory_refs,
+        user_id=user_id,
+        mem_space_id=mem_space_id,
+    ) if album_id else []
     if album_items:
         print(f"[VideoJournal Task] Fetched {len(album_items)} unique media items from albums (uniquepics/memories schema)")
 
     # Retrieve continuous video clips (>= 2 seconds) matching the prompt from video keyframes
     continuous_video_clips = _retrieve_continuous_video_clips(
-        user_id, mem_space_id, prompt, album_id=album_id, min_clip_duration=2.0
+        user_id, mem_space_id, prompt, album_id=album_id, memory_refs=memory_refs, min_clip_duration=2.0
     )
     if continuous_video_clips:
         print(f"[VideoJournal Task] Retrieved {len(continuous_video_clips)} candidate video clip(s) (>= 2s) from video frames.")
@@ -550,8 +483,6 @@ def generate_video_journal(self, prompt, user_id, mem_space_id, album_id=None, a
     os.makedirs(out_dir, exist_ok=True)
     task_id = self.request.id or "standalone"
     output_path = os.path.join(out_dir, f"video_journal_{task_id}.mp4")
-
-    import json
 
     duration_val = float(target_duration or 30)
     # Required count for duration: e.g. 15s -> 4 images, 30s -> 6 images, 60s -> 10 images
@@ -599,6 +530,12 @@ def generate_video_journal(self, prompt, user_id, mem_space_id, album_id=None, a
             print(f"  [VideoJournal Task] Added continuous {clip.get('duration')}s video clip: '{clip.get('caption')}' (t={clip.get('start_time')}s..{clip.get('end_time')}s)")
 
     # 1. Knowledge Graph entity matches (photos where requested entities/albums directly appear)
+    for it in source_memory_items:
+        u = it.get("url")
+        if u and u not in seen_urls:
+            seen_urls.add(u)
+            prompt_relevant_items.append(it)
+
     for it in image_results:
         if it.get("source") == "knowledge_graph":
             u = it.get("url")
@@ -652,6 +589,19 @@ def generate_video_journal(self, prompt, user_id, mem_space_id, album_id=None, a
             burst_window_seconds=15.0,
             lambda_mmr=0.65,
         )
+
+    # Run the existing Memory Selection Agent after MMR to cap the candidate set
+    # and remove embedding-confirmed duplicates. Memories without embeddings stay
+    # eligible; the earlier MMR and URL deduplication still protect those items.
+    try:
+        from MemoryRAG.memory_selection_agent import select_memories
+    except ImportError:
+        from AI.MemoryRAG.memory_selection_agent import select_memories
+    prompt_relevant_items = select_memories(
+        prompt_relevant_items,
+        max_images=required_count,
+    )
+    print(f"[VideoJournal Task] Memory Selection Agent selected {len(prompt_relevant_items)} memories.")
 
     # Sort prompt_relevant_items descending by score so the most relevant photos ALWAYS come first!
     prompt_relevant_items.sort(key=lambda x: x.get("score", 0.0), reverse=True)
@@ -714,45 +664,8 @@ def generate_video_journal(self, prompt, user_id, mem_space_id, album_id=None, a
         )
 
     if not render_items:
-        print(f"[VideoJournal Task] No direct vector/album items matched. Fetching user's uploaded images as fallback...")
-        try:
-            db = get_mongo_db()
-            user_filter = [str(user_id)]
-            try:
-                from bson import ObjectId
-                user_filter.append(ObjectId(str(user_id)))
-            except Exception:
-                pass
-
-            user_imgs = list(db["imagemetadatas"].find({"userId": {"$in": user_filter}}).limit(10))
-            if not user_imgs:
-                user_imgs = list(db["imagemetadatas"].find({}).limit(10))
-
-            for doc in user_imgs:
-                url = doc.get("url")
-                if url:
-                    cap = doc.get("caption")
-                    if isinstance(cap, dict):
-                        cap = cap.get("caption", "")
-                    render_items.append({
-                        "title": prompt[:40],
-                        "snippet": cap or prompt,
-                        "date": "Memory Highlight",
-                        "location": "",
-                        "url": url,
-                    })
-        except Exception as fallback_err:
-            print(f"[VideoJournal Task] User image fallback error: {fallback_err}")
-
-    if not render_items:
-        # Fallback placeholder item only if 0 images exist in database
-        render_items = [{
-            "title": prompt[:40],
-            "snippet": rag_result.get("refined_prompt") or prompt,
-            "date": "MemoryWeaver Journal",
-            "location": "",
-            "url": "",
-        }]
+        write_failure("media_selection", "No usable media matched the selected source memories")
+        raise ValueError("No usable media matched the selected source memories; video was not rendered")
 
     # Stage 2: Story Agent & Chronological Timeline Arrangement
     self.update_state(state="PROGRESS", meta={"stage": "story_and_timeline_agent", "progress": 65})
@@ -830,9 +743,41 @@ def generate_video_journal(self, prompt, user_id, mem_space_id, album_id=None, a
             target_duration=duration_val,
             style=style,
         )
+        if not os.path.isfile(output_path) or os.path.getsize(output_path) <= 0:
+            raise RuntimeError("Video composer returned without creating a non-empty MP4")
+        # Use decoded output metadata, not the requested target duration, as truth.
+        import cv2
+        capture = cv2.VideoCapture(output_path)
+        try:
+            if not capture.isOpened():
+                raise RuntimeError("Rendered MP4 has no readable video stream")
+            frame_count = int(capture.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+            fps = float(capture.get(cv2.CAP_PROP_FPS) or 0)
+            first_frame_ok, _ = capture.read()
+            actual_duration = frame_count / fps if fps > 0 else 0
+            if frame_count <= 0 or fps <= 0 or actual_duration <= 0 or not first_frame_ok:
+                raise RuntimeError("Rendered MP4 has no decodable frames or valid duration")
+            video_meta["duration_seconds"] = round(actual_duration, 2)
+            video_meta["video_stream"] = True
+            video_meta["frame_count"] = frame_count
+        finally:
+            capture.release()
         self.update_state(state="PROGRESS", meta={"stage": "video_rendered", "progress": 100})
     except Exception as err:
         print(f"[VideoJournal Task] Video rendering error: {err}")
+        failed_res = {
+            "status": "failed",
+            "stage": "video_rendering",
+            "task_id": task_id,
+            "message": str(err),
+        }
+        status_file = os.path.join(out_dir, f"status_{task_id}.json")
+        try:
+            with open(status_file, "w", encoding="utf-8") as sf:
+                json.dump(failed_res, sf)
+        except Exception as status_err:
+            print(f"[VideoJournal Task] Failed to write failure status: {status_err}")
+        raise
 
     completed_res = {
         "status": "completed",
@@ -844,8 +789,22 @@ def generate_video_journal(self, prompt, user_id, mem_space_id, album_id=None, a
         "scenes": scenes,
         "image_count": len(render_items),
         "doc_count": len(document_results),
+        "retrieval_diagnostics": {
+            "vector_status": rag_result.get("image_retrieval_status", "unknown"),
+            "vector_error": rag_result.get("image_retrieval_error"),
+            "milvus_status": rag_result.get("document_retrieval_status", "unknown"),
+            "milvus_error": rag_result.get("document_retrieval_error"),
+            "document_result_count": len(document_results),
+            "knowledge_graph_result_count": len(kg_media),
+            "image_result_count": len(image_results),
+            "memory_selection_count": len(render_items),
+        },
         "video_output_path": video_meta.get("output_path") or output_path,
         "video_duration": video_meta.get("duration_seconds", 0),
+        "video_stream": bool(video_meta.get("video_stream")),
+        "frame_count": int(video_meta.get("frame_count", 0)),
+        "source_memory_ids": source_memory_ids,
+        "source_memory_count": len(source_memory_docs),
         "slide_count": video_meta.get("slide_count", 0),
         "album_id": album_id,
         "order_verification": {

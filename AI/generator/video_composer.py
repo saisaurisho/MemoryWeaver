@@ -424,7 +424,7 @@ def compile_video_journal(
         url_or_path = item.get("url") or item.get("imageUrl") or item.get("image_path") or item.get("id")
         pil_img = _download_image(url_or_path)
         if pil_img is None:
-            pil_img = Image.new("RGB", (target_w, target_h), (20, 30, 45))
+            raise RuntimeError(f"[video_composer] Could not decode source media for slide #{s_idx + 1}.")
 
         base_frame = _create_padded_base_frame(pil_img, target_w, target_h)
         base_frame = _apply_style_filter(base_frame, style)
@@ -494,6 +494,8 @@ def compile_video_journal(
 
     fourcc = cv2.VideoWriter_fourcc(*"mp4v")
     writer = cv2.VideoWriter(temp_raw_path, fourcc, fps, (target_w, target_h))
+    if not writer.isOpened():
+        raise RuntimeError("[video_composer] Could not initialize the temporary video writer.")
 
     for frame in final_frames:
         writer.write(frame)
@@ -531,11 +533,15 @@ def compile_video_journal(
         if os.path.exists(temp_raw_path):
             os.remove(temp_raw_path)
     except Exception as err:
-        print(f"[video_composer] FFmpeg H.264 encoding warning ({err}). Falling back to raw MP4...")
+        print(f"[video_composer] Required H.264 encoding failed: {err}")
         if os.path.exists(temp_raw_path):
-            if os.path.exists(output_path):
-                os.remove(output_path)
-            os.rename(temp_raw_path, output_path)
+            os.remove(temp_raw_path)
+        if os.path.exists(output_path):
+            os.remove(output_path)
+        raise RuntimeError("[video_composer] Could not produce a browser-playable H.264 MP4.") from err
+
+    if not os.path.isfile(output_path) or os.path.getsize(output_path) <= 0:
+        raise RuntimeError("[video_composer] H.264 encoder produced an empty output.")
 
     print(f"[video_composer] Video Journal successfully rendered: {output_path} ({duration_sec}s, {total_rendered_frames} frames)")
 

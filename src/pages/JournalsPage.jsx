@@ -19,16 +19,19 @@ export default function JournalsPage() {
   const [statusFilter, setStatusFilter] = useState("all"); // "all" | "ready" | "generating" | "failed"
   const [selectedVideo, setSelectedVideo] = useState(null); // For video viewing modal
   const [deletingId, setDeletingId] = useState(null);
+  const [fetchError, setFetchError] = useState(null);
 
   const fetchJournals = useCallback(async () => {
     if (!resolvedActiveMemSpaceId) return;
     try {
       setLoading(true);
+      setFetchError(null);
       const res = await journalsAPI.list(resolvedActiveMemSpaceId);
       const list = Array.isArray(res) ? res : res?.journals || [];
       setJournals(list);
     } catch (err) {
       console.error("[Journals UI] Fetch error:", err);
+      setFetchError(err.message || "Failed to load journals. Please check your connection and try again.");
       toastError(err.message || "Failed to load journals");
     } finally {
       setLoading(false);
@@ -39,7 +42,7 @@ export default function JournalsPage() {
     fetchJournals();
   }, [fetchJournals]);
 
-  // Auto-poll generating tasks to check if they completed
+  // Auto-poll generating tasks to check if they completed (with 5-minute safety timeout)
   useEffect(() => {
     const generatingJournals = journals.filter(
       (j) => (j.status === "generating" || j.status === "queued") && j.output?.taskId
@@ -47,12 +50,25 @@ export default function JournalsPage() {
 
     if (generatingJournals.length === 0) return;
 
+    let pollCount = 0;
+    const MAX_POLLS = 50; // 50 * 6s = 300s (5 minutes)
+
     const interval = setInterval(async () => {
+      pollCount++;
+      if (pollCount > MAX_POLLS) {
+        clearInterval(interval);
+        return;
+      }
+
       let changed = false;
       for (const j of generatingJournals) {
         try {
           const statusRes = await videoJournalsAPI.getStatus(j.output.taskId);
-          if (statusRes.status === "completed" || statusRes.status === "insufficient_data") {
+          if (
+            statusRes.status === "completed" ||
+            statusRes.status === "insufficient_data" ||
+            statusRes.status === "failed"
+          ) {
             changed = true;
           }
         } catch {
@@ -108,11 +124,11 @@ export default function JournalsPage() {
       subtitle="AI-GENERATED MEMORY REELS & VIDEO JOURNALS"
       className="journals-page-layout"
     >
-      <div style={{ maxWidth: "1280px", margin: "0 auto", padding: "24px 16px 80px" }}>
+      <div style={{ width: "100%", maxWidth: "1280px", margin: "0 auto", padding: "0 0 80px", boxSizing: "border-box", minWidth: 0 }}>
 
         {/* ── Top Action & Filter Bar ── */}
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "16px", marginBottom: "28px" }}>
-          <div style={{ display: "flex", gap: "8px", background: "var(--bg-card)", padding: "4px", borderRadius: "12px", border: "1px solid var(--border-color)" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "16px", marginBottom: "28px", width: "100%", boxSizing: "border-box" }}>
+          <div style={{ display: "flex", gap: "8px", background: "var(--bg-card)", padding: "4px", borderRadius: "12px", border: "1px solid var(--border-color)", overflowX: "auto", maxWidth: "100%", minWidth: 0, scrollbarWidth: "none", boxSizing: "border-box" }}>
             {[
               { id: "all", label: `All (${journals.length})` },
               { id: "ready", label: `Ready (${journals.filter((j) => j.status === "ready").length})` },
@@ -132,6 +148,7 @@ export default function JournalsPage() {
                   border: statusFilter === tab.id ? "1px solid var(--accent-border)" : "1px solid transparent",
                   cursor: "pointer",
                   transition: "all 0.15s ease",
+                  whiteSpace: "nowrap",
                 }}
               >
                 {tab.label}
@@ -139,7 +156,7 @@ export default function JournalsPage() {
             ))}
           </div>
 
-          <div style={{ display: "flex", gap: "12px" }}>
+          <div style={{ display: "flex", gap: "12px", flexWrap: "wrap", minWidth: 0 }}>
             <button
               onClick={fetchJournals}
               aria-label="Refresh"
@@ -180,11 +197,63 @@ export default function JournalsPage() {
           </div>
         </div>
 
-        {/* ── Content Grid / Loading / Empty ── */}
+        {/* ── Content Grid / Loading / Error / Empty ── */}
         {loading ? (
           <div style={{ padding: "80px 0", textAlign: "center", color: "var(--text-muted)" }}>
             <Loader2 size={32} className="spin" style={{ margin: "0 auto 12px", color: "var(--accent-primary)" }} />
             <p style={{ fontSize: "0.95rem" }}>Loading journals...</p>
+          </div>
+        ) : fetchError ? (
+          <div
+            style={{
+              padding: "56px 24px",
+              textAlign: "center",
+              background: "var(--bg-card)",
+              borderRadius: "16px",
+              border: "1px solid var(--border-color)",
+              maxWidth: "560px",
+              margin: "40px auto",
+            }}
+          >
+            <div
+              style={{
+                width: "56px",
+                height: "56px",
+                borderRadius: "50%",
+                background: "rgba(239, 68, 68, 0.12)",
+                color: "var(--color-danger, #ef4444)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                margin: "0 auto 16px",
+              }}
+            >
+              <AlertCircle size={28} />
+            </div>
+            <h3 style={{ fontSize: "1.15rem", fontWeight: "600", color: "var(--text-primary)", marginBottom: "8px" }}>
+              Unable to Load Journals
+            </h3>
+            <p style={{ fontSize: "0.9rem", color: "var(--text-secondary)", lineHeight: "1.5", marginBottom: "20px" }}>
+              {fetchError}
+            </p>
+            <button
+              onClick={fetchJournals}
+              className="primary-button"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "8px",
+                padding: "10px 22px",
+                borderRadius: "10px",
+                background: "var(--accent-gradient)",
+                color: "#ffffff",
+                border: "none",
+                fontWeight: "600",
+                cursor: "pointer",
+              }}
+            >
+              <RefreshCw size={15} /> Try Again
+            </button>
           </div>
         ) : filteredJournals.length === 0 ? (
           <div
@@ -195,6 +264,8 @@ export default function JournalsPage() {
               borderRadius: "16px",
               border: "1px dashed var(--border-color)",
               maxWidth: "560px",
+              width: "100%",
+              boxSizing: "border-box",
               margin: "40px auto",
             }}
           >
@@ -242,8 +313,9 @@ export default function JournalsPage() {
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))",
+              gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 280px), 1fr))",
               gap: "24px",
+              width: "100%",
             }}
           >
             {filteredJournals.map((journal) => {
@@ -273,6 +345,8 @@ export default function JournalsPage() {
                     transition: "transform 0.2s ease, box-shadow 0.2s ease",
                     boxShadow: "var(--shadow-sm)",
                     position: "relative",
+                    minWidth: 0,
+                    boxSizing: "border-box",
                   }}
                   onMouseEnter={(e) => {
                     if (isReady) {
