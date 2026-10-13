@@ -8,14 +8,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from dotenv import load_dotenv
 from flask import Flask, jsonify, request
 
-from retrieval.document.document_retrieval import retrieve_documents
-from tasks.album_tasks import process_album
-from tasks.document_tasks import process_document
+from celery_app import celery_app
 
 load_dotenv()
 
 app = Flask(__name__)
 SERVICE_API_KEY = os.environ.get("SERVICE_API_KEY")
+
+TASK_QUEUES = {
+    "process_album": "metadata_extraction_queue",
+    "tasks.video_metadata_tasks.process_video_metadata": "video_metadata_queue",
+    "sync_memory_graph": "metadata_extraction_queue",
+    "delete_media_graph": "metadata_extraction_queue",
+    "delete_memory_graph": "metadata_extraction_queue",
+    "delete_event_graph": "metadata_extraction_queue",
+}
 
 
 @app.before_request
@@ -32,9 +39,10 @@ def trigger_album():
     if not memory_id:
         return jsonify({"message": "memory_id is required"}), 400
     try:
-        task = process_album.delay(memory_id)
-    except Exception:
-        return jsonify({"message": "Pipeline dispatch failed"}), 503
+        task = celery_app.send_task("process_album", args=[memory_id], queue=TASK_QUEUES["process_album"])
+    except Exception as error:
+        app.logger.exception("Album pipeline dispatch failed for %s", memory_id)
+        return jsonify({"message": "Pipeline dispatch failed", "detail": str(error)}), 503
     return jsonify({"message": "Pipeline triggered", "memory_id": memory_id, "task_id": getattr(task, "id", None)}), 202
 
 
@@ -45,10 +53,98 @@ def trigger_document():
     if not document_id:
         return jsonify({"message": "document_id is required"}), 400
     try:
-        task = process_document.delay(document_id)
-    except Exception:
-        return jsonify({"message": "Document dispatch failed"}), 503
+        task = celery_app.send_task(
+            "tasks.document_tasks.process_document",
+            args=[document_id],
+            queue="metadata_extraction_queue",
+        )
+    except Exception as error:
+        app.logger.exception("Document pipeline dispatch failed for %s", document_id)
+        return jsonify({"message": "Document dispatch failed", "detail": str(error)}), 503
     return jsonify({"message": "Document pipeline triggered", "document_id": document_id, "task_id": getattr(task, "id", None)}), 202
+
+
+@app.route("/trigger/task", methods=["POST"])
+def trigger_task():
+    """Publish approved Express-initiated tasks using this Celery app's broker."""
+    data = request.get_json(force=True)
+    task_name = data.get("task_name")
+    if task_name not in TASK_QUEUES:
+        return jsonify({"message": "Task is not allowed through this endpoint"}), 400
+
+    args = data.get("args", [])
+    kwargs = data.get("kwargs", {})
+    if not isinstance(args, list) or not isinstance(kwargs, dict):
+        return jsonify({"message": "args must be a list and kwargs must be an object"}), 400
+
+    queue = TASK_QUEUES[task_name]
+    requested_queue = data.get("queue")
+    if requested_queue and requested_queue != queue:
+        return jsonify({"message": "Requested queue does not match the task route"}), 400
+
+    try:
+        task = celery_app.send_task(task_name, args=args, kwargs=kwargs, queue=queue)
+        if not getattr(task, "id", None):
+            raise RuntimeError("Celery returned no task ID")
+    except Exception as error:
+        app.logger.exception("Celery task dispatch failed for %s", task_name)
+        return jsonify({"message": "Celery task dispatch failed", "detail": str(error)}), 503
+    return jsonify({"message": "Celery task dispatched", "task_id": task.id, "queue": queue}), 202
+
+
+@app.route("/trigger/video-journal", methods=["POST"])
+def trigger_video_journal():
+    data = request.get_json(force=True)
+    required = ("prompt", "user_id", "mem_space_id")
+    if any(not data.get(field) for field in required):
+        return jsonify({"message": "prompt, user_id, and mem_space_id are required"}), 400
+
+    args = [
+        data["prompt"], data["user_id"], data["mem_space_id"],
+        data.get("album_id"), bool(data.get("allow_lower_threshold", False)),
+        data.get("target_duration", 30), data.get("style", "nostalgic"),
+        data.get("memory_ids", []),
+        data.get("memory_refs", []),
+    ]
+    try:
+        task = celery_app.send_task(
+            "tasks.video_journal_tasks.generate_video_journal",
+            args=args,
+            queue="video_journal_generation",
+            routing_key="video_journal.generate",
+        )
+        if not getattr(task, "id", None):
+            raise RuntimeError("Celery returned no task ID")
+    except Exception as error:
+        app.logger.exception("Video journal dispatch failed")
+        return jsonify({"message": "Video journal dispatch failed", "detail": str(error)}), 503
+    return jsonify({"message": "Video journal dispatched", "task_id": task.id}), 202
+
+
+@app.route("/milvus/legacy", methods=["POST"])
+def legacy_milvus_operation():
+    data = request.get_json(force=True)
+    operation = data.get("operation")
+    collection_name = data.get("collection_name") or (data.get("options") or {}).get("collection_name")
+    from core.db import MILVUS_COLLECTION_NAME, get_legacy_milvus_client
+
+    if collection_name != MILVUS_COLLECTION_NAME:
+        return jsonify({"message": "Unsupported Milvus collection"}), 400
+    try:
+        client = get_legacy_milvus_client()
+        if operation == "has_collection":
+            return jsonify({"exists": client.has_collection(collection_name)}), 200
+        options = data.get("options") or {}
+        if operation == "create_collection":
+            result = client.create_collection(**options)
+        elif operation == "upsert":
+            result = client.upsert(**options)
+        else:
+            return jsonify({"message": "Unsupported Milvus operation"}), 400
+        return jsonify({"result": result}), 200
+    except Exception as error:
+        app.logger.exception("Legacy Milvus operation failed")
+        return jsonify({"message": f"Milvus operation failed: {error}"}), 503
 
 
 @app.route("/delete/document", methods=["POST"])
@@ -92,6 +188,7 @@ def retrieve_documents_route():
     if not query or not user_id or not mem_space_id:
         return jsonify({"message": "query, user_id, and mem_space_id are required"}), 400
     try:
+        from retrieval.document.document_retrieval import retrieve_documents
         return jsonify({
             "results": retrieve_documents(
                 query,
@@ -164,5 +261,5 @@ def delete_album_kg_route():
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=6001)
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "6001")))
 

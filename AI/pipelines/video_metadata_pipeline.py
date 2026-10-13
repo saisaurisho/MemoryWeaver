@@ -652,7 +652,7 @@ def compute_spatial_relationships(frame_analyses, tracked_faces):
 # Writing directly via PyMongo — no HTTP round-trip through the Node server.
 # This is intentional:
 #   • If Node is down, the task still completes and data is saved.
-#   • RabbitMQ retries on failure replay this function, which is safe because
+#   • Celery retries on failure replay this function, which is safe because
 #     the VideoFrames upsert is idempotent (albumId+videoId unique index) and
 #     FrameMetadata rows are deleted+re-inserted on each run.
 

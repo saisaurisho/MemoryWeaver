@@ -1,112 +1,43 @@
-import amqp from "amqplib";
-import crypto from "crypto";
-
-const RABBITMQ_URL = process.env.RABBITMQ_URL || process.env.CELERY_BROKER_URL || "amqp://guest:guest@localhost:5672";
-
-let channelPromise = null;
-
-async function getChannel() {
-  if (!channelPromise) {
-    channelPromise = (async () => {
-      try {
-        const conn = await amqp.connect(RABBITMQ_URL);
-        const ch = await conn.createChannel();
-
-        // Assert all known queues on startup
-        await ch.assertQueue("metadata_extraction_queue",    { durable: true });
-        await ch.assertQueue("video_journal_generation",    { durable: true });
-        await ch.assertQueue("video_journal_queue",         { durable: true });
-        await ch.assertQueue("video_metadata_queue",        { durable: true });
-        await ch.assertQueue("celery",                      { durable: true });
-
-        console.log(
-          "[RabbitMQ] Connected & asserted queues: " +
-          "metadata_extraction_queue | video_journal_generation | video_metadata_queue"
-        );
-
-        conn.on("error", (err) => {
-          console.error("[RabbitMQ] Connection error:", err.message);
-          channelPromise = null;
-        });
-        conn.on("close", () => {
-          console.warn("[RabbitMQ] Connection closed. Resetting channel.");
-          channelPromise = null;
-        });
-
-        return ch;
-      } catch (err) {
-        console.error("[RabbitMQ] Failed to connect:", err.message);
-        channelPromise = null;
-        throw err;
-      }
-    })();
-  }
-  return channelPromise;
-}
+const TRIGGER_URL = (process.env.PYTHON_TRIGGER_URL || "http://127.0.0.1:6001").replace(/\/$/, "");
 
 /**
- * Auto-resolve target queue from task name when queueName is not provided:
- *   video_journal_tasks  → video_journal_generation
- *   video_metadata_tasks → video_metadata_queue
- *   everything else      → metadata_extraction_queue
- */
-function resolveQueue(taskName, explicitQueue) {
-  if (explicitQueue) return explicitQueue;
-  if (taskName.includes("video_journal"))  return "video_journal_generation";
-  if (taskName.includes("video_metadata")) return "video_metadata_queue";
-  return "metadata_extraction_queue";
-}
-
-/**
- * Dispatches a Celery task directly into RabbitMQ.
- *
- * @param {string}   taskName   - Fully qualified Python task name
- * @param {Array}    args       - Positional arguments for the task
- * @param {Object}   kwargs     - Keyword arguments for the task
- * @param {string}   queueName  - (Optional) Override the target queue
- * @returns {string} taskId     - UUID of the dispatched task
+ * Dispatches a Celery task through the AI trigger service. The trigger service
+ * and Celery worker share the same Celery app and CELERY_BROKER_URL, keeping
+ * the broker configuration in one place instead of publishing a second,
+ * hand-built AMQP message from Express.
  */
 export async function triggerCeleryTask(taskName, args = [], kwargs = {}, queueName = null) {
-  const ch = await getChannel();
-  const taskId = crypto.randomUUID();
-  const targetQueue = resolveQueue(taskName, queueName);
-
-  const payload = [args, kwargs, { callbacks: null, errbacks: null, chain: null, chord: null }];
-  const body = Buffer.from(JSON.stringify(payload));
-
-  const options = {
-    contentType:     "application/json",
-    contentEncoding: "utf-8",
-    headers: {
-      lang:        "py",
-      task:        taskName,
-      id:          taskId,
-      shadow:      null,
-      eta:         null,
-      expires:     null,
-      group:       null,
-      group_index: null,
-      retries:     0,
-      timelimit:   [null, null],
-      root_id:     taskId,
-      parent_id:   null,
-      argsrepr:    `(${args.map((a) => JSON.stringify(a)).join(", ")},)`,
-      kwargsrepr:  "{}",
-      origin:      "node@server",
-    },
-    correlationId: taskId,
-    replyTo:       taskId,
-    persistent:    true,
-  };
-
-  const published = ch.sendToQueue(targetQueue, body, options);
-  if (published) {
-    console.log(
-      `[RabbitMQ] ✓ Dispatched '${taskName}' → queue:'${targetQueue}' [id:${taskId.slice(0, 8)}...]`
-    );
-  } else {
-    console.warn(`[RabbitMQ] ⚠ sendToQueue returned false for '${taskName}'. Broker may be at capacity.`);
+  const serviceKey = process.env.SERVICE_API_KEY;
+  let response;
+  try {
+    response = await fetch(`${TRIGGER_URL}/trigger/task`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(serviceKey ? { "X-Service-Key": serviceKey } : {}),
+      },
+      body: JSON.stringify({ task_name: taskName, args, kwargs, queue: queueName }),
+      signal: AbortSignal.timeout(10000),
+    });
+  } catch (error) {
+    throw new Error(`Celery dispatch service unavailable: ${error.message}`);
   }
-  return taskId;
-}
 
+  const responseText = await response.text();
+  let payload = {};
+  try {
+    payload = responseText ? JSON.parse(responseText) : {};
+  } catch {
+    payload = {};
+  }
+  if (!response.ok) {
+    const detail = payload.detail || payload.message || responseText || `HTTP ${response.status}`;
+    throw new Error(`Celery dispatch failed (${response.status}): ${String(detail).slice(0, 500)}`);
+  }
+  if (!payload.task_id) {
+    throw new Error("Celery dispatch service returned no task ID");
+  }
+
+  console.log(`[Celery] Dispatched '${taskName}' via Redis-backed AI service [id:${payload.task_id.slice(0, 8)}...]`);
+  return payload.task_id;
+}

@@ -1,140 +1,63 @@
 {
-  "albumName": "rama",
-  "userId": "6a7888cf198c00b714d6e6b6",
-  "memSpaceId": "6a7888f5198c00b714d6e701",
+  "albumName": "Rotoract Installation",
+  "userId": "6a7aace3a0f3d1d9545c860c",
+  "memSpaceId": "6a87e5800ea6bf0b7abb290a",
   "images": [
     {
-      "id": "media-1790413810932-0-733581",
-      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1790413811/memoryweaver/6a7888cf198c00b714d6e6b6/rama/achkcdy04bvpxbiid0dr.jpg",
-      "score": 5.28,
+      "id": "media-1791283049301-0-39974",
+      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1791283048/memoryweaver/6a7aace3a0f3d1d9545c860c/rotoract-installation/bzzyrtbo8492jfwwni1i.jpg",
+      "score": 5.95,
       "cluster": 0,
-      "isUnique": false
+      "isUnique": true
     },
     {
-      "id": "media-1790413811764-1-670593",
-      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1790413812/memoryweaver/6a7888cf198c00b714d6e6b6/rama/wf45yac7qa0xmcan06bi.jpg",
-      "score": 3.97,
+      "id": "media-1791283052001-1-226189",
+      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1791283051/memoryweaver/6a7aace3a0f3d1d9545c860c/rotoract-installation/xlwdlzaqlyat2qsirtlf.jpg",
+      "score": 6.38,
       "cluster": 1,
       "isUnique": true
     },
     {
-      "id": "media-1790413814094-3-146982",
-      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1790413814/memoryweaver/6a7888cf198c00b714d6e6b6/rama/trg6ahr7wsbilecf3m6b.jpg",
-      "score": 4.63,
+      "id": "media-1791283053222-2-840872",
+      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1791283052/memoryweaver/6a7aace3a0f3d1d9545c860c/rotoract-installation/qklev9fymhgksyiehoah.jpg",
+      "score": 4.82,
       "cluster": 2,
       "isUnique": true
     },
     {
-      "id": "media-1790413814550-4-327875",
-      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1790413815/memoryweaver/6a7888cf198c00b714d6e6b6/rama/fhkxubehkykhp91quc4r.jpg",
-      "score": 5.01,
+      "id": "media-1791283059145-3-744739",
+      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1791283058/memoryweaver/6a7aace3a0f3d1d9545c860c/rotoract-installation/wmdvoq4lfb9w1bsz5i1t.jpg",
+      "score": 4.3,
       "cluster": 3,
       "isUnique": true
     },
     {
-      "id": "media-1790413814551-5-487814",
-      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1790413815/memoryweaver/6a7888cf198c00b714d6e6b6/rama/cwzwfild7czd1p6tr1h3.jpg",
-      "score": 4.98,
+      "id": "media-1791283057277-4-391904",
+      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1791283055/memoryweaver/6a7aace3a0f3d1d9545c860c/rotoract-installation/agv5ypvpvbhn55aw6yle.jpg",
+      "score": 4.93,
       "cluster": 4,
       "isUnique": true
     },
     {
-      "id": "media-1790413817683-6-267047",
-      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1790413818/memoryweaver/6a7888cf198c00b714d6e6b6/rama/rgpw8mxyagxbzkzjf4lt.jpg",
-      "score": 5.1,
+      "id": "media-1791283055371-5-314400",
+      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1791283054/memoryweaver/6a7aace3a0f3d1d9545c860c/rotoract-installation/v3gvz7covbzv1r1taccj.jpg",
+      "score": 5.37,
       "cluster": 5,
-      "isUnique": false
+      "isUnique": true
     },
     {
-      "id": "media-1790413816701-8-639744",
-      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1790413817/memoryweaver/6a7888cf198c00b714d6e6b6/rama/kvwtpswsdxn51anupslj.jpg",
-      "score": 5.13,
+      "id": "media-1791283061034-6-625443",
+      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1791283060/memoryweaver/6a7aace3a0f3d1d9545c860c/rotoract-installation/xzzk99ooolzmsuz5aumv.jpg",
+      "score": 3.57,
       "cluster": 6,
       "isUnique": true
     },
     {
-      "id": "media-1790413819976-11-140092",
-      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1790413820/memoryweaver/6a7888cf198c00b714d6e6b6/rama/bab4e0fjjxvkgxuyuwu6.jpg",
-      "score": 4.36,
+      "id": "media-1791283062340-7-535778",
+      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1791283061/memoryweaver/6a7aace3a0f3d1d9545c860c/rotoract-installation/rrtjjlzxv9h6trptsr7f.jpg",
+      "score": 4.77,
       "cluster": 7,
       "isUnique": true
-    },
-    {
-      "id": "media-1790413842494-15-998697",
-      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1790413843/memoryweaver/6a7888cf198c00b714d6e6b6/rama/avb7uuxalrzvliucckex.jpg",
-      "score": 4.84,
-      "cluster": 8,
-      "isUnique": true
-    },
-    {
-      "id": "media-1790413841848-16-442249",
-      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1790413842/memoryweaver/6a7888cf198c00b714d6e6b6/rama/evvqskbjz4csrzrevqvd.jpg",
-      "score": 5.64,
-      "cluster": 9,
-      "isUnique": true
-    },
-    {
-      "id": "media-1790413842476-17-25745",
-      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1790413843/memoryweaver/6a7888cf198c00b714d6e6b6/rama/bd9xytz1wtjerak0qips.jpg",
-      "score": 5.22,
-      "cluster": 10,
-      "isUnique": true
-    },
-    {
-      "id": "media-1790413847995-18-332607",
-      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1790413848/memoryweaver/6a7888cf198c00b714d6e6b6/rama/pyqs1adhqh2pytmh6bfe.jpg",
-      "score": 5.02,
-      "cluster": 11,
-      "isUnique": true
-    },
-    {
-      "id": "media-1790413847489-19-407572",
-      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1790413848/memoryweaver/6a7888cf198c00b714d6e6b6/rama/rzyp3reo7y9wngzbwpyw.jpg",
-      "score": 5.43,
-      "cluster": 12,
-      "isUnique": false
-    },
-    {
-      "id": "media-1790413855445-24-508431",
-      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1790413855/memoryweaver/6a7888cf198c00b714d6e6b6/rama/ond7zpoi2rrudiitolhe.jpg",
-      "score": 5.22,
-      "cluster": 12,
-      "isUnique": false
-    },
-    {
-      "id": "media-1790413851763-23-450398",
-      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1790413852/memoryweaver/6a7888cf198c00b714d6e6b6/rama/gbw2xlikdz3zlgcv2sys.jpg",
-      "score": 5.05,
-      "cluster": 12,
-      "isUnique": false
-    },
-    {
-      "id": "media-1790413859577-0-686076",
-      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1790413860/memoryweaver/6a7888cf198c00b714d6e6b6/rama/rc1xzxrfzf7z3pydkddz.jpg",
-      "score": 6.6,
-      "cluster": 13,
-      "isUnique": false
-    },
-    {
-      "id": "media-1790413864890-1-673314",
-      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1790413865/memoryweaver/6a7888cf198c00b714d6e6b6/rama/meqxfmsyrgbe2ja2esg2.jpg",
-      "score": 6.45,
-      "cluster": 13,
-      "isUnique": false
-    },
-    {
-      "id": "media-1790413864114-4-650642",
-      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1790413864/memoryweaver/6a7888cf198c00b714d6e6b6/rama/jd7rddinx0b3xuhh3xjn.jpg",
-      "score": 6.84,
-      "cluster": 14,
-      "isUnique": false
-    },
-    {
-      "id": "media-1790413864139-5-995171",
-      "path": "https://res.cloudinary.com/chh8b1fk/image/upload/v1790413864/memoryweaver/6a7888cf198c00b714d6e6b6/rama/jm0ptqwfgftzwqafiike.jpg",
-      "score": 6.6,
-      "cluster": 14,
-      "isUnique": false
     }
   ]
 }

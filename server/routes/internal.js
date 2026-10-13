@@ -8,13 +8,14 @@ import Event from "../models/Event.js";
 import FaceCluster from "../models/FaceCluster.js";
 import Person from "../models/Person.js";
 import { buildFaceClustersForMemSpace } from "../utils/faceClusters.js";
+import { signDocumentRecord, signMediaItem } from "../utils/cloudinarySecurity.js";
 const router = express.Router();
 
 router.get("/documents/:id", protectService, async (req, res) => {
   try {
     const document = await Document.findById(req.params.id).lean();
     if (!document) return res.status(404).json({ message: "Document not found" });
-    return res.json(document);
+    return res.json(signDocumentRecord(document));
   } catch (error) {
     return res.status(400).json({ message: "Invalid document id" });
   }
@@ -76,15 +77,18 @@ router.get("/memories/:id/media-list", protectService, async (req, res) => {
 
     const mediaList = allMedia
       .filter((m) => m.url)
-      .map((m, idx) => ({
-        id: m.id || m._id?.toString() || `media-${Date.now()}-${idx}`,
-        url: m.url,
-        thumbnailUrl: m.thumbnailUrl || "",
-        resourceType: m.resourceType || (m.mimeType?.startsWith("video/") ? "video" : "image"),
-        mimeType: m.mimeType || "",
-        caption: m.caption || "",
-        capturedAt: m.capturedAt || m.timestamp || "",
-      }));
+      .map((m, idx) => {
+        const signed = signMediaItem(m);
+        return {
+          id: m.id || m._id?.toString() || `media-${Date.now()}-${idx}`,
+          url: signed.url,
+          thumbnailUrl: signed.thumbnailUrl || m.thumbnailUrl || "",
+          resourceType: m.resourceType || (m.mimeType?.startsWith("video/") ? "video" : "image"),
+          mimeType: m.mimeType || "",
+          caption: m.caption || "",
+          capturedAt: m.capturedAt || m.timestamp || "",
+        };
+      });
 
     return res.json({
       albumName: memory.title,
