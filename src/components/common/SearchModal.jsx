@@ -178,6 +178,9 @@ function SearchModal({ isOpen, onClose }) {
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Search"
       style={{
         position: "fixed",
         inset: 0,
@@ -255,6 +258,8 @@ function SearchModal({ isOpen, onClose }) {
             <Loader2 size={16} style={{ color: "#A855F7", animation: "spin 1s linear infinite", marginRight: "12px" }} />
           )}
           <button
+            type="button"
+            aria-label="Close search"
             onClick={onClose}
             style={{
               width: "32px",

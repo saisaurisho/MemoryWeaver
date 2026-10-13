@@ -6,6 +6,7 @@ import { useMemSpace } from "../../context/MemSpaceContext";
 import { useToast } from "../../context/ToastContext";
 import CustomDialog from "../common/CustomDialog";
 import BrandLogo from "../BrandLogo";
+import { preloadRoute } from "../../utils/routePreload";
 
 function Sidebar() {
   const location = useLocation();
@@ -141,7 +142,7 @@ function Sidebar() {
 
   return (
     <aside className="dashboard-sidebar">
-      <div style={{ padding: "0 20px", flexShrink: 0, marginBottom: "8px" }}>
+      <div className="dashboard-logo-container" style={{ padding: "0 20px", flexShrink: 0, marginBottom: "8px" }}>
         <Link to="/dashboard" className="dashboard-logo dashboard-brand-logo" style={{ padding: "0" }}><BrandLogo compact /></Link>
       </div>
 
@@ -167,6 +168,7 @@ function Sidebar() {
                   overflow: "hidden"
                 } : undefined}
                 onMouseEnter={(e) => {
+                  preloadRoute(item.path);
                   if (isAskMemoryWeaver) {
                     e.currentTarget.style.background = "linear-gradient(135deg, rgba(124, 58, 237, 0.18), rgba(139, 92, 246, 0.12))";
                     e.currentTarget.style.borderColor = "rgba(124, 58, 237, 0.35)";
@@ -174,6 +176,7 @@ function Sidebar() {
                     e.currentTarget.style.transform = "translateX(3px)";
                   }
                 }}
+                onFocus={() => preloadRoute(item.path)}
                 onMouseLeave={(e) => {
                   if (isAskMemoryWeaver && !isActive(item.path)) {
                     e.currentTarget.style.background = "linear-gradient(135deg, rgba(124, 58, 237, 0.12), rgba(139, 92, 246, 0.08))";

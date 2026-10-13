@@ -1,16 +1,50 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Bell, Search, Plus } from "lucide-react";
-import { notificationsAPI } from "../../services/api";
+import { getToken, notificationsAPI } from "../../services/api";
+
+const NOTIFICATION_CACHE_MS = 15_000;
+let notificationCache = { token: null, fetchedAt: 0, value: null, pending: null };
+
+function loadNotifications({ allowRecentCache = false } = {}) {
+  const token = getToken();
+  if (notificationCache.token !== token) {
+    notificationCache = { token, fetchedAt: 0, value: null, pending: null };
+  }
+
+  if (notificationCache.pending) return notificationCache.pending;
+  if (
+    allowRecentCache &&
+    notificationCache.value !== null &&
+    Date.now() - notificationCache.fetchedAt < NOTIFICATION_CACHE_MS
+  ) {
+    return Promise.resolve(notificationCache.value);
+  }
+
+  const request = notificationsAPI.list()
+    .then((value) => {
+      if (notificationCache.token === token) {
+        notificationCache.value = value;
+        notificationCache.fetchedAt = Date.now();
+      }
+      return value;
+    })
+    .finally(() => {
+      if (notificationCache.token === token && notificationCache.pending === request) {
+        notificationCache.pending = null;
+      }
+    });
+  notificationCache.pending = request;
+  return request;
+}
 
 function PageHeader({ title, subtitle, onOpenSearch, onOpenAddModal }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [unreadCount, setUnreadCount] = useState(0);
 
-  const fetchUnreadCount = () => {
-    notificationsAPI
-      .list()
+  const fetchUnreadCount = ({ allowRecentCache = false } = {}) => {
+    loadNotifications({ allowRecentCache })
       .then((res) => {
         const notifications = Array.isArray(res) ? res : res?.notifications || [];
         const unread = notifications.filter((n) => !n.read).length;
@@ -22,7 +56,7 @@ function PageHeader({ title, subtitle, onOpenSearch, onOpenAddModal }) {
   };
 
   useEffect(() => {
-    fetchUnreadCount();
+    fetchUnreadCount({ allowRecentCache: true });
 
     // Poll every 30s so the badge stays fresh without a websocket
     const interval = setInterval(fetchUnreadCount, 30000);
@@ -56,6 +90,7 @@ function PageHeader({ title, subtitle, onOpenSearch, onOpenAddModal }) {
 
       <div className="page-header-actions">
         <button
+          type="button"
           className="notification-bell-button"
           aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`}
           onClick={() => navigate("/notifications")}
@@ -65,6 +100,7 @@ function PageHeader({ title, subtitle, onOpenSearch, onOpenAddModal }) {
         </button>
 
         <button
+          type="button"
           className="dashboard-search-button page-header-search-button"
           aria-label="Search"
           onClick={onOpenSearch}
@@ -76,7 +112,12 @@ function PageHeader({ title, subtitle, onOpenSearch, onOpenAddModal }) {
           </div>
         </button>
 
-        <button className="add-memory-button page-header-add-button" onClick={onOpenAddModal}>
+        <button
+          type="button"
+          className="add-memory-button page-header-add-button"
+          aria-label="Add Memory"
+          onClick={onOpenAddModal}
+        >
           <Plus size={18} strokeWidth={2} />
           <span className="add-text">Add Memory</span>
         </button>

@@ -128,6 +128,18 @@ function FaceClusterCard({ cluster, onIdentify, onOpenPerson, onIgnore, onUnigno
   const isIgnored = Boolean(cluster.isIgnored);
   const identified = Boolean(!isIgnored && cluster.personId && cluster.personName && !isPlaceholderPerson({ name: cluster.personName }));
 
+  const displayName = isIgnored
+    ? (cluster.personName || "Ignored face")
+    : identified
+    ? cluster.personName
+    : "Unidentified face cluster";
+
+  const badgeText = isIgnored
+    ? "Ignored Face"
+    : identified
+    ? `${cluster.personName}${cluster.relationship ? ` (${cluster.relationship})` : ""}`
+    : "Identify Face";
+
   return (
     <div
       onClick={() => {
@@ -154,6 +166,9 @@ function FaceClusterCard({ cluster, onIdentify, onOpenPerson, onIgnore, onUnigno
         }
       }}
       style={{
+        display: "flex",
+        flexDirection: "column",
+        height: "100%",
         textAlign: "left",
         background: "var(--bg-card)",
         border: isIgnored
@@ -179,17 +194,22 @@ function FaceClusterCard({ cluster, onIdentify, onOpenPerson, onIgnore, onUnigno
         if (isIgnored) e.currentTarget.style.opacity = "0.78";
       }}
     >
-      <div style={{ position: "relative", aspectRatio: "1", background: "var(--bg-tertiary)", overflow: "hidden" }}>
+      <div style={{ position: "relative", width: "100%", aspectRatio: "1", background: "var(--bg-tertiary)", overflow: "hidden", flexShrink: 0 }}>
         <FaceThumbnail
           src={imageSrc}
           boundingBox={boundingBox}
           alt={cluster.personName || "Face cluster"}
         />
         <div
+          title={badgeText}
           style={{
             position: "absolute",
             top: "10px",
             left: "10px",
+            maxWidth: "calc(100% - 20px)",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
             background: isIgnored
               ? "rgba(100, 116, 139, 0.92)"
               : identified
@@ -201,13 +221,10 @@ function FaceClusterCard({ cluster, onIdentify, onOpenPerson, onIgnore, onUnigno
             padding: "4px 9px",
             borderRadius: "999px",
             boxShadow: "0 2px 6px rgba(0,0,0,0.2)",
+            zIndex: 2,
           }}
         >
-          {isIgnored
-            ? "Ignored Face"
-            : identified
-            ? `${cluster.personName}${cluster.relationship ? ` (${cluster.relationship})` : ""}`
-            : "Identify Face"}
+          {badgeText}
         </div>
 
         {typeof representative.orientation === "number" && (
@@ -225,6 +242,7 @@ function FaceClusterCard({ cluster, onIdentify, onOpenPerson, onIgnore, onUnigno
               backdropFilter: "blur(4px)",
               boxShadow: "0 2px 6px rgba(0,0,0,0.25)",
               border: "1px solid rgba(255,255,255,0.18)",
+              zIndex: 2,
             }}
           >
             {Math.round(representative.orientation * 100)}% Camera
@@ -232,36 +250,62 @@ function FaceClusterCard({ cluster, onIdentify, onOpenPerson, onIgnore, onUnigno
         )}
       </div>
 
-      <div style={{ padding: "14px 14px 16px" }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", marginBottom: "8px" }}>
-          <strong style={{ fontSize: "0.95rem", color: "var(--text-primary)" }}>
-            {isIgnored ? (cluster.personName || "Ignored face") : identified ? cluster.personName : "Unidentified face cluster"}
-          </strong>
-          <span style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
-            {cluster.memoryCount || 0} memories
-          </span>
+      <div style={{ padding: "16px 16px 16px", display: "flex", flexDirection: "column", flex: 1, justifyContent: "space-between" }}>
+        <div>
+          <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "10px", marginBottom: "6px" }}>
+            <strong
+              title={displayName}
+              style={{
+                fontSize: "0.96rem",
+                fontWeight: "600",
+                color: "var(--text-primary)",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+                flex: 1,
+                minWidth: 0,
+              }}
+            >
+              {displayName}
+            </strong>
+            <span style={{ fontSize: "0.78rem", color: "var(--text-muted)", flexShrink: 0, whiteSpace: "nowrap" }}>
+              {cluster.memoryCount || 0} {cluster.memoryCount === 1 ? "memory" : "memories"}
+            </span>
+          </div>
+          <p
+            title={`${cluster.faceCount || 0} appearances${identified && cluster.relationship ? ` · ${cluster.relationship}` : ""}${isIgnored ? " · Won't prompt in further images" : ""}`}
+            style={{
+              margin: "0 0 14px",
+              fontSize: "0.84rem",
+              color: "var(--text-secondary)",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {cluster.faceCount || 0} {cluster.faceCount === 1 ? "appearance" : "appearances"}
+            {identified && cluster.relationship ? ` · ${cluster.relationship}` : ""}
+            {isIgnored && " · Won't prompt in further images"}
+          </p>
         </div>
-        <p style={{ margin: "0 0 10px", fontSize: "0.84rem", color: "var(--text-secondary)" }}>
-          {cluster.faceCount || 0} appearances
-          {identified && cluster.relationship ? ` · ${cluster.relationship}` : ""}
-          {isIgnored && " · Won't prompt in further images"}
-        </p>
 
         {isIgnored ? (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onUnignore?.(cluster);
-            }}
-            className="secondary-button compact"
-            style={{ width: "100%", justifyContent: "center", display: "inline-flex", alignItems: "center", gap: "6px" }}
-          >
-            <RotateCcw size={14} />
-            <span>Undo Ignore</span>
-          </button>
+          <div style={{ marginTop: "auto" }}>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onUnignore?.(cluster);
+              }}
+              className="secondary-button compact"
+              style={{ width: "100%", justifyContent: "center", display: "inline-flex", alignItems: "center", gap: "6px" }}
+            >
+              <RotateCcw size={14} />
+              <span>Undo Ignore</span>
+            </button>
+          </div>
         ) : !identified ? (
-          <div style={{ display: "flex", gap: "8px" }}>
+          <div style={{ display: "flex", gap: "8px", alignItems: "center", marginTop: "auto" }}>
             <button
               type="button"
               onClick={(e) => {
@@ -269,7 +313,7 @@ function FaceClusterCard({ cluster, onIdentify, onOpenPerson, onIgnore, onUnigno
                 onIdentify?.(cluster);
               }}
               className="primary-button compact"
-              style={{ flex: 1, justifyContent: "center" }}
+              style={{ flex: 1, justifyContent: "center", display: "inline-flex", alignItems: "center" }}
             >
               <Sparkles size={14} style={{ marginRight: "6px" }} />
               Identify
@@ -282,16 +326,17 @@ function FaceClusterCard({ cluster, onIdentify, onOpenPerson, onIgnore, onUnigno
                 onIgnore?.(cluster);
               }}
               style={{
-                padding: "8px 11px",
+                padding: "8px 10px",
                 borderRadius: "10px",
                 border: "1px solid var(--border-color)",
                 background: "var(--bg-tertiary)",
                 color: "var(--text-muted)",
                 cursor: "pointer",
-                display: "flex",
+                display: "inline-flex",
                 alignItems: "center",
                 justifyContent: "center",
                 transition: "all 0.15s ease",
+                flexShrink: 0,
               }}
               onMouseOver={(e) => {
                 e.currentTarget.style.color = "#ef4444";
@@ -308,24 +353,21 @@ function FaceClusterCard({ cluster, onIdentify, onOpenPerson, onIgnore, onUnigno
             </button>
           </div>
         ) : (
-          <div style={{ display: "flex", gap: "8px" }}>
+          <div style={{ display: "flex", gap: "8px", alignItems: "center", marginTop: "auto" }}>
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 onOpenPerson?.(cluster.personId);
               }}
+              className="secondary-button compact"
               style={{
                 flex: 1,
                 padding: "8px 10px",
-                borderRadius: "10px",
-                background: "var(--bg-tertiary)",
-                color: "var(--text-primary)",
-                border: "1px solid var(--border-color)",
                 fontSize: "0.82rem",
                 fontWeight: "600",
-                cursor: "pointer",
-                textAlign: "center"
+                justifyContent: "center",
+                textAlign: "center",
               }}
             >
               View
@@ -338,16 +380,15 @@ function FaceClusterCard({ cluster, onIdentify, onOpenPerson, onIgnore, onUnigno
               }}
               className="primary-button compact"
               style={{
-                flex: 1,
+                flex: 1.1,
                 padding: "8px 10px",
-                borderRadius: "10px",
                 fontSize: "0.82rem",
                 fontWeight: "600",
                 justifyContent: "center",
-                textAlign: "center"
+                textAlign: "center",
               }}
             >
-              Edit Node
+              Edit Details
             </button>
             <button
               type="button"
@@ -363,10 +404,11 @@ function FaceClusterCard({ cluster, onIdentify, onOpenPerson, onIgnore, onUnigno
                 background: "var(--bg-tertiary)",
                 color: "var(--text-muted)",
                 cursor: "pointer",
-                display: "flex",
+                display: "inline-flex",
                 alignItems: "center",
                 justifyContent: "center",
                 transition: "all 0.15s ease",
+                flexShrink: 0,
               }}
               onMouseOver={(e) => {
                 e.currentTarget.style.color = "#ef4444";
@@ -409,6 +451,7 @@ function FaceIdentificationModal({ cluster, isOpen, onClose, onSubmit, isSubmitt
   const representative = cluster.representativeFace || {};
   const previewSrc = representative.thumbnailUrl || representative.url || "";
   const resolvedRelationship = relationshipChoice === "Other" ? customRelationship.trim() : relationshipChoice.trim();
+  const isIdentified = Boolean(cluster.personId && cluster.personName && !isPlaceholderPerson({ name: cluster.personName }));
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -447,7 +490,7 @@ function FaceIdentificationModal({ cluster, isOpen, onClose, onSubmit, isSubmitt
       <div
         onClick={(e) => e.stopPropagation()}
         style={{
-          width: "min(100%, 560px)",
+          width: "min(100%, 450px)",
           background: "var(--bg-card)",
           borderRadius: "20px",
           border: "1px solid var(--border-color)",
@@ -458,25 +501,36 @@ function FaceIdentificationModal({ cluster, isOpen, onClose, onSubmit, isSubmitt
         <div style={{ padding: "20px 22px 0" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
             <Sparkles size={18} style={{ color: "var(--accent-primary)" }} />
-            <h3 style={{ margin: 0, color: "var(--text-primary)", fontSize: "1.25rem" }}>
-              {cluster.personName ? "Update Knowledge Graph Node" : "Identify Face & Add to Knowledge Graph"}
+            <h3 style={{ margin: 0, color: "var(--text-primary)", fontSize: "1.2rem", fontWeight: "600" }}>
+              {isIdentified ? "Update Person Details" : "Identify Person"}
             </h3>
           </div>
-          <p style={{ margin: 0, color: "var(--text-secondary)", fontSize: "0.88rem", lineHeight: "1.4" }}>
-            Assign a <strong>Name</strong> and <strong>Relationship</strong> (e.g. <em>Sister</em>, <em>Brother</em>, <em>Friend</em>). This registers them as a Person node in your Knowledge Graph, allowing natural queries like &ldquo;Create a video journal of me and my sister&rdquo; to instantly retrieve their photos.
+          <p style={{ margin: 0, color: "var(--text-secondary)", fontSize: "0.86rem", lineHeight: "1.4" }}>
+            Assign a <strong>Name</strong> and <strong>Relationship</strong> (e.g. <em>Sister</em>, <em>Friend</em>) so MemoryWeaver can recognize them across your memories.
           </p>
         </div>
 
-        <div style={{ padding: "20px 22px 22px", display: "grid", gap: "18px" }}>
-          <div style={{ display: "flex", gap: "16px", alignItems: "center" }}>
+        <div style={{ padding: "18px 22px 22px", display: "grid", gap: "16px" }}>
+          {/* Coherent person summary block */}
+          <div
+            style={{
+              display: "flex",
+              gap: "14px",
+              alignItems: "center",
+              padding: "12px 14px",
+              background: "var(--bg-tertiary)",
+              borderRadius: "14px",
+              border: "1px solid var(--border-color)",
+            }}
+          >
             <div
               style={{
-                width: "110px",
-                height: "110px",
-                borderRadius: "18px",
+                width: "74px",
+                height: "74px",
+                borderRadius: "12px",
                 overflow: "hidden",
                 border: "1px solid var(--border-color)",
-                background: "var(--bg-tertiary)",
+                background: "var(--bg-card)",
                 flexShrink: 0,
                 position: "relative",
               }}
@@ -484,35 +538,31 @@ function FaceIdentificationModal({ cluster, isOpen, onClose, onSubmit, isSubmitt
               <FaceThumbnail
                 src={previewSrc}
                 boundingBox={representative.boundingBox || representative.bounding_box}
-                alt="Selected face"
+                alt={cluster.personName || "Face preview"}
               />
             </div>
 
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ color: "var(--text-primary)", fontWeight: "600", marginBottom: "4px" }}>
-                {cluster.faceCount || 0} appearances
+            <div style={{ display: "flex", flexDirection: "column", gap: "3px", minWidth: 0, flex: 1, fontSize: "0.86rem" }}>
+              <div style={{ fontWeight: "600", color: "var(--text-primary)" }}>
+                {cluster.faceCount || 0} {cluster.faceCount === 1 ? "appearance" : "appearances"}
               </div>
-              <div style={{ color: "var(--text-secondary)", fontSize: "0.9rem", marginBottom: "8px" }}>
-                {cluster.memoryCount || 0} memories contain this cluster
+              <div style={{ color: "var(--text-secondary)" }}>
+                {cluster.memoryCount || 0} {cluster.memoryCount === 1 ? "memory" : "memories"}
               </div>
               {typeof representative.orientation === "number" && (
                 <div
                   style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "6px",
+                    color: representative.orientation >= 0.70 ? "#10b981" : "#f59e0b",
                     fontSize: "0.82rem",
                     fontWeight: "600",
-                    padding: "4px 10px",
-                    borderRadius: "999px",
-                    background: representative.orientation >= 0.70 ? "rgba(16, 185, 129, 0.12)" : "rgba(220, 38, 38, 0.12)",
-                    color: representative.orientation >= 0.70 ? "#059669" : "#dc2626",
-                    border: representative.orientation >= 0.70 ? "1px solid rgba(16, 185, 129, 0.25)" : "1px solid rgba(220, 38, 38, 0.25)",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "4px",
                   }}
                 >
-                  <span>{Math.round(representative.orientation * 100)}% camera facing</span>
-                  <span style={{ fontSize: "0.76rem", opacity: 0.85 }}>
-                    {representative.orientation >= 0.70 ? "(Frontal portrait)" : "(Side angle)"}
+                  <span>{Math.round(representative.orientation * 100)}% camera-facing</span>
+                  <span style={{ fontSize: "0.76rem", opacity: 0.85, fontWeight: "500" }}>
+                    {representative.orientation >= 0.70 ? "(Frontal)" : "(Angled)"}
                   </span>
                 </div>
               )}
@@ -520,15 +570,16 @@ function FaceIdentificationModal({ cluster, isOpen, onClose, onSubmit, isSubmitt
           </div>
 
           {(localError || errorMessage) && (
-            <div style={{ color: "var(--color-danger)", fontSize: "0.9rem", background: "var(--color-danger-bg)", border: "1px solid var(--color-danger-border)", borderRadius: "12px", padding: "12px 14px" }}>
+            <div style={{ color: "var(--color-danger)", fontSize: "0.88rem", background: "var(--color-danger-bg)", border: "1px solid var(--color-danger-border)", borderRadius: "10px", padding: "10px 12px" }}>
               {localError || errorMessage}
             </div>
           )}
 
           <form onSubmit={handleSubmit} style={{ display: "grid", gap: "14px" }}>
-            <label style={{ display: "grid", gap: "7px" }}>
-              <span style={{ fontSize: "0.88rem", fontWeight: "600", color: "var(--text-primary)" }}>Name</span>
+            <label htmlFor="face-person-name" style={{ display: "grid", gap: "6px" }}>
+              <span style={{ fontSize: "0.86rem", fontWeight: "600", color: "var(--text-primary)" }}>Name</span>
               <input
+                id="face-person-name"
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -538,17 +589,19 @@ function FaceIdentificationModal({ cluster, isOpen, onClose, onSubmit, isSubmitt
                   width: "100%",
                   border: "1px solid var(--border-color)",
                   background: "var(--bg-tertiary)",
-                  borderRadius: "12px",
-                  padding: "12px 14px",
+                  borderRadius: "10px",
+                  padding: "10px 12px",
                   color: "var(--text-primary)",
                   outline: "none",
+                  fontSize: "0.9rem",
                 }}
               />
             </label>
 
-            <label style={{ display: "grid", gap: "7px" }}>
-              <span style={{ fontSize: "0.88rem", fontWeight: "600", color: "var(--text-primary)" }}>Relationship</span>
+            <label htmlFor="face-person-relationship" style={{ display: "grid", gap: "6px" }}>
+              <span style={{ fontSize: "0.86rem", fontWeight: "600", color: "var(--text-primary)" }}>Relationship</span>
               <select
+                id="face-person-relationship"
                 value={relationshipChoice}
                 onChange={(e) => {
                   setRelationshipChoice(e.target.value);
@@ -560,10 +613,11 @@ function FaceIdentificationModal({ cluster, isOpen, onClose, onSubmit, isSubmitt
                   width: "100%",
                   border: "1px solid var(--border-color)",
                   background: "var(--bg-tertiary)",
-                  borderRadius: "12px",
-                  padding: "12px 14px",
+                  borderRadius: "10px",
+                  padding: "10px 12px",
                   color: "var(--text-primary)",
                   outline: "none",
+                  fontSize: "0.9rem",
                 }}
               >
                 {relationshipOptions.map((option) => (
@@ -575,9 +629,10 @@ function FaceIdentificationModal({ cluster, isOpen, onClose, onSubmit, isSubmitt
             </label>
 
             {relationshipChoice === "Other" && (
-              <label style={{ display: "grid", gap: "7px" }}>
-                <span style={{ fontSize: "0.88rem", fontWeight: "600", color: "var(--text-primary)" }}>Custom relationship</span>
+              <label htmlFor="face-custom-relationship" style={{ display: "grid", gap: "6px" }}>
+                <span style={{ fontSize: "0.86rem", fontWeight: "600", color: "var(--text-primary)" }}>Custom relationship</span>
                 <input
+                  id="face-custom-relationship"
                   type="text"
                   value={customRelationship}
                   onChange={(e) => setCustomRelationship(e.target.value)}
@@ -586,42 +641,47 @@ function FaceIdentificationModal({ cluster, isOpen, onClose, onSubmit, isSubmitt
                     width: "100%",
                     border: "1px solid var(--border-color)",
                     background: "var(--bg-tertiary)",
-                    borderRadius: "12px",
-                    padding: "12px 14px",
+                    borderRadius: "10px",
+                    padding: "10px 12px",
                     color: "var(--text-primary)",
                     outline: "none",
+                    fontSize: "0.9rem",
                   }}
                 />
               </label>
             )}
 
-            <label style={{ display: "grid", gap: "7px" }}>
-              <span style={{ fontSize: "0.88rem", fontWeight: "600", color: "var(--text-primary)" }}>Details / Notes</span>
+            <label htmlFor="face-person-notes" style={{ display: "grid", gap: "6px" }}>
+              <span style={{ fontSize: "0.86rem", fontWeight: "600", color: "var(--text-primary)" }}>Details / Notes</span>
               <textarea
+                id="face-person-notes"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Optional notes about this person"
-                rows={4}
+                rows={3}
                 style={{
                   width: "100%",
                   resize: "vertical",
-                  minHeight: "110px",
+                  minHeight: "85px",
                   border: "1px solid var(--border-color)",
                   background: "var(--bg-tertiary)",
-                  borderRadius: "12px",
-                  padding: "12px 14px",
+                  borderRadius: "10px",
+                  padding: "10px 12px",
                   color: "var(--text-primary)",
                   outline: "none",
+                  fontSize: "0.9rem",
                 }}
               />
             </label>
 
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", paddingTop: "4px" }}>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", paddingTop: "6px" }}>
               <button type="button" className="secondary-button compact" onClick={onClose}>
                 Cancel
               </button>
               <button type="submit" className="primary-button compact" disabled={isSubmitting}>
-                {isSubmitting ? "Identifying..." : "Identify"}
+                {isSubmitting
+                  ? (isIdentified ? "Saving..." : "Identifying...")
+                  : (isIdentified ? "Save Changes" : "Identify")}
               </button>
             </div>
           </form>
@@ -943,15 +1003,75 @@ function PeoplePage() {
             }}
           >
             <UserCheck size={15} strokeWidth={2} />
-            <span>Faces (Knowledge Graph)</span>
+            <span>Recognized Faces</span>
           </button>
         </div>
       </div>
 
 
 
-      {/* ── TAB 1: FRIENDS ── */}
       {mainTab === "people" && (
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "center",
+            gap: "8px",
+            marginBottom: "20px",
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setActiveTab("friends")}
+            style={{
+              padding: "7px 16px",
+              borderRadius: "10px",
+              border: activeTab === "friends" ? "1px solid var(--accent-border)" : "1px solid transparent",
+              background: activeTab === "friends" ? "var(--accent-transparent)" : "transparent",
+              color: activeTab === "friends" ? "var(--accent-primary)" : "var(--text-secondary)",
+              fontWeight: "600",
+              fontSize: "0.85rem",
+              cursor: "pointer",
+            }}
+          >
+            Friends ({friends.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("requests")}
+            style={{
+              padding: "7px 16px",
+              borderRadius: "10px",
+              border: activeTab === "requests" ? "1px solid var(--accent-border)" : "1px solid transparent",
+              background: activeTab === "requests" ? "var(--accent-transparent)" : "transparent",
+              color: activeTab === "requests" ? "var(--accent-primary)" : "var(--text-secondary)",
+              fontWeight: "600",
+              fontSize: "0.85rem",
+              cursor: "pointer",
+            }}
+          >
+            Requests {incomingCount > 0 ? `(${incomingCount})` : ""}
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("discover")}
+            style={{
+              padding: "7px 16px",
+              borderRadius: "10px",
+              border: activeTab === "discover" ? "1px solid var(--accent-border)" : "1px solid transparent",
+              background: activeTab === "discover" ? "var(--accent-transparent)" : "transparent",
+              color: activeTab === "discover" ? "var(--accent-primary)" : "var(--text-secondary)",
+              fontWeight: "600",
+              fontSize: "0.85rem",
+              cursor: "pointer",
+            }}
+          >
+            Find People
+          </button>
+        </div>
+      )}
+
+      {/* ── TAB 1: FRIENDS ── */}
+      {mainTab === "people" && activeTab === "friends" && (
         <>
           {friendsError && (
             <div
@@ -964,10 +1084,22 @@ function PeoplePage() {
                 border: "1px solid var(--color-danger-border)",
                 borderRadius: "12px",
                 maxWidth: "var(--container-lg)",
-                margin: "0 auto 16px"
+                margin: "0 auto 16px",
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                gap: "8px",
               }}
             >
-              {friendsError}
+              <span>{friendsError}</span>
+              <button
+                type="button"
+                className="secondary-button compact"
+                onClick={fetchFriends}
+                style={{ fontSize: "0.8rem", padding: "4px 12px" }}
+              >
+                Retry
+              </button>
             </div>
           )}
 
@@ -1070,10 +1202,22 @@ function PeoplePage() {
                 background: "var(--color-danger-bg)",
                 border: "1px solid var(--color-danger-border)",
                 borderRadius: "12px",
-                marginBottom: "20px"
+                marginBottom: "20px",
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                gap: "8px",
               }}
             >
-              {requestsError}
+              <span>{requestsError}</span>
+              <button
+                type="button"
+                className="secondary-button compact"
+                onClick={fetchRequests}
+                style={{ fontSize: "0.8rem", padding: "4px 12px" }}
+              >
+                Retry
+              </button>
             </div>
           )}
 
@@ -1448,10 +1592,10 @@ function PeoplePage() {
               <div>
                 <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
                   <Sparkles size={18} style={{ color: "var(--accent-primary)" }} />
-                  <h3 style={{ margin: 0, color: "var(--text-primary)", fontSize: "1.15rem" }}>Knowledge Graph Face Nodes</h3>
+                  <h3 style={{ margin: 0, color: "var(--text-primary)", fontSize: "1.15rem" }}>Recognized Faces</h3>
                 </div>
                 <p style={{ margin: 0, color: "var(--text-secondary)", fontSize: "0.9rem" }}>
-                  AI-detected faces from your memory photos. Identify them and specify their relationship (e.g. Sister, Friend) to power entity queries in your Knowledge Graph.
+                  AI-detected faces from your memory photos. Identify them and specify their relationship (e.g. Sister, Friend) to help MemoryWeaver organize your moments and stories.
                 </p>
               </div>
               <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center" }}>
@@ -1501,9 +1645,21 @@ function PeoplePage() {
                 border: "1px solid var(--color-danger-border)",
                 borderRadius: "12px",
                 marginBottom: "16px",
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                gap: "8px",
               }}
             >
-              We couldn&apos;t load face data right now. {facesError}
+              <span>We couldn&apos;t load face data right now. {facesError}</span>
+              <button
+                type="button"
+                className="secondary-button compact"
+                onClick={loadFaces}
+                style={{ fontSize: "0.8rem", padding: "4px 12px" }}
+              >
+                Retry
+              </button>
             </div>
           )}
 
@@ -1741,7 +1897,25 @@ function PeoplePage() {
                         setSelectedCluster(nextCluster);
                         setIdentifyError("");
                       }}
-                      onOpenPerson={(personKey) => navigate(`/people/${personKey}`)}
+                      onOpenPerson={(personKey) => {
+                        const representative = cluster.representativeFace || {};
+                        navigate(`/people/${personKey}`, {
+                          state: {
+                            personData: {
+                              key: personKey,
+                              id: personKey,
+                              name: cluster.personName,
+                              relation: cluster.relationship,
+                              bio: cluster.notes,
+                              avatar: representative.thumbnailUrl || representative.url || "",
+                              sharedMemories: cluster.memoryIds || [],
+                              sharedMemoriesCount: cluster.memoryCount || 0,
+                              photosCount: cluster.faceCount || 0,
+                              faceCount: cluster.faceCount || 0,
+                            },
+                          },
+                        });
+                      }}
                       onIgnore={handleIgnoreCluster}
                       onUnignore={handleUnignoreCluster}
                     />

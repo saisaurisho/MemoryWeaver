@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { createPortal } from "react-dom";
-import { Camera, Heart, MoreVertical, Users, Sparkles, FileImage, Video, Music, FileText, Archive, Play } from "lucide-react";
+import { Camera, Heart, MoreVertical, Users, Sparkles, FileImage, Video, Music, FileText, Archive, Play, Share2, ExternalLink } from "lucide-react";
+import { useToast } from "../../context/ToastContext";
 import { getMediaKind, getMediaTypeLabel, normalizeMemoryRecord, selectMemoryCoverMedia, getVideoPosterUrl } from "../../utils/media";
 
 const getMediaTypeIcon = (media) => {
@@ -16,6 +17,7 @@ const getMediaTypeIcon = (media) => {
 
 function MemoryCard({ memory, layout = "grid", presentation = "default", isMultiSelectActive = false, isSelected = false, onSelectToggle, onFavoriteToggle }) {
   const navigate = useNavigate();
+  const { info } = useToast();
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [dropdownPosition, setDropdownPosition] = useState({ top: 0, right: 0 });
   const [imageLoaded, setImageLoaded] = useState(false);
@@ -557,14 +559,81 @@ function MemoryCard({ memory, layout = "grid", presentation = "default", isMulti
                     }}
                     onClick={(e) => e.stopPropagation()}
                   >
-                    {["Open Memory", "Edit", "Change Cover", "Share", "Archive", "Delete"].map((action) => (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMoreMenu(false);
+                        navigate(`/memories/${memory.id}`);
+                      }}
+                      style={{
+                        width: "100%",
+                        padding: "8px 12px",
+                        background: "none",
+                        border: "none",
+                        borderRadius: "6px",
+                        color: "var(--text-secondary)",
+                        fontSize: "0.85rem",
+                        cursor: "pointer",
+                        textAlign: "left",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "8px",
+                        transition: "all 0.2s ease",
+                      }}
+                      onMouseOver={(e) => {
+                        e.currentTarget.style.background = "var(--bg-tertiary)";
+                        e.currentTarget.style.color = "var(--text-primary)";
+                      }}
+                      onMouseOut={(e) => {
+                        e.currentTarget.style.background = "transparent";
+                        e.currentTarget.style.color = "var(--text-secondary)";
+                      }}
+                    >
+                      <ExternalLink size={14} /> Open Memory
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMoreMenu(false);
+                        const url = `${window.location.origin}/memories/${memory.id}`;
+                        navigator.clipboard?.writeText(url).then(() => {
+                          info("Memory link copied to clipboard");
+                        }).catch(() => {
+                          info("Memory link copied");
+                        });
+                      }}
+                      style={{
+                        width: "100%",
+                        padding: "8px 12px",
+                        background: "none",
+                        border: "none",
+                        borderRadius: "6px",
+                        color: "var(--text-secondary)",
+                        fontSize: "0.85rem",
+                        cursor: "pointer",
+                        textAlign: "left",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "8px",
+                        transition: "all 0.2s ease",
+                      }}
+                      onMouseOver={(e) => {
+                        e.currentTarget.style.background = "var(--bg-tertiary)";
+                        e.currentTarget.style.color = "var(--text-primary)";
+                      }}
+                      onMouseOut={(e) => {
+                        e.currentTarget.style.background = "transparent";
+                        e.currentTarget.style.color = "var(--text-secondary)";
+                      }}
+                    >
+                      <Share2 size={14} /> Copy Link
+                    </button>
+                    {onFavoriteToggle && (
                       <button
-                        key={action}
+                        type="button"
                         onClick={() => {
                           setShowMoreMenu(false);
-                          if (action === "Open Memory") {
-                            navigate(`/memories/${memory.id}`);
-                          }
+                          onFavoriteToggle(memory.id);
                         }}
                         style={{
                           width: "100%",
@@ -576,6 +645,9 @@ function MemoryCard({ memory, layout = "grid", presentation = "default", isMulti
                           fontSize: "0.85rem",
                           cursor: "pointer",
                           textAlign: "left",
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "8px",
                           transition: "all 0.2s ease",
                         }}
                         onMouseOver={(e) => {
@@ -587,9 +659,10 @@ function MemoryCard({ memory, layout = "grid", presentation = "default", isMulti
                           e.currentTarget.style.color = "var(--text-secondary)";
                         }}
                       >
-                        {action}
+                        <Heart size={14} fill={memory.favorite ? "#ef4444" : "none"} color={memory.favorite ? "#ef4444" : "currentColor"} />
+                        {memory.favorite ? "Unfavorite" : "Favorite"}
                       </button>
-                    ))}
+                    )}
                   </div>,
                   document.body
                 )}

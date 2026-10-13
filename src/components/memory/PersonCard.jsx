@@ -6,7 +6,9 @@ function PersonCard({ person }) {
   const navigate = useNavigate();
 
   const handleCardClick = () => {
-    navigate(`/people/${person.id || person._id || person.key}`);
+    navigate(`/people/${person.id || person._id || person.key}`, {
+      state: { personData: person },
+    });
   };
 
   const defaultAvatar = getDefaultAvatar(person.name);

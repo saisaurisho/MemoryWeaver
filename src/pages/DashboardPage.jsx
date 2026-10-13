@@ -43,7 +43,7 @@ const deleteDraftFiles = async (fileIds) => {
 function DashboardPage() {
   const navigate = useNavigate();
   const { filterMemory, activeMemSpace, resolvedActiveMemSpaceId, initState } = useMemSpace();
-  const { success } = useToast();
+  const { success, error, info } = useToast();
   const [memories, setMemories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [apiError, setApiError] = useState(null);
@@ -112,6 +112,18 @@ function DashboardPage() {
       try {
         setLoading(true);
         setApiError(null);
+        // Document progress is secondary to memory cards. Start it alongside
+        // the primary request so it never adds a sequential wait to the page.
+        const documentsRequest = documentsAPI.list(resolvedActiveMemSpaceId)
+          .then((docData) => {
+            if (!cancelled && Array.isArray(docData)) {
+              setInProgressDocuments(docData.filter((d) => ["uploaded", "processing"].includes(d.status)));
+            }
+          })
+          .catch(() => {
+            // Documents are optional on the dashboard.
+          });
+
         const data = await memoriesAPI.list(resolvedActiveMemSpaceId);
         if (cancelled) return;
         const normalized = data.map((m) => ({ ...m, id: m._id }));
@@ -120,15 +132,7 @@ function DashboardPage() {
         const inProgressMemories = filtered.filter(m => !isMemoryReady(m));
         setMemories(readyMemories);
         setBackendInProgress(inProgressMemories);
-
-        try {
-          const docData = await documentsAPI.list(resolvedActiveMemSpaceId);
-          if (!cancelled && Array.isArray(docData)) {
-            setInProgressDocuments(docData.filter(d => ["uploaded", "processing"].includes(d.status)));
-          }
-        } catch {
-          // Documents optional fallback
-        }
+        void documentsRequest;
       } catch (err) {
         if (cancelled) return;
         console.error("Failed to fetch memories for dashboard", err);
@@ -422,7 +426,6 @@ function DashboardPage() {
             <section className="dashboard-hero" style={{
               position: "relative",
               minHeight: "380px",
-              maxHeight: "430px",
               borderRadius: "24px",
               overflow: "hidden",
               marginBottom: "30px",
@@ -458,16 +461,7 @@ function DashboardPage() {
               }} />
 
               {/* Content */}
-              <div style={{
-                position: "relative",
-                zIndex: 4,
-                display: "grid",
-                gridTemplateColumns: "1fr 380px",
-                gap: "40px",
-                padding: "48px 56px",
-                height: "100%",
-                alignItems: "center"
-              }}>
+              <div className="dashboard-hero-content">
                 {/* Left Side */}
                 <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
                   {/* Eyebrow */}
@@ -842,7 +836,7 @@ function DashboardPage() {
                       { key: "processing", label: "Processing" },
                       { key: "ai_analysis", label: "AI Analysis" },
                       { key: "memory_creation", label: "Memory Creation" },
-                      { key: "rag_indexing", label: "RAG Indexing" },
+                      { key: "rag_indexing", label: "Indexing Content" },
                       { key: "completed", label: "Completed" },
                     ];
 
@@ -863,9 +857,9 @@ function DashboardPage() {
                         key={item.id}
                         onClick={() => {
                           if (item.status === "Failed") {
-                            success("This memory failed to process: " + (item.pipelineProgress?.message || item.processingError || "Unknown error"));
+                            error("This memory could not be processed: " + (item.pipelineProgress?.message || item.processingError || "Please try re-uploading."));
                           } else {
-                            success(`Memory "${item.title}" is processing: ${item.pipelineProgress?.message || item.status || "Processing"}...`);
+                            info(`Memory "${item.title}" is processing: ${item.pipelineProgress?.message || item.status || "Processing"}...`);
                           }
                         }}
                         style={{
@@ -1028,10 +1022,10 @@ function DashboardPage() {
                   {inProgressDocuments.map((doc) => {
                     const docStages = [
                       { key: "uploading", label: "Uploading" },
-                      { key: "extraction_ocr", label: "Extraction / OCR" },
-                      { key: "chunking", label: "Chunking" },
-                      { key: "embedding", label: "Embedding" },
-                      { key: "rag_indexing", label: "RAG Indexing" },
+                      { key: "extraction_ocr", label: "Extracting Content" },
+                      { key: "chunking", label: "Analyzing Content" },
+                      { key: "embedding", label: "Connecting Moments" },
+                      { key: "rag_indexing", label: "Indexing Content" },
                       { key: "ready", label: "Ready" },
                     ];
 
@@ -1059,7 +1053,15 @@ function DashboardPage() {
                     return (
                       <div
                         key={doc._id || doc.id}
-                        onClick={() => success(`Document "${doc.name}" status: ${doc.status}`)}
+                        onClick={() => {
+                          if (doc.status === "failed") {
+                            error(`Document "${doc.name}" failed: ${doc.processingError || "Please try re-uploading."}`);
+                          } else if (doc.status === "ready") {
+                            info(`Document "${doc.name}" is ready.`);
+                          } else {
+                            info(`Document "${doc.name}" is currently processing...`);
+                          }
+                        }}
                         style={{
                           display: "flex",
                           alignItems: "center",
@@ -1664,7 +1666,7 @@ function DashboardPage() {
                     }
                   } catch (err) {
                     console.error("Failed to delete item:", err);
-                    alert("Failed to delete item: " + err.message);
+                    error("Failed to delete item: " + (err.message || "Please try again."));
                   } finally {
                     setDeleteDialogOpen(false);
                     setDraftToDelete(null);

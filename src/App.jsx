@@ -1,20 +1,22 @@
 import { Routes, Route } from "react-router-dom";
 import { useEffect, lazy, Suspense } from "react";
+import { AuthProvider, useAuth } from "./context/AuthContext";
+import { loadPrimaryRoute, preloadLikelyAuthenticatedRoutes, preloadRoute } from "./utils/routePreload";
 
-// Lazy-loaded route components for fast startup & code splitting
+// Keep the unauthenticated entry points and less common pages split out.
 const LandingPage = lazy(() => import("./pages/LandingPage"));
 const LoginPage = lazy(() => import("./pages/LoginPage"));
 const SignupPage = lazy(() => import("./pages/SignupPage"));
 const ForgotPasswordPage = lazy(() => import("./pages/ForgotPasswordPage"));
-const DashboardPage = lazy(() => import("./pages/DashboardPage"));
-const MemoriesPage = lazy(() => import("./pages/MemoriesPage"));
+const DashboardPage = lazy(() => loadPrimaryRoute("dashboard"));
+const MemoriesPage = lazy(() => loadPrimaryRoute("memories"));
 const MemoryDetailPage = lazy(() => import("./pages/MemoryDetailPage"));
 const TimelinePage = lazy(() => import("./pages/TimelinePage"));
-const PeoplePage = lazy(() => import("./pages/PeoplePage"));
+const PeoplePage = lazy(() => loadPrimaryRoute("people"));
 const PersonDetailPage = lazy(() => import("./pages/PersonDetailPage"));
 const PlacesPage = lazy(() => import("./pages/PlacesPage"));
 const PlaceDetailPage = lazy(() => import("./pages/PlaceDetailPage"));
-const AskMemoryWeaverPage = lazy(() => import("./pages/AskMemoryWeaverPage"));
+const AskMemoryWeaverPage = lazy(() => loadPrimaryRoute("ask"));
 const JournalsPage = lazy(() => import("./pages/JournalsPage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
@@ -22,7 +24,6 @@ const NotificationsPage = lazy(() => import("./pages/NotificationsPage"));
 const OnboardingPage = lazy(() => import("./pages/OnboardingPage"));
 
 import PublicRoute from "./components/PublicRoute";
-import { AuthProvider } from "./context/AuthContext";
 import { MemSpaceProvider } from "./context/MemSpaceContext";
 import { ToastProvider } from "./context/ToastContext";
 import ProtectedRoute from "./components/common/ProtectedRoute";
@@ -86,6 +87,41 @@ function PageFallbackLoader() {
   );
 }
 
+function AuthenticatedRoutePrefetcher() {
+  const { isAuthenticated, isInitializing } = useAuth();
+
+  useEffect(() => {
+    if (!isAuthenticated || isInitializing) return undefined;
+
+    // Warm the destination used immediately after sign-in. Defer the three
+    // likely next destinations until the browser has spare time.
+    preloadRoute("/dashboard");
+
+    let idleHandle;
+    let timeoutHandle;
+    let cancelled = false;
+    const prefetchLikelyRoutes = () => {
+      if (!cancelled) preloadLikelyAuthenticatedRoutes();
+    };
+
+    if (typeof window.requestIdleCallback === "function") {
+      idleHandle = window.requestIdleCallback(prefetchLikelyRoutes, { timeout: 1500 });
+    } else {
+      timeoutHandle = window.setTimeout(prefetchLikelyRoutes, 300);
+    }
+
+    return () => {
+      cancelled = true;
+      if (idleHandle !== undefined && typeof window.cancelIdleCallback === "function") {
+        window.cancelIdleCallback(idleHandle);
+      }
+      if (timeoutHandle !== undefined) window.clearTimeout(timeoutHandle);
+    };
+  }, [isAuthenticated, isInitializing]);
+
+  return null;
+}
+
 function App() {
   // Ensure theme is applied on component mount (handles refresh case)
   useEffect(() => {
@@ -98,6 +134,7 @@ function App() {
     <ErrorBoundary>
       <ToastProvider>
         <AuthProvider>
+          <AuthenticatedRoutePrefetcher />
           <MemSpaceProvider>
             <Suspense fallback={<PageFallbackLoader />}>
               <Routes>

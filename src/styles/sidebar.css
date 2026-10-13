@@ -1,5 +1,5 @@
 /* =========================================================
-   MEMORYWEAVER — SIDEBAR
+   MEMORYWEAVER â€” SIDEBAR
    Dashboard sidebar navigation and layout grid.
    ========================================================= */
 
@@ -214,7 +214,7 @@
   transform: translateX(2px);
 }
 
-/* ─── Sidebar Chat History Section ─── */
+/* â”€â”€â”€ Sidebar Chat History Section â”€â”€â”€ */
 .sidebar-history-section {
   flex: 1;
   min-height: 0;
@@ -365,20 +365,22 @@
   background: rgba(239, 68, 68, 0.1);
 }
 
-/* ─── Responsive sidebar ─── */
+/* â”€â”€â”€ Responsive sidebar â”€â”€â”€ */
 @media (max-width: 1024px) {
   .dashboard-layout { grid-template-columns: 80px 1fr; }
-  .dashboard-sidebar { width: 80px; min-width: 80px; flex-basis: 80px; padding: 24px 8px 0; }
+  .dashboard-sidebar { width: 80px; min-width: 80px; flex-basis: 80px; padding: 24px 8px 0; overflow-x: hidden; }
   .sidebar-profile-trigger { justify-content: center; padding: 12px 8px; }
   .sidebar-profile-info,
   .sidebar-profile-chevron { display: none; }
+  .dashboard-logo-container { padding: 0 !important; margin: 0 !important; width: 100%; display: flex; justify-content: center; }
   .dashboard-logo { justify-content: center; padding: 0; font-size: 0; }
   .dashboard-logo-icon { font-size: var(--text-xl); }
   .dashboard-nav-label { display: none; }
   .dashboard-nav-item { justify-content: center; padding: 0; font-size: 0; }
   .dashboard-nav-icon { width: auto; font-size: 1.1rem; }
-  .memspace-pill-card { margin: 0 8px; }
-  .memspace-dropdown-menu { left: 8px; right: 8px; }
+  .memspace-header-container,
+  .memspace-section,
+  .sidebar-history-section { display: none !important; }
 
   /* Ask MemoryWeaver tablet/mobile icon-only treatment */
   .dashboard-nav-item.ask-memoryweaver-item .dashboard-nav-icon span {
@@ -396,28 +398,38 @@
     top: auto;
     bottom: 0;
     left: 0;
+    right: 0;
     z-index: var(--z-sticky);
-    padding: 8px 12px;
+    padding: 8px 10px;
     flex-direction: row;
     align-items: center;
     border-right: none;
     border-top: var(--border-thin) solid rgba(255, 255, 255, 0.07);
+    overflow: hidden;
+    box-sizing: border-box !important;
   }
   .dashboard-logo,
-  .dashboard-sidebar-bottom { display: none; }
-  .dashboard-nav { width: 100%; margin: 0; flex-direction: row; justify-content: space-around; gap: var(--space-1); }
-  .dashboard-nav-item { width: 50px; height: 48px; }
+  .dashboard-logo-container,
+  .dashboard-sidebar-bottom,
+  .memspace-header-container,
+  .memspace-section,
+  .sidebar-history-section { display: none !important; }
+  .dashboard-nav-container { width: 100%; max-width: 100%; padding: 0 !important; box-sizing: border-box !important; display: flex; justify-content: center; }
+  .dashboard-nav { width: 100%; max-width: 100%; margin: 0; padding: 0; flex-direction: row; justify-content: space-around; gap: 2px; box-sizing: border-box !important; }
+  .dashboard-nav-item { width: 44px; height: 44px; min-width: 38px; padding: 0; justify-content: center; box-sizing: border-box !important; }
+  .dashboard-nav-icon { width: auto; font-size: 1.15rem; display: flex; align-items: center; justify-content: center; }
   .dashboard-main { padding-bottom: 80px; }
 
   /* Ask MemoryWeaver mobile - distinctive icon container */
   .dashboard-nav-item.ask-memoryweaver-item .dashboard-nav-icon span {
-    width: 36px;
-    height: 36px;
-    border-radius: 10px;
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
   }
 }
 
 @media (max-width: 480px) {
-  .dashboard-nav-item { width: 44px; height: 44px; }
-  .dashboard-sidebar { padding: 6px 8px; }
+  .dashboard-nav-item { width: 40px; height: 42px; min-width: 34px; }
+  .dashboard-sidebar { padding: 4px 6px; height: 60px; box-sizing: border-box !important; }
+  .dashboard-main { padding-bottom: 72px; }
 }

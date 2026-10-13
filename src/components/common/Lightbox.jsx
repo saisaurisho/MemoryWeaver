@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useRef, useCallback } from "react";
 import { X, Trash2, ChevronLeft, ChevronRight, Music, FileText, Archive, AlertCircle, ZoomIn, ZoomOut, RotateCw, Download, Maximize2, Info, Play, Pause, Volume2, VolumeX, RefreshCw, Eye } from "lucide-react";
 import { memoriesAPI } from "../../services/api";
+import { useToast } from "../../context/ToastContext";
 import { getMediaKind, getMediaTypeLabel, getVideoPosterUrl } from "../../utils/media";
 
 function Lightbox({
@@ -20,6 +21,7 @@ function Lightbox({
   aiMetadataMap = {},
   onOpenDocumentPreview,
 }) {
+  const { error: toastError } = useToast();
   const [deleting, setDeleting] = useState(false);
   const [mediaError, setMediaError] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -309,7 +311,7 @@ function Lightbox({
       onDeleted?.(item.id);
     } catch (err) {
       console.error(err);
-      alert(err.message || "Failed to delete media");
+      toastError(err.message || "Failed to delete media. Please try again.");
       setDeleting(false);
     }
   };

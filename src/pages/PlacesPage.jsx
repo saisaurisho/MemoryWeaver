@@ -1,5 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
+import { AlertCircle, RefreshCw } from "lucide-react";
 import AppLayout from "../components/layout/AppLayout";
 import PlaceCard from "../components/memory/PlaceCard";
 import { useMemSpace } from "../context/MemSpaceContext";
@@ -90,31 +91,35 @@ function PlacesPage() {
   const [places, setPlaces] = useState([]);
   const [memories, setMemories] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [placesError, setPlacesError] = useState(null);
+
+  const fetchData = useCallback(async () => {
+    if (!activeMemSpaceId) {
+      setIsLoading(false);
+      return;
+    }
+
+    setIsLoading(true);
+    setPlacesError(null);
+    try {
+      const [placesData, memoriesData] = await Promise.all([
+        placesAPI.list(activeMemSpaceId),
+        memoriesAPI.list(activeMemSpaceId)
+      ]);
+      setPlaces(placesData.map((p) => ({ ...p, id: p.key || p._id })));
+      setMemories(memoriesData.map((m) => ({ ...m, id: m._id })));
+    } catch (err) {
+      setPlaces([]);
+      setMemories([]);
+      setPlacesError(err?.message || "Failed to load places. Please check your connection.");
+    } finally {
+      setIsLoading(false);
+    }
+  }, [activeMemSpaceId]);
 
   useEffect(() => {
-    const fetchData = async () => {
-      if (!activeMemSpaceId) {
-        setIsLoading(false);
-        return;
-      }
-
-      setIsLoading(true);
-      try {
-        const [placesData, memoriesData] = await Promise.all([
-          placesAPI.list(activeMemSpaceId),
-          memoriesAPI.list(activeMemSpaceId)
-        ]);
-        setPlaces(placesData.map((p) => ({ ...p, id: p.key || p._id })));
-        setMemories(memoriesData.map((m) => ({ ...m, id: m._id })));
-      } catch {
-        setPlaces([]);
-        setMemories([]);
-      } finally {
-        setIsLoading(false);
-      }
-    };
     fetchData();
-  }, [activeMemSpaceId]);
+  }, [fetchData]);
 
   const activeMemories = memories.filter(filterMemory);
   
@@ -257,6 +262,43 @@ function PlacesPage() {
           }}></div>
           <p style={{ margin: 0 }}>Loading places...</p>
         </div>
+      ) : placesError ? (
+        <div style={{
+          background: "var(--bg-card)",
+          border: "1px solid var(--border-color)",
+          borderRadius: "16px",
+          padding: "48px 32px",
+          textAlign: "center",
+          maxWidth: "560px",
+          margin: "0 auto",
+        }}>
+          <div style={{
+            width: "56px",
+            height: "56px",
+            borderRadius: "50%",
+            background: "rgba(239, 68, 68, 0.12)",
+            color: "var(--color-danger, #ef4444)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            margin: "0 auto 16px",
+          }}>
+            <AlertCircle size={28} />
+          </div>
+          <h3 style={{ fontSize: "1.1rem", fontWeight: "600", color: "var(--text-primary)", margin: "0 0 8px" }}>
+            Unable to Load Places
+          </h3>
+          <p style={{ fontSize: "0.9rem", color: "var(--text-secondary)", margin: "0 0 20px" }}>
+            {placesError}
+          </p>
+          <button
+            onClick={fetchData}
+            className="primary-button"
+            style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}
+          >
+            <RefreshCw size={15} /> Try Again
+          </button>
+        </div>
       ) : filteredPlaces.length === 0 ? (
         <div style={{ 
           background: "var(--bg-card)", 
@@ -308,11 +350,16 @@ function PlacesPage() {
                 Browse Memories
               </button>
               <button 
+                type="button"
                 className="primary-button compact" 
-                onClick={() => navigate("/ask-memory-weaver")}
+                onClick={() => {
+                  const addBtn = document.querySelector('.add-memory-button');
+                  if (addBtn) addBtn.click();
+                  else navigate('/memories');
+                }}
                 style={{ padding: "8px 16px" }}
               >
-                Import Photos
+                Add Memory
               </button>
             </div>
           </div>

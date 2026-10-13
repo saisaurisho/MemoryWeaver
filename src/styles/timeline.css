@@ -181,10 +181,25 @@
 @media (max-width: 600px) {
   .timeline-rail { padding-left: 44px; }
   .timeline-rail::before { left: 16px; }
-  .timeline-event-card { gap: 14px; }
+  .timeline-event-card {
+    flex-direction: column !important;
+    gap: 14px !important;
+    padding: 16px 14px !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+  }
+  .timeline-event-card img {
+    width: 100% !important;
+    height: 160px !important;
+    max-width: 100% !important;
+  }
+  .timeline-card-wrapper {
+    min-width: 0 !important;
+  }
   .event-content { padding: 16px; }
   .event-media-grid { grid-template-columns: 1fr; }
-  .timeline-event-date-label { display: none; }
+  .timeline-event-date-label,
+  .timeline-month-label { display: none; }
   .timeline-year-strip { gap: var(--space-1); }
   .timeline-year-btn { height: 30px; padding: 0 12px; font-size: var(--text-xs); }
 }

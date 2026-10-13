@@ -1150,6 +1150,7 @@ function ProfilePage() {
                     />
                     <button
                       type="button"
+                      aria-label={showEmailPassword ? "Hide password" : "Show password"}
                       onClick={() => setShowEmailPassword(!showEmailPassword)}
                       style={{
                         position: "absolute",

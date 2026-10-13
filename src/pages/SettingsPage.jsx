@@ -217,7 +217,9 @@ function SettingsPage() {
               padding: "12px", 
               background: "var(--bg-tertiary)", 
               borderRadius: "8px",
-              border: "1px solid var(--border-color)"
+              border: "1px solid var(--border-color)",
+              flexWrap: "wrap",
+              gap: "10px"
             }}>
               <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
                 <div style={{ 
@@ -252,7 +254,9 @@ function SettingsPage() {
               padding: "12px", 
               background: "var(--bg-tertiary)", 
               borderRadius: "8px",
-              border: "1px solid var(--border-color)"
+              border: "1px solid var(--border-color)",
+              flexWrap: "wrap",
+              gap: "10px"
             }}>
               <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
                 <div style={{ 
@@ -292,7 +296,9 @@ function SettingsPage() {
               padding: "12px", 
               background: "var(--bg-tertiary)", 
               borderRadius: "8px",
-              border: "1px solid var(--border-color)"
+              border: "1px solid var(--border-color)",
+              flexWrap: "wrap",
+              gap: "10px"
             }}>
               <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
                 <div style={{ 
@@ -433,6 +439,7 @@ function SettingsPage() {
                   />
                   <button
                     type="button"
+                    aria-label={showCurrentPassword ? "Hide current password" : "Show current password"}
                     onClick={() => setShowCurrentPassword(!showCurrentPassword)}
                     style={{
                       position: "absolute",
@@ -473,6 +480,7 @@ function SettingsPage() {
                   />
                   <button
                     type="button"
+                    aria-label={showNewPassword ? "Hide new password" : "Show new password"}
                     onClick={() => setShowNewPassword(!showNewPassword)}
                     style={{
                       position: "absolute",
@@ -513,6 +521,7 @@ function SettingsPage() {
                   />
                   <button
                     type="button"
+                    aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
                     onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                     style={{
                       position: "absolute",

@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, lazy, Suspense } from "react";
 import { useParams, useNavigate, Link, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Sparkles, Clock3, UsersRound, Image, Trash2, Lock, Loader2, X, Upload, AlertCircle, Check, Info, Plus, MapPin, ShieldOff, FileImage, Video, Music, FileText, Archive, Play, Eye } from "lucide-react";
+import { ArrowLeft, Sparkles, Clock3, UsersRound, Image, Trash2, Lock, Loader2, X, Upload, AlertCircle, Check, Info, Plus, MapPin, ShieldOff, FileImage, Video, Music, FileText, Archive, Play, Eye, RefreshCw } from "lucide-react";
 import AppLayout from "../components/layout/AppLayout";
 import TimelineEvent from "../components/memory/TimelineEvent";
 import Lightbox from "../components/common/Lightbox";
@@ -10,8 +10,9 @@ import { useMemSpace } from "../context/MemSpaceContext";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import DocumentImportModal from "../components/documents/DocumentImportModal";
-import DocumentPreviewModal from "../components/documents/DocumentPreviewModal";
 import { formatFileSize, getDocumentStatus } from "../utils/documents";
+
+const DocumentPreviewModal = lazy(() => import("../components/documents/DocumentPreviewModal"));
 import {
   getMediaKind,
   getMediaTypeLabel,
@@ -102,7 +103,7 @@ function MemoryDetailPage() {
       );
       setShowVideoModal(false);
       setVideoPrompt("");
-      success(`🎬 Video journal task dispatched to video_journal_generation queue! (Task ID: ${res.taskId?.slice(0, 8)}...)`);
+      success("🎬 Your video journal is being created. You can track progress in Journals.");
     } catch (err) {
       toastError(err.message || "Failed to dispatch video journal task");
     } finally {
@@ -118,7 +119,13 @@ function MemoryDetailPage() {
     const documentId = searchParams.get("document");
     const status = documentDetail?.status;
     if (!documentId || !["uploaded", "processing"].includes(status)) return undefined;
+    let pollCount = 0;
     const interval = setInterval(async () => {
+      pollCount++;
+      if (pollCount > 60) {
+        clearInterval(interval);
+        return;
+      }
       try {
         setDocumentDetail(await documentsAPI.get(documentId, activeMemSpaceId || memory?.memSpaceId));
       } catch (documentError) {
@@ -201,7 +208,7 @@ function MemoryDetailPage() {
 
       } catch (err) {
         console.error("Failed to fetch memory detail", err);
-        setAccessError(err.status === 403 ? "restricted" : "not-found");
+        setAccessError(err.status === 403 ? "restricted" : err.status === 404 ? "not-found" : "error");
       } finally {
         setLoading(false);
       }
@@ -311,20 +318,36 @@ function MemoryDetailPage() {
 
   if (!memory) {
     const isRestricted = accessError === "restricted";
+    const isError = accessError === "error";
     return (
-      <AppLayout title={isRestricted ? "Access Restricted" : "Not Found"} subtitle="YOUR MEMORY DETAILS">
+      <AppLayout title={isRestricted ? "Access Restricted" : isError ? "Unable to Load Memory" : "Not Found"} subtitle="YOUR MEMORY DETAILS">
         <div style={{ textAlign: "center", padding: "50px" }}>
           {isRestricted ? (
             <Lock size={28} style={{ marginBottom: "12px", color: "var(--text-muted)" }} />
+          ) : isError ? (
+            <AlertCircle size={28} style={{ marginBottom: "12px", color: "var(--color-danger, #ef4444)" }} />
           ) : null}
           <p style={{ color: "var(--text-secondary)", marginBottom: "20px" }}>
             {isRestricted
               ? "You don't have permission to view this memory."
+              : isError
+              ? "There was a problem loading this memory. Please check your connection and try again."
               : "Memory could not be found."}
           </p>
-          <Link to="/memories" className="primary-button" style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
-            <ArrowLeft size={16} /> Back to Memories
-          </Link>
+          <div style={{ display: "inline-flex", gap: "12px", flexWrap: "wrap", justifyContent: "center" }}>
+            {isError && (
+              <button
+                onClick={() => window.location.reload()}
+                className="secondary-button"
+                style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
+              >
+                <RefreshCw size={15} /> Try Again
+              </button>
+            )}
+            <Link to="/memories" className="primary-button" style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+              <ArrowLeft size={16} /> Back to Memories
+            </Link>
+          </div>
         </div>
       </AppLayout>
     );
@@ -918,20 +941,22 @@ function MemoryDetailPage() {
       />
 
       {previewDocumentId && (
-        <DocumentPreviewModal
-          documentId={previewDocumentId}
-          memSpaceId={memory?.memSpaceId}
-          initialDocument={previewInitialDoc}
-          onClose={() => {
-            setPreviewDocumentId(null);
-            setPreviewInitialDoc(null);
-            if (searchParams.get("document")) {
-              const nextParams = new URLSearchParams(searchParams);
-              nextParams.delete("document");
-              navigate({ search: nextParams.toString() }, { replace: true });
-            }
-          }}
-        />
+        <Suspense fallback={null}>
+          <DocumentPreviewModal
+            documentId={previewDocumentId}
+            memSpaceId={memory?.memSpaceId}
+            initialDocument={previewInitialDoc}
+            onClose={() => {
+              setPreviewDocumentId(null);
+              setPreviewInitialDoc(null);
+              if (searchParams.get("document")) {
+                const nextParams = new URLSearchParams(searchParams);
+                nextParams.delete("document");
+                navigate({ search: nextParams.toString() }, { replace: true });
+              }
+            }}
+          />
+        </Suspense>
       )}
 
       {showAccessModal && (
@@ -1064,7 +1089,7 @@ function MemoryDetailPage() {
                 </div>
               </div>
               <p style={{ margin: "8px 0 0", fontSize: "0.88rem", color: "var(--text-secondary)", lineHeight: "1.45" }}>
-                Enter a prompt describing how you want your video journal created. AI will refine your prompt, run hybrid Knowledge Graph &amp; vector retrieval, and compile motion-animated video scenes.
+                Enter a prompt describing how you want your video journal created. MemoryWeaver AI will connect your moments, select matching photos and videos, and weave them into a cinematic memory video.
               </p>
             </div>
 

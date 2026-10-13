@@ -1,9 +1,9 @@
 /* =========================================================
-   MEMORYWEAVER — DASHBOARD
+   MEMORYWEAVER â€” DASHBOARD
    Main content area, topbar, overview, panels, search modal.
    ========================================================= */
 
-/* ─── Main area ─── */
+/* â”€â”€â”€ Main area â”€â”€â”€ */
 .dashboard-main {
   min-width: 0;
   height: 100%;
@@ -15,7 +15,7 @@
   animation: pageFadeIn 0.3s ease;
 }
 
-/* ─── Topbar ─── */
+/* â”€â”€â”€ Topbar â”€â”€â”€ */
 .dashboard-search-button {
   width: auto;
   min-width: 200px;
@@ -89,7 +89,7 @@
   color: var(--text-secondary);
 }
 
-/* ─── Overview ─── */
+/* â”€â”€â”€ Overview â”€â”€â”€ */
 .dashboard-overview {
   max-width: var(--container-lg);
   margin: clamp(32px, 3vw, 46px) auto 0;
@@ -98,7 +98,7 @@
 .overview-heading h2 { font-size: var(--text-xl); font-weight: 550; color: var(--text-primary); }
 .overview-heading p  { margin-top: var(--space-2); font-size: var(--text-xs); color: var(--text-secondary); }
 
-/* ─── Stats ─── */
+/* â”€â”€â”€ Stats â”€â”€â”€ */
 .memory-stats {
   margin-top: var(--space-6);
   display: grid;
@@ -133,7 +133,7 @@
 .memory-stat-card span   { font-size: var(--text-xs); color: #6e6e78; }
 .memory-stat-card strong { font-size: var(--text-2xl); font-weight: 600; color: #dcdce2; }
 
-/* ─── Content grid ─── */
+/* â”€â”€â”€ Content grid â”€â”€â”€ */
 .dashboard-content-grid {
   max-width: var(--container-lg);
   margin: 20px auto 0;
@@ -154,7 +154,7 @@
 .panel-heading h3 { font-size: var(--text-base); font-weight: 550; color: #d4d4da; }
 .panel-heading p  { margin-top: var(--space-2); font-size: var(--text-xs); color: #60606b; }
 
-/* ─── Empty memory state ─── */
+/* â”€â”€â”€ Empty memory state â”€â”€â”€ */
 .empty-memory-state {
   min-height: 290px;
   display: flex;
@@ -176,7 +176,7 @@
 .empty-memory-state h4 { font-size: var(--text-base); font-weight: 500; color: #bdbdc5; }
 .empty-memory-state p  { max-width: 350px; margin-top: 9px; font-size: var(--text-xs); line-height: 1.65; color: #60606a; }
 
-/* ─── Source list in dashboard panel ─── */
+/* â”€â”€â”€ Source list in dashboard panel â”€â”€â”€ */
 .source-list { margin-top: 28px; display: flex; flex-direction: column; gap: 9px; }
 .source-item {
   width: 100%;
@@ -204,7 +204,7 @@
 .source-item span   { font-size: 0.63rem; color: #555560; }
 .source-item .source-arrow { font-size: var(--text-sm); color: #5e4a98; }
 
-/* ─── Ask banner ─── */
+/* â”€â”€â”€ Ask banner â”€â”€â”€ */
 .dashboard-ask-banner {
   background: linear-gradient(135deg, rgba(88, 28, 135, 0.35), rgba(15, 23, 42, 0.8)),
     radial-gradient(circle at top right, rgba(168, 85, 247, 0.15), transparent);
@@ -256,7 +256,7 @@
 }
 .banner-chips button:hover { background: rgba(168, 85, 247, 0.2); border-color: rgba(168, 85, 247, 0.4); color: #ffffff; }
 
-/* ─── Workspace grid ─── */
+/* â”€â”€â”€ Workspace grid â”€â”€â”€ */
 .dashboard-workspace-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.6fr);
@@ -265,7 +265,7 @@
 }
 @media (max-width: 991px) { .dashboard-workspace-grid { grid-template-columns: 1fr; } }
 
-/* ─── Animations ─── */
+/* â”€â”€â”€ Animations â”€â”€â”€ */
 @keyframes shimmer {
   0% { background-position: -200% 0; }
   100% { background-position: 200% 0; }
@@ -286,14 +286,26 @@
   to { opacity: 1; transform: scale(1); }
 }
 
-/* ─── Add Memory Hero Section ─── */
+/* â”€â”€â”€ Add Memory Hero Section â”€â”€â”€ */
 .dashboard-add-memory-hero {
   animation: fadeIn 0.5s ease;
 }
 
-/* ─── New Hero Design ─── */
+/* â”€â”€â”€ New Hero Design â”€â”€â”€ */
 .dashboard-hero {
   animation: fadeIn 0.6s ease;
+  max-height: 430px;
+}
+
+.dashboard-hero-content {
+  position: relative;
+  z-index: 4;
+  display: grid;
+  grid-template-columns: 1fr 380px;
+  gap: 40px;
+  padding: 48px 56px;
+  height: 100%;
+  align-items: center;
 }
 
 .hero-add-memory-card:hover .hero-add-memory-card svg {
@@ -306,22 +318,28 @@
     animation: none;
     transition: none;
   }
-  
+
   .hero-add-memory-card:hover {
     transform: none;
   }
 }
 
-/* ─── Responsive adjustments ─── */
+/* â”€â”€â”€ Responsive adjustments â”€â”€â”€ */
 @media (max-width: 1024px) {
   .dashboard-hero {
-    grid-template-columns: 1fr;
-    padding: 36px 40px;
+    max-height: none !important;
+    height: auto !important;
   }
-  
-  .dashboard-hero > div > div:last-child {
+
+  .dashboard-hero-content {
+    grid-template-columns: 1fr !important;
+    gap: 32px;
+    padding: 36px 32px;
+  }
+
+  .dashboard-hero-content > div:last-child {
     align-items: center;
-    margin-top: 24px;
+    margin-top: 16px;
   }
 }
 
@@ -330,48 +348,47 @@
     grid-template-columns: 1fr;
     gap: 20px;
   }
-  
+
   .dashboard-hero {
     min-height: auto;
-    padding: 32px 24px;
-    grid-template-columns: 1fr;
+    max-height: none !important;
   }
-  
-  .dashboard-hero > div {
-    grid-template-columns: 1fr;
-    gap: 32px;
-    padding: 32px 24px;
+
+  .dashboard-hero-content {
+    grid-template-columns: 1fr !important;
+    gap: 24px;
+    padding: 28px 20px;
   }
-  
-  .dashboard-hero > div > div:last-child {
+
+  .dashboard-hero-content > div:last-child {
     align-items: center;
   }
-  
+
   .dashboard-add-memory-hero {
     padding: 24px;
   }
-  
+
   .dashboard-add-memory-hero h2 {
     font-size: 1.8rem;
   }
-  
+
   .dashboard-add-memory-hero p {
     font-size: 0.9rem;
   }
-  
+
   .dashboard-hero h2 {
     font-size: clamp(1.5rem, 5vw, 2rem);
   }
-  
+
   .dashboard-hero p[style*="italic"] {
     font-size: clamp(1.2rem, 4vw, 1.5rem);
   }
-  
+
   .dashboard-hero > div > div:first-child > div:last-child {
     flex-direction: column;
     gap: 16px;
   }
-  
+
   .hero-add-memory-card {
     max-width: 100%;
   }
@@ -381,47 +398,47 @@
   .dashboard-hero {
     padding: 28px 20px;
   }
-  
+
   .dashboard-hero > div {
     padding: 28px 20px;
     gap: 24px;
   }
-  
+
   .dashboard-hero h2 {
     font-size: 1.5rem;
   }
-  
+
   .dashboard-hero p[style*="italic"] {
     font-size: 1.2rem;
   }
-  
+
   .dashboard-hero > div > div:first-child > p {
     font-size: 0.9rem;
   }
-  
+
   .dashboard-hero > div > div:first-child > div:last-child {
     gap: 12px;
   }
-  
+
   .hero-add-memory-card {
     padding: 24px 20px;
   }
-  
+
   .dashboard-add-memory-hero {
     padding: 20px;
   }
-  
+
   .dashboard-add-memory-hero h2 {
     font-size: 1.5rem;
   }
-  
+
   .dashboard-add-memory-hero button {
     min-width: 180px;
     padding: 20px 24px;
   }
 }
 
-/* ─── Search modal ─── */
+/* â”€â”€â”€ Search modal â”€â”€â”€ */
 .search-modal-backdrop {
   position: fixed; inset: 0;
   z-index: var(--z-modal);
@@ -452,10 +469,10 @@
 .search-modal-input-wrapper .search-icon { color: #A855F7; margin-right: 12px; flex-shrink: 0; display: flex; align-items: center; }
 .search-modal-input-wrapper input { flex: 1; background: transparent; border: none; color: #F8F5FF; font-size: 15px; outline: none; font-family: inherit; }
 .search-modal-input-wrapper input::placeholder { color: #A8A0BD; }
-.search-modal-results { 
-  flex: 1; 
-  overflow-y: auto; 
-  padding: 0; 
+.search-modal-results {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0;
   max-height: calc(70vh - 68px);
 }
 .search-modal-results::-webkit-scrollbar { width: 6px; }
@@ -585,13 +602,45 @@
   .memory-stats          { grid-template-columns: 1fr; }
   .dashboard-content-grid { grid-template-columns: 1fr; }
 }
-@media (max-width: 600px) {
-  .dashboard-main { padding: 30px 20px 100px; }
+@media (max-width: 640px) {
+  .dashboard-main { padding: 20px 16px 90px; }
   .dashboard-topbar { align-items: flex-start; }
   .dashboard-topbar h1 { font-size: var(--text-2xl); }
-  .dashboard-search-button { display: none; }
-  .add-memory-button { padding: 0 12px; font-size: 0; }
-  .add-memory-button span { font-size: 1.2rem; }
-  .dashboard-overview { margin-top: 50px; }
-  .dashboard-panel { padding: 20px; }
+  .dashboard-overview { margin-top: 24px; }
+  .dashboard-panel { padding: 18px 16px; }
+
+  /* Responsive PageHeader buttons for mobile */
+  .page-header-search-button {
+    min-width: 40px !important;
+    width: 40px !important;
+    height: 40px !important;
+    padding: 0 !important;
+    justify-content: center !important;
+    border-radius: var(--radius-md) !important;
+  }
+  .page-header-search-button .search-text,
+  .page-header-search-button .search-shortcut {
+    display: none !important;
+  }
+  .page-header-search-button .search-icon {
+    margin: 0 !important;
+  }
+  .page-header-add-button .add-text {
+    display: none !important;
+  }
+  .page-header-add-button {
+    width: 40px !important;
+    height: 40px !important;
+    padding: 0 !important;
+    justify-content: center !important;
+    border-radius: var(--radius-md) !important;
+  }
+
+  .add-memory-modal {
+    width: calc(100% - 24px);
+    max-height: 90vh;
+    overflow-y: auto;
+    padding: 18px 16px;
+    border-radius: 16px;
+  }
 }

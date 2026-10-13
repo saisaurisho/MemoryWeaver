@@ -33,7 +33,13 @@ function CustomDialog({
   };
 
   return (
-    <div className="search-modal-backdrop" onClick={onClose}>
+    <div
+      className="search-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title || "Dialog"}
+      onClick={onClose}
+    >
       <div
         className="add-memory-modal"
         onClick={(e) => e.stopPropagation()}
@@ -62,6 +68,7 @@ function CustomDialog({
             {title}
           </h3>
           <button
+            type="button"
             onClick={onClose}
             style={{
               background: "transparent",

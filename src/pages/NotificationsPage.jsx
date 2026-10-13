@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useCallback } from "react";
 import {
   Archive, Bell, Check, CheckCircle2, Clock3,
   ShieldCheck, Sparkles, Trash2, UsersRound, X,
+  AlertCircle, RefreshCw,
 } from "lucide-react";
 import AppLayout from "../components/layout/AppLayout";
 import { notificationsAPI, friendsAPI } from "../services/api";
@@ -41,17 +42,29 @@ function NotificationsPage() {
   const [filter, setFilter] = useState("all");
   const [selected, setSelected] = useState(new Set());
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
-  useEffect(() => {
+  const loadNotifications = useCallback(() => {
     let active = true;
+    setLoading(true);
+    setError(null);
     notificationsAPI.list()
       .then((data) => {
         if (active) setNotifications((Array.isArray(data) ? data : []).map(apiNotificationToCard));
       })
-      .catch(() => {})
-      .finally(() => active && setLoading(false));
+      .catch((err) => {
+        if (active) setError(err.message || "Failed to load notifications. Please try again.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    const cleanup = loadNotifications();
+    return cleanup;
+  }, [loadNotifications]);
 
   useEffect(() => {
     localStorage.setItem("mw-notification-unread", String(notifications.filter((item) => item.unread && !item.archived).length));
@@ -215,7 +228,28 @@ function NotificationsPage() {
               </div>
             </article>
           ))}
-          {!visibleNotifications.length && !loading && (
+          {error && !loading && (
+            <div style={{
+              padding: "48px 24px",
+              textAlign: "center",
+              background: "var(--bg-card)",
+              borderRadius: "16px",
+              border: "1px solid var(--border-color)",
+              margin: "24px 0",
+            }}>
+              <AlertCircle size={32} style={{ color: "var(--color-danger, #ef4444)", margin: "0 auto 12px" }} />
+              <h3 style={{ fontSize: "1.1rem", fontWeight: "600", marginBottom: "8px" }}>Unable to Load Notifications</h3>
+              <p style={{ color: "var(--text-secondary)", marginBottom: "16px", fontSize: "0.9rem" }}>{error}</p>
+              <button
+                onClick={loadNotifications}
+                className="secondary-button compact"
+                style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
+              >
+                <RefreshCw size={14} /> Try Again
+              </button>
+            </div>
+          )}
+          {!visibleNotifications.length && !loading && !error && (
             <div className="notifications-empty">
               <Bell size={32} />
               <h3>You&apos;re all caught up.</h3>

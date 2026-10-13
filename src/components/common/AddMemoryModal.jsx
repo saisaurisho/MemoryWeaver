@@ -774,6 +774,9 @@ function AddMemoryModal({ isOpen, onClose, onAdd, selectedDraft }) {
   return (
     <div
       className="search-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={currentDraftId ? "Edit Draft" : "Create Memory"}
       onClick={onClose}
       style={{
         background: "rgba(0,0,0,0.55)",
@@ -839,6 +842,7 @@ function AddMemoryModal({ isOpen, onClose, onAdd, selectedDraft }) {
           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
             {currentDraftId && (
               <button
+                type="button"
                 onClick={() => setShowDeleteDialog(true)}
                 style={{
                   background: "none",
@@ -856,6 +860,8 @@ function AddMemoryModal({ isOpen, onClose, onAdd, selectedDraft }) {
               </button>
             )}
             <button
+              type="button"
+              aria-label="Close modal"
               onClick={onClose}
               style={{
                 background: "none",
@@ -1345,6 +1351,7 @@ function AddMemoryModal({ isOpen, onClose, onAdd, selectedDraft }) {
             </p>
             <div style={{ display: "flex", gap: "12px", justifyContent: "flex-end" }}>
               <button
+                type="button"
                 onClick={() => setShowDeleteDialog(false)}
                 style={{
                   padding: "10px 20px",
@@ -1360,6 +1367,7 @@ function AddMemoryModal({ isOpen, onClose, onAdd, selectedDraft }) {
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={handleDeleteDraft}
                 style={{
                   padding: "10px 20px",

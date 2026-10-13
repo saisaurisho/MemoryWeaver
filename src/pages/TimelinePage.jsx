@@ -1,5 +1,5 @@
-import { useState, useEffect, useMemo } from "react";
-import { Camera, MapPin } from "lucide-react";
+import { useState, useEffect, useMemo, useCallback } from "react";
+import { Camera, MapPin, Loader2, AlertCircle, RefreshCw } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import AppLayout from "../components/layout/AppLayout";
 import { useMemSpace } from "../context/MemSpaceContext";
@@ -11,25 +11,34 @@ function TimelinePage() {
   const { filterMemory, activeMemSpaceId, activeMemSpace } = useMemSpace();
   const [selectedYear, setSelectedYear] = useState("All");
   const [memories, setMemories] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  const fetchMemories = useCallback(async () => {
+    if (!activeMemSpaceId) {
+      setMemories([]);
+      setIsLoading(false);
+      return;
+    }
+
+    try {
+      setIsLoading(true);
+      setError(null);
+      const data = await memoriesAPI.list(activeMemSpaceId);
+      // Normalize _id to id
+      setMemories(data.map((m) => ({ ...m, id: m._id })));
+    } catch (err) {
+      console.error("Failed to fetch memories for timeline", err);
+      setMemories([]);
+      setError(err?.message || "Failed to load timeline memories. Please try again.");
+    } finally {
+      setIsLoading(false);
+    }
+  }, [activeMemSpaceId]);
 
   useEffect(() => {
-    const fetchMemories = async () => {
-      if (!activeMemSpaceId) {
-        setMemories([]);
-        return;
-      }
-
-      try {
-        const data = await memoriesAPI.list(activeMemSpaceId);
-        // Normalize _id to id
-        setMemories(data.map((m) => ({ ...m, id: m._id })));
-      } catch (err) {
-        console.error("Failed to fetch memories for timeline", err);
-        setMemories([]);
-      }
-    };
     fetchMemories();
-  }, [activeMemSpaceId]);
+  }, [fetchMemories]);
 
   const timelineNodes = useMemo(() => {
     const readyMemories = memories.filter(isMemoryReady);
@@ -192,7 +201,49 @@ function TimelinePage() {
       </div>
 
       {/* CHRONOLOGICAL TIMELINE STREAM */}
-      {filteredNodes.length === 0 ? (
+      {isLoading ? (
+        <div style={{ textAlign: "center", padding: "80px 24px", color: "var(--text-muted)" }}>
+          <Loader2 size={32} className="spin" style={{ margin: "0 auto 12px", color: "var(--accent-primary)" }} />
+          <p style={{ fontSize: "0.95rem" }}>Assembling your timeline...</p>
+        </div>
+      ) : error ? (
+        <div style={{
+          background: "var(--bg-card)",
+          border: "1px solid var(--border-color)",
+          borderRadius: "20px",
+          padding: "48px 32px",
+          textAlign: "center",
+          maxWidth: "560px",
+          margin: "0 auto 40px",
+        }}>
+          <div style={{
+            width: "56px",
+            height: "56px",
+            borderRadius: "50%",
+            background: "rgba(239, 68, 68, 0.12)",
+            color: "var(--color-danger, #ef4444)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            margin: "0 auto 16px",
+          }}>
+            <AlertCircle size={28} />
+          </div>
+          <h3 style={{ fontSize: "1.1rem", fontWeight: "600", color: "var(--text-primary)", margin: "0 0 8px" }}>
+            Unable to Load Timeline
+          </h3>
+          <p style={{ fontSize: "0.9rem", color: "var(--text-secondary)", margin: "0 0 20px" }}>
+            {error}
+          </p>
+          <button
+            onClick={fetchMemories}
+            className="primary-button"
+            style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}
+          >
+            <RefreshCw size={15} /> Try Again
+          </button>
+        </div>
+      ) : filteredNodes.length === 0 ? (
         <div className="timeline-empty-state" style={{
           background: "var(--bg-card)",
           border: "1px solid var(--border-color)",
@@ -393,7 +444,7 @@ function TimelinePage() {
                           
                           <div style={{ display: "flex", gap: "20px", flexWrap: "wrap" }}>
                             <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "0.8rem", color: "var(--text-muted)", fontFamily: "Manrope, sans-serif" }}>
-                              <Camera size={14} /> {node.mediaCount} assets
+                              <Camera size={14} /> {node.mediaCount} items
                             </span>
                             {node.location && (
                               <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "0.8rem", color: "var(--text-muted)", fontFamily: "Manrope, sans-serif" }}>

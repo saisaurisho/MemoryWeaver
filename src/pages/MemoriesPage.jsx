@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, lazy, Suspense } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { Plus, Image as ImageIcon, Folder, HardDrive, Cloud, ChevronDown, ChevronUp, FileText } from "lucide-react";
 import AppLayout from "../components/layout/AppLayout";
@@ -12,7 +12,8 @@ import { normalizeMemoryRecord, getMediaKind } from "../utils/media";
 import { getDocumentItems } from "../utils/documents";
 import DocumentCard from "../components/documents/DocumentCard";
 import DocumentImportModal from "../components/documents/DocumentImportModal";
-import DocumentPreviewModal from "../components/documents/DocumentPreviewModal";
+
+const DocumentPreviewModal = lazy(() => import("../components/documents/DocumentPreviewModal"));
 
 const loadingMessages = [
   "Gathering Memories...",
@@ -66,7 +67,6 @@ function MemoriesPage() {
   const [previewDocument, setPreviewDocument] = useState(null);
 
   const loadMemories = useCallback(async () => {
-    await Promise.resolve();
     if (!activeMemSpaceId) {
       Promise.resolve().then(() => {
         setMemoriesList([]);
@@ -102,7 +102,6 @@ function MemoriesPage() {
   }, [activeMemSpaceId]);
 
   const loadPeopleAndPlaces = useCallback(async () => {
-    await Promise.resolve();
     if (!activeMemSpaceId) {
       Promise.resolve().then(() => {
         setPeople([]);
@@ -112,8 +111,10 @@ function MemoriesPage() {
     }
 
     try {
-      const ppl = await peopleAPI.list(activeMemSpaceId);
-      const plc = await placesAPI.list(activeMemSpaceId);
+      const [ppl, plc] = await Promise.all([
+        peopleAPI.list(activeMemSpaceId),
+        placesAPI.list(activeMemSpaceId),
+      ]);
       setPeople(ppl.map((p) => ({ ...p, id: p.key })));
       setPlaces(plc.map((p) => ({ ...p, id: p.key })));
     } catch (err) {
@@ -124,9 +125,14 @@ function MemoriesPage() {
   }, [activeMemSpaceId]);
 
   useEffect(() => {
-    setTimeout(() => loadMemories(), 0);
-    setTimeout(() => loadDocuments(), 0);
-    setTimeout(() => loadPeopleAndPlaces(), 0);
+    const memoriesTask = window.setTimeout(loadMemories, 0);
+    const documentsTask = window.setTimeout(loadDocuments, 0);
+    const peopleAndPlacesTask = window.setTimeout(loadPeopleAndPlaces, 0);
+    return () => {
+      window.clearTimeout(memoriesTask);
+      window.clearTimeout(documentsTask);
+      window.clearTimeout(peopleAndPlacesTask);
+    };
   }, [activeMemSpaceId, loadMemories, loadDocuments, loadPeopleAndPlaces]);
 
   useEffect(() => {
@@ -445,7 +451,7 @@ function MemoriesPage() {
   return (
     <AppLayout
       title="Memory Vaults"
-      subtitle="UNIFIED SEARCH, FILTERS & AI COGNITIVE LOGS"
+      subtitle="EXPLORE, SEARCH & RELIVE YOUR MOMENTS"
       onAddMemory={handleAddMemory}
     >
       {/* 1. AI RETRIEVAL BANNER (LAYERED APPROACH) */}
@@ -476,7 +482,7 @@ function MemoriesPage() {
             <svg viewBox="0 0 24 24" width="10" height="10" fill="currentColor" stroke="none">
               <path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/>
             </svg>
-            COGNITIVE RAG ENGINE
+            INTELLIGENT SEARCH
           </span>
         </div>
         <h2 style={{ fontFamily: "DM Serif Display, serif", fontSize: "1.75rem", color: "var(--text-primary)", fontWeight: "400", marginBottom: "8px" }}>
@@ -495,9 +501,11 @@ function MemoriesPage() {
           borderRadius: "16px",
           border: "1px solid var(--border-color)",
           boxShadow: "0 4px 15px rgba(0, 0, 0, 0.02)",
-          marginBottom: "15px"
+          marginBottom: "15px",
+          maxWidth: "100%",
+          boxSizing: "border-box"
         }}>
-          <span style={{ display: "flex", alignItems: "center", color: "var(--text-muted)", marginLeft: "8px" }}>
+          <span style={{ display: "flex", alignItems: "center", color: "var(--text-muted)", marginLeft: "8px", flexShrink: 0 }}>
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <circle cx="11" cy="11" r="8"></circle>
               <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
@@ -510,6 +518,7 @@ function MemoriesPage() {
             onChange={(e) => setInputQuery(e.target.value)}
             style={{
               flex: 1,
+              minWidth: 0,
               border: "none",
               background: "transparent",
               outline: "none",
@@ -517,7 +526,7 @@ function MemoriesPage() {
               fontSize: "0.95rem"
             }}
           />
-          <button type="submit" className="primary-button" disabled={isThinking}>
+          <button type="submit" className="primary-button compact" disabled={isThinking} style={{ flexShrink: 0, whiteSpace: "nowrap" }}>
             {isThinking ? "Thinking..." : "Ask AI"}
           </button>
         </form>
@@ -589,7 +598,7 @@ function MemoriesPage() {
         >
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid var(--border-color-subtle)", paddingBottom: "14px", marginBottom: "16px" }}>
             <div>
-              <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", letterSpacing: "1px" }}>COGNITIVE RECONSTRUCTION FOR</span>
+              <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", letterSpacing: "1px" }}>ANSWER FOR</span>
               <h3 style={{ color: "var(--text-primary)", fontSize: "1.1rem", marginTop: "2px" }}>"{response.question}"</h3>
             </div>
             <span style={{
@@ -615,7 +624,7 @@ function MemoriesPage() {
 
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "15px", padding: "16px", borderRadius: "14px", background: "var(--bg-tertiary)", border: "1px solid var(--border-color)" }}>
               <div>
-                <span style={{ display: "block", fontSize: "10px", color: "var(--text-muted)", fontWeight: "600", letterSpacing: "0.5px", marginBottom: "4px" }}>RECONSTRUCTED DATE</span>
+                <span style={{ display: "block", fontSize: "10px", color: "var(--text-muted)", fontWeight: "600", letterSpacing: "0.5px", marginBottom: "4px" }}>DATE</span>
                 <strong style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "0.85rem", color: "var(--text-primary)" }}>
                   <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
                     <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
@@ -666,7 +675,7 @@ function MemoriesPage() {
 
             {response.people && (
               <div>
-                <span style={{ display: "block", fontSize: "11px", color: "var(--text-muted)", fontWeight: "700", letterSpacing: "0.5px", marginBottom: "8px" }}>PEOPLE IN EVIDENCE</span>
+                <span style={{ display: "block", fontSize: "11px", color: "var(--text-muted)", fontWeight: "700", letterSpacing: "0.5px", marginBottom: "8px" }}>PEOPLE</span>
                 <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                   {response.people.map((name, i) => (
                     <span key={i} style={{ display: "inline-flex", alignItems: "center", gap: "5px", background: "var(--bg-tertiary)", border: "1px solid var(--border-color)", color: "var(--text-primary)", fontSize: "0.78rem", padding: "4px 10px", borderRadius: "10px" }}>
@@ -683,7 +692,7 @@ function MemoriesPage() {
 
             {response.sourcesUsed && (
               <div>
-                <span style={{ display: "block", fontSize: "11px", color: "var(--text-muted)", fontWeight: "700", letterSpacing: "0.5px", marginBottom: "8px" }}>PROVENANCE SOURCES</span>
+                <span style={{ display: "block", fontSize: "11px", color: "var(--text-muted)", fontWeight: "700", letterSpacing: "0.5px", marginBottom: "8px" }}>SOURCES</span>
                 <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                   {response.sourcesUsed.map((src, i) => (
                     <span key={i} style={{ display: "inline-flex", alignItems: "center", gap: "5px", background: "var(--accent-transparent)", border: "1px solid var(--accent-border)", color: "var(--accent-primary)", fontSize: "0.75rem", padding: "3px 8px", borderRadius: "8px" }}>
@@ -699,7 +708,7 @@ function MemoriesPage() {
 
             {response.evidenceMedia && response.evidenceMedia.length > 0 && (
               <div>
-                <span style={{ display: "block", fontSize: "11px", color: "var(--text-muted)", fontWeight: "700", letterSpacing: "0.5px", marginBottom: "10px" }}>RETRIEVED MEDIA EVIDENCE</span>
+                <span style={{ display: "block", fontSize: "11px", color: "var(--text-muted)", fontWeight: "700", letterSpacing: "0.5px", marginBottom: "10px" }}>CONNECTED MEDIA</span>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: "15px" }}>
                   {response.evidenceMedia.map((media, i) => (
                     <div
@@ -945,7 +954,15 @@ function MemoriesPage() {
             </p>
             <div className="empty-state-actions">
               {memoriesList.length === 0 ? (
-                <button className="primary-button compact" onClick={() => document.querySelector('.add-memory-button')?.click()}>
+                <button
+                  type="button"
+                  className="primary-button compact"
+                  onClick={() => {
+                    const addBtn = document.querySelector('.add-memory-button');
+                    if (addBtn) addBtn.click();
+                    else navigate('/dashboard');
+                  }}
+                >
                   <Plus size={14} strokeWidth={2} /> Add Memory
                 </button>
               ) : (
@@ -968,13 +985,15 @@ function MemoriesPage() {
       <DocumentImportModal isOpen={showDocumentImport} onClose={() => setShowDocumentImport(false)} memSpaceId={activeMemSpaceId} onSaved={() => { loadMemories(); loadDocuments(); }} />
 
       {previewDocument && (
-        <DocumentPreviewModal
-          documentId={previewDocument.id || previewDocument._id}
-          memSpaceId={activeMemSpaceId}
-          initialDocument={previewDocument}
-          onClose={() => setPreviewDocument(null)}
-          onRetrySuccess={loadDocuments}
-        />
+        <Suspense fallback={null}>
+          <DocumentPreviewModal
+            documentId={previewDocument.id || previewDocument._id}
+            memSpaceId={activeMemSpaceId}
+            initialDocument={previewDocument}
+            onClose={() => setPreviewDocument(null)}
+            onRetrySuccess={loadDocuments}
+          />
+        </Suspense>
       )}
 
       {/* 5. AI STORY GENERATOR (LAYERED CARD) */}
@@ -1002,12 +1021,13 @@ function MemoriesPage() {
           Select a memory collection to reconstruct a cohesive narrative story.
         </p>
         
-        <form onSubmit={handleGenerateStory} style={{ display: "flex", gap: "10px" }}>
+        <form onSubmit={handleGenerateStory} style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
           <select 
             value={selectedStoryMemory} 
             onChange={(e) => setSelectedStoryMemory(e.target.value)}
             style={{
               flex: 1,
+              minWidth: "min(100%, 200px)",
               padding: "10px",
               background: "var(--bg-tertiary)",
               color: "var(--text-primary)",
@@ -1140,7 +1160,7 @@ function MemoriesPage() {
 
             <div style={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fill, minmax(350px, 1fr))",
+              gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 280px), 1fr))",
               gap: "20px"
             }}>
               {imports.map((source) => (

@@ -346,6 +346,8 @@
   .profile-header-card {
     flex-direction: column;
     align-items: flex-start;
+    padding: 16px 14px;
+    box-sizing: border-box;
   }
 
   .profile-stats-grid {
@@ -381,6 +383,7 @@
   }
 
   .profile-section-card {
-    padding: 20px;
+    padding: 16px 14px;
+    box-sizing: border-box;
   }
 }

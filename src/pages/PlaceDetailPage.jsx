@@ -4,7 +4,7 @@ import AppLayout from "../components/layout/AppLayout";
 import MemoryCard from "../components/memory/MemoryCard";
 import { useMemSpace } from "../context/MemSpaceContext";
 import { placesAPI, memoriesAPI } from "../services/api";
-import { ArrowLeft, MapPin } from "lucide-react";
+import { ArrowLeft, MapPin, AlertCircle, RefreshCw } from "lucide-react";
 import { MapContainer, TileLayer, Marker } from "react-leaflet";
 import L from "leaflet";
 
@@ -23,36 +23,40 @@ function PlaceDetailPage() {
   const [place, setPlace] = useState(null);
   const [memories, setMemories] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  const fetchData = async () => {
+    if (!activeMemSpaceId) {
+      setIsLoading(false);
+      return;
+    }
+
+    setIsLoading(true);
+    setError(null);
+    try {
+      const placeData = await placesAPI.get(id, activeMemSpaceId);
+      const allMemories = await memoriesAPI.list(activeMemSpaceId);
+
+      // Ensure id consistency
+      const normalizedPlace = { ...placeData, id: placeData.key || placeData._id };
+      setPlace(normalizedPlace);
+
+      // Filter memories belonging to this place and in current space
+      const placeMemories = allMemories.filter((m) => {
+        const isRelated = normalizedPlace.memoryIds?.includes(m._id) || m.location?.name === normalizedPlace.name;
+        return isRelated && filterMemory(m);
+      });
+
+      setMemories(placeMemories);
+    } catch (err) {
+      console.error("Failed to fetch place details", err);
+      setError(err?.status === 404 ? "not-found" : (err?.message || "Failed to load place details"));
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   useEffect(() => {
-    const fetchData = async () => {
-      if (!activeMemSpaceId) {
-        setIsLoading(false);
-        return;
-      }
-
-      setIsLoading(true);
-      try {
-        const placeData = await placesAPI.get(id, activeMemSpaceId);
-        const allMemories = await memoriesAPI.list(activeMemSpaceId);
-
-        // Ensure id consistency
-        const normalizedPlace = { ...placeData, id: placeData.key || placeData._id };
-        setPlace(normalizedPlace);
-
-        // Filter memories belonging to this place and in current space
-        const placeMemories = allMemories.filter((m) => {
-          const isRelated = normalizedPlace.memoryIds?.includes(m._id) || m.location?.name === normalizedPlace.name;
-          return isRelated && filterMemory(m);
-        });
-
-        setMemories(placeMemories);
-      } catch (err) {
-        console.error("Failed to fetch place details", err);
-      } finally {
-        setIsLoading(false);
-      }
-    };
     fetchData();
   }, [id, filterMemory, activeMemSpaceId]);
 
@@ -77,6 +81,28 @@ function PlaceDetailPage() {
           <button onClick={() => navigate("/dashboard")} className="primary-button" style={{ marginTop: "20px" }}>
             Go to Dashboard
           </button>
+        </div>
+      </AppLayout>
+    );
+  }
+
+  if (error && error !== "not-found") {
+    return (
+      <AppLayout title="Unable to Load Place">
+        <div style={{ textAlign: "center", padding: "60px" }}>
+          <AlertCircle size={32} style={{ color: "var(--color-danger, #ef4444)", margin: "0 auto 12px" }} />
+          <h2>Unable to Load Place</h2>
+          <p style={{ color: "var(--text-secondary)", marginBottom: "20px" }}>
+            {error}
+          </p>
+          <div style={{ display: "inline-flex", gap: "12px", justifyContent: "center" }}>
+            <button onClick={fetchData} className="secondary-button" style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+              <RefreshCw size={15} /> Try Again
+            </button>
+            <button onClick={() => navigate("/places")} className="primary-button" style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+              Return to Places
+            </button>
+          </div>
         </div>
       </AppLayout>
     );
