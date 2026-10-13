@@ -14,6 +14,8 @@ import {
   buildConversationContext,
   resolveContextualQuery,
 } from "../services/conversationContext.js";
+import { signMediaItem, isCloudinaryUrl } from "../utils/cloudinarySecurity.js";
+import { sanitizeErrorMessage } from "../middleware/errorHandler.js";
 
 const router = express.Router();
 
@@ -113,10 +115,21 @@ async function executeAskPipeline({
     answer = `Here are the relevant memories and sources found for your query:\n\n${topSnippets}\n\n*(Note: LLM synthesis server is currently offline; displaying retrieved memory sources directly.)*`;
   }
 
+  const signedSources = (built.sources || []).map((s) => {
+    const copy = { ...s };
+    if (copy.imageUrl && isCloudinaryUrl(copy.imageUrl)) {
+      copy.imageUrl = signMediaItem({ url: copy.imageUrl, publicId: copy.imageId || copy.id, resourceType: "image" })?.url || copy.imageUrl;
+    }
+    if (copy.coverImage && isCloudinaryUrl(copy.coverImage)) {
+      copy.coverImage = signMediaItem({ url: copy.coverImage, resourceType: "image" })?.url || copy.coverImage;
+    }
+    return copy;
+  });
+
   return {
     status: "grounded",
     answer,
-    sources: built.sources,
+    sources: signedSources,
     matchTypes: retrievalResult.matchTypes,
     targetContextResult: retrievalResult.targetContextResult || effectiveTargetContext,
     effectiveTargetContext,
@@ -251,7 +264,24 @@ router.get("/conversations/:conversationId", protect, async (req, res) => {
       .sort({ createdAt: 1 })
       .lean();
 
-    return res.json({ conversation, messages });
+    const signedMessages = messages.map((msg) => {
+      if (!Array.isArray(msg.sources)) return msg;
+      return {
+        ...msg,
+        sources: msg.sources.map((s) => {
+          const copy = { ...s };
+          if (copy.imageUrl && isCloudinaryUrl(copy.imageUrl)) {
+            copy.imageUrl = signMediaItem({ url: copy.imageUrl, publicId: copy.imageId || copy.id, resourceType: "image" })?.url || copy.imageUrl;
+          }
+          if (copy.coverImage && isCloudinaryUrl(copy.coverImage)) {
+            copy.coverImage = signMediaItem({ url: copy.coverImage, resourceType: "image" })?.url || copy.coverImage;
+          }
+          return copy;
+        }),
+      };
+    });
+
+    return res.json({ conversation, messages: signedMessages });
   } catch (err) {
     console.error("[Ask API] Failed to get conversation:", err.message);
     return res.status(500).json({ message: "Failed to get conversation" });
@@ -384,7 +414,8 @@ router.post("/conversations/:conversationId/messages", protect, async (req, res)
       const generatedTitle = generateConversationTitle(
         question,
         pipelineResult.targetContextResult || pipelineResult.effectiveTargetContext,
-        pipelineResult.sources
+        pipelineResult.sources,
+        { conversationContext }
       );
       conversation.title = generatedTitle;
     }
@@ -406,9 +437,9 @@ router.post("/conversations/:conversationId/messages", protect, async (req, res)
   } catch (err) {
     console.error("[Ask API] Failed to process conversation message:", err.message || err);
     if (err.status) {
-      return res.status(err.status).json({ message: err.message });
+      return res.status(err.status).json({ message: sanitizeErrorMessage(err, "Failed to process message") });
     }
-    return res.status(503).json({ message: err.message || "Failed to process message" });
+    return res.status(503).json({ message: sanitizeErrorMessage(err, "Failed to process message. Please try again.") });
   }
 });
 
@@ -464,9 +495,9 @@ router.post("/", protect, async (req, res) => {
   } catch (err) {
     console.warn("[Ask] Processing error:", err.message || err);
     if (err.status) {
-      return res.status(err.status).json({ message: err.message });
+      return res.status(err.status).json({ message: sanitizeErrorMessage(err, "Failed to process request") });
     }
-    return res.status(503).json({ message: err.message || "Memory-grounded answers are currently unavailable" });
+    return res.status(503).json({ message: sanitizeErrorMessage(err, "Memory-grounded answers are currently unavailable. Please try again.") });
   }
 });
 

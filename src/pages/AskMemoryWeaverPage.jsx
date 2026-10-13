@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo, lazy, Suspense } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Sparkles, Send, Loader2, Play, Download, X,
@@ -14,7 +14,6 @@ import { DOCUMENT_ACCEPT } from "../utils/documents";
 import { formatTargetFeedback, annotateMemorySourcesWithCategories } from "../utils/targetContextHelper";
 import DocumentSourcePicker from "../components/documents/DocumentSourcePicker";
 import DocumentImportModal from "../components/documents/DocumentImportModal";
-import DocumentPreviewModal from "../components/documents/DocumentPreviewModal";
 import Lightbox from "../components/common/Lightbox";
 import {
   GroundedEvidencePanel,
@@ -24,8 +23,11 @@ import {
   renderFormattedContent
 } from "../components/ai/GroundedEvidencePanel";
 import MemorySourcePickerModal from "../components/ai/MemorySourcePickerModal";
+import { isVerifiedVideoMetadata, journalMemoryIds, memoryIdsFromSources } from "../utils/videoJournal";
 import VideoConfigPanel from "../components/ai/VideoConfigPanel";
 import VideoGenerationProgress from "../components/ai/VideoGenerationProgress";
+
+const DocumentPreviewModal = lazy(() => import("../components/documents/DocumentPreviewModal"));
 
 
 // ─── Constants ─────────────────────────────────────────────────────────────────
@@ -257,7 +259,7 @@ function AskMemoryWeaverPage() {
   const [videoStage,            setVideoStage]            = useState(0);
 
   // ── Retrieved memories ─────────────────────────────────────────────────────
-  const retrievedMemories = [];
+  const [retrievedMemories, setRetrievedMemories] = useState([]);
   const [expandedMemoriesUsed, setExpandedMemoriesUsed] = useState({});
 
   // ── Voice / audio state ────────────────────────────────────────────────────
@@ -285,12 +287,33 @@ function AskMemoryWeaverPage() {
 
     const interval = setInterval(async () => {
       let updated = false;
+      let completed = false;
+      const now = Date.now();
       const nextMessages = await Promise.all(messages.map(async (m) => {
         if (!m.video || m.video.status !== "queued") return m;
+        // Check timeout (5 minutes max per video creation)
+        const queuedAt = m.video.queuedAt || (m.timestamp ? new Date(m.timestamp).getTime() : 0);
+        if (queuedAt && now - queuedAt > 300000) {
+          updated = true;
+          return {
+            ...m,
+            video: {
+              ...m.video,
+              status: "failed",
+              failureMessage: "Video creation timed out. Please try again with a shorter prompt or fewer memories.",
+            },
+          };
+        }
         try {
           const res = await videoJournalsAPI.getStatus(m.video.id);
           if (res && res.status === "completed" && res.videoUrl) {
+            const duration = Number(res.video_duration);
+            if (!isVerifiedVideoMetadata(res)) {
+              updated = true;
+              return { ...m, video: { ...m.video, status: "failed", failureMessage: "This video could not be verified as playable." } };
+            }
             updated = true;
+            completed = true;
             const fullUrl = res.videoUrl.startsWith("http")
               ? res.videoUrl
               : `http://localhost:5000${res.videoUrl}`;
@@ -300,6 +323,7 @@ function AskMemoryWeaverPage() {
                 ...m.video,
                 status: "completed",
                 description: `HD 1080p Video Journal`,
+                duration,
                 url: fullUrl,
                 completedAt: Date.now(),
               }
@@ -320,6 +344,9 @@ function AskMemoryWeaverPage() {
                 style: res.style || "nostalgic",
               }
             };
+          } else if (res && res.status === "failed") {
+            updated = true;
+            return { ...m, video: { ...m.video, status: "failed", failureMessage: "Your video journal could not be created. Please try again with different memories." } };
           }
         } catch (err) {
           console.warn("[VideoPoll] Error polling video status:", err.message);
@@ -329,7 +356,7 @@ function AskMemoryWeaverPage() {
 
       if (updated) {
         setMessages(nextMessages);
-        success("Your 1080p video journal is ready!");
+        if (completed) success("Your video journal is ready.");
       }
     }, 3000);
 
@@ -609,11 +636,14 @@ function AskMemoryWeaverPage() {
         }
       } catch (askError) {
         console.warn("[Ask] Message submission failed:", askError.message || askError);
+        const safeMessage = askError.message?.toLowerCase().includes("offline")
+          ? "The AI assistant is temporarily unreachable. Please check your connection and try again."
+          : askError.message || "Unable to retrieve memory-grounded answer right now. Please try again.";
         setMessages(prev => [...prev, {
           role: "assistant",
-          content: `Memory-grounded answer unavailable: ${askError.message || "Provider offline"}`,
+          content: safeMessage,
           error: true,
-          errorText: askError.message,
+          errorText: safeMessage,
           lastQuery: trimmed,
         }]);
         return;
@@ -734,12 +764,23 @@ function AskMemoryWeaverPage() {
     const videoStyle = configToUse?.style || "nostalgic";
 
     try {
-      const memoriesForVideo = selectedMemories.length > 0 ? selectedMemories : retrievedMemories;
+      let memoriesForVideo = selectedMemories.length > 0 ? selectedMemories : retrievedMemories;
+      if (!memoriesForVideo.length) {
+        const retrieval = await askAPI.groundedQuery(videoPrompt, resolvedActiveMemSpaceId, 12);
+        const sourceIds = memoryIdsFromSources(retrieval.sources);
+        memoriesForVideo = (await Promise.all(sourceIds.map((id) => memoriesAPI.get(id).catch(() => null))))
+          .filter((memory) => memory && Array.isArray(memory.media) && memory.media.some((item) => item?.url || item?.path || item?.thumbnailUrl))
+          .map((memory) => ({ ...memory, id: String(memory._id || memory.id), _id: String(memory._id || memory.id) }));
+        if (!memoriesForVideo.length) {
+          throw new Error("I couldn't find accessible memories with usable photos or videos for that request.");
+        }
+        setRetrievedMemories(memoriesForVideo);
+      }
       const response = await videoJournalsAPI.create(
         videoPrompt,
         resolvedActiveMemSpaceId,
         targetAlbumId,
-        false,
+        Boolean(configToUse?.allowLowerThreshold ?? true),
         targetDuration,
         videoStyle,
         {
@@ -752,31 +793,48 @@ function AskMemoryWeaverPage() {
       const videoConfigCopy = pendingVideoConfig;
       setPendingVideoConfig(null);
       setActiveVideoPrompt("");
-      success("Video journal task successfully queued on RabbitMQ!");
+      success("Your video journal is being created.");
 
       const createdVideo = {
         id: response.taskId || `video-${Date.now()}`,
         title: `${videoConfigCopy?.style ? videoConfigCopy.style.charAt(0).toUpperCase() + videoConfigCopy.style.slice(1) : "Memory"} Video Journal`,
-        description: `Queued on video_journal_generation for prompt: "${videoPrompt}"`,
+        description: "HD 1080p Video Journal",
         status: "queued",
-        thumbnail: (selectedMemories[0] || retrievedMemories[0])?.coverImage || null,
-        duration: `${videoConfigCopy?.duration || 30}s`,
-        memoriesUsed: selectedMemories.length || retrievedMemories.length || 1,
+        thumbnail: memoriesForVideo[0]?.coverImage || memoriesForVideo[0]?.media?.[0]?.url || null,
+        duration: null,
+        memoriesUsed: Array.isArray(response.memoryIds) ? response.memoryIds.length : 0,
+        memoryIds: Array.isArray(response.memoryIds) ? response.memoryIds : [],
         config: videoConfigCopy,
         createdAt: new Date().toISOString()
       };
 
       setMessages(prev => [...prev, {
         role: "assistant",
-        content: `🎬 **Video Journal Task Dispatched!**\nYour video journal request for *"${videoPrompt}"* has been sent to the AI processing queue (\`video_journal_generation\`). Prompt refinement, hybrid Knowledge Graph + Vector RAG retrieval, and motion rendering are assembling your 1080p video in the background.`,
+        content: "I'm putting your memories together into a video journal...",
         video: createdVideo,
-        retrievedMemories: selectedMemories.length > 0 ? selectedMemories : retrievedMemories
+        retrievedMemories: memoriesForVideo
       }]);
     } catch (err) {
       console.error("[VideoJournals UI] Failed to dispatch video task:", err);
       setIsGeneratingVideo(false);
       warning(err.message || "Failed to launch video journal creation task.");
     }
+  };
+
+  const handleViewVideoMemories = async (message, index) => {
+    const memoryIds = journalMemoryIds({ memoryIds: message.video?.memoryIds || [] });
+    if (!memoryIds.length) {
+      warning("No source memories were saved for this video journal.");
+      return;
+    }
+    const loaded = (await Promise.all(memoryIds.map((id) => memoriesAPI.get(id).catch(() => null))))
+      .filter(Boolean)
+      .map((memory) => ({ ...memory, id: String(memory._id || memory.id), _id: String(memory._id || memory.id) }));
+    setMessages((previous) => previous.map((item, itemIndex) => itemIndex === index ? { ...item, retrievedMemories: loaded } : item));
+    setSelectedMemories(loaded);
+    setExpandedMemoriesUsed((previous) => ({ ...previous, [index]: true }));
+    if (loaded.length) success(`Showing ${loaded.length} source ${loaded.length === 1 ? "memory" : "memories"}.`);
+    else warning("These source memories are no longer available.");
   };
 
 
@@ -1408,7 +1466,7 @@ function AskMemoryWeaverPage() {
                           boxShadow: "0 2px 8px rgba(124, 58, 237, 0.25)",
                         }}
                       >
-                        <Sparkles size={14} strokeWidth={2} /> Create Journal from these
+                        <Sparkles size={14} strokeWidth={2} /> Create Journal
                       </button>
                     </div>
                   )}
@@ -1454,7 +1512,7 @@ function AskMemoryWeaverPage() {
                             boxShadow: "0 2px 8px rgba(124, 58, 237, 0.25)",
                           }}
                         >
-                          <Sparkles size={14} strokeWidth={2} /> Create Journal from these
+                          <Sparkles size={14} strokeWidth={2} /> Create Journal
                         </button>
                         <button onClick={handleUseRetrievedMemories} disabled={isGeneratingVideo} className="secondary-button" style={{ background: "var(--bg-tertiary)", color: "var(--text-primary)", border: "1px solid var(--border-color)", padding: "10px 16px", borderRadius: "8px", fontSize: "0.85rem", fontWeight: "500", cursor: isGeneratingVideo ? "not-allowed" : "pointer", display: "flex", alignItems: "center", gap: "6px" }}>
                           Use these memories
@@ -1507,11 +1565,14 @@ function AskMemoryWeaverPage() {
                         </div>
                         <div className="ai-video-info">
                           <h4 className="ai-video-title">{message.video.title}</h4>
-                          <p className="ai-video-description">{message.video.description} • {message.video.duration}</p>
+                          <p className="ai-video-description">
+                            {message.video.description}
+                            {message.video.duration > 0 ? ` • ${Number(message.video.duration).toFixed(message.video.duration % 1 ? 1 : 0)}s` : ""}
+                          </p>
                           <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: "4px" }}>
-                            {message.video.status === "queued"
-                              ? "⚙️ Rendering 1080p MP4 in background via Celery worker..."
-                              : `Created from ${message.video.memoriesUsed} memories`}
+                            {message.video.status === "queued" ? "Creating your video journal..."
+                              : message.video.status === "failed" ? (message.video.failureMessage || "Your video journal could not be created.")
+                              : `Created from ${message.video.memoriesUsed} ${message.video.memoriesUsed === 1 ? "memory" : "memories"}`}
                           </p>
                         </div>
                       </div>
@@ -1532,7 +1593,7 @@ function AskMemoryWeaverPage() {
                             <a href={`${message.video.url}?v=${encodeURIComponent(message.video.id)}`} download={`video_journal_${message.video.id}.mp4`} target="_blank" rel="noopener noreferrer" className="secondary-button compact" style={{ textDecoration: "none", display: "inline-flex", alignItems: "center", gap: "6px" }}>
                               <Download size={14} strokeWidth={2} /> Download MP4
                             </a>
-                            <button className="secondary-button compact" onClick={() => { setSelectedMemories(message.retrievedMemories || []); success(`Added ${message.retrievedMemories?.length || 0} memories to context`); }}>
+                            <button className="secondary-button compact" onClick={() => handleViewVideoMemories(message, index)}>
                               View memories
                             </button>
                           </div>
@@ -1559,7 +1620,8 @@ function AskMemoryWeaverPage() {
                                     message.video.albumId,
                                     true,
                                     message.video.targetDuration || 30,
-                                    message.video.style || "nostalgic"
+                                    message.video.style || "nostalgic",
+                                    { memoryIds: message.video.memoryIds || [] }
                                   );
                                   setMessages(prev => prev.map(m => m.video?.id === message.video.id ? { ...m, video: { ...m.video, id: res.taskId, status: "queued" } } : m));
                                 } catch (err) {
@@ -1588,11 +1650,41 @@ function AskMemoryWeaverPage() {
                       ) : message.video.status === "queued" ? (
                         <div style={{ marginTop: "12px", padding: "10px 14px", background: "var(--accent-transparent)", border: "1px solid var(--accent-border)", borderRadius: "10px", fontSize: "0.82rem", color: "var(--accent-primary)", display: "flex", alignItems: "center", gap: "8px" }}>
                           <Loader2 size={16} className="spin" />
-                          <span>Task dispatched to <strong>video_journal_generation</strong>. Celery worker is rendering 1080p H.264 video...</span>
+                          <span>Creating your video journal...</span>
+                        </div>
+                      ) : message.video.status === "failed" ? (
+                        <div role="status" style={{ marginTop: "12px", padding: "12px 14px", background: "rgba(239, 68, 68, 0.08)", border: "1px solid rgba(239, 68, 68, 0.25)", borderRadius: "10px", fontSize: "0.85rem", color: "var(--color-danger, #dc2626)" }}>
+                          <p style={{ margin: "0 0 8px 0" }}>{message.video.failureMessage || "Your video journal could not be created."}</p>
+                          {message.video.prompt && (
+                            <button
+                              type="button"
+                              className="secondary-button compact"
+                              style={{ fontSize: "0.8rem", padding: "4px 10px" }}
+                              onClick={async () => {
+                                try {
+                                  success("Retrying video journal generation...");
+                                  const res = await videoJournalsAPI.create(
+                                    message.video.prompt,
+                                    resolvedActiveMemSpaceId,
+                                    message.video.albumId,
+                                    false,
+                                    message.video.targetDuration || 30,
+                                    message.video.style || "nostalgic",
+                                    { memoryIds: message.video.memoryIds || [] }
+                                  );
+                                  setMessages(prev => prev.map(m => m.video?.id === message.video.id ? { ...m, video: { ...m.video, id: res.taskId, status: "queued", queuedAt: Date.now() } } : m));
+                                } catch (err) {
+                                  warning("Failed to retry: " + err.message);
+                                }
+                              }}
+                            >
+                              Retry Creation
+                            </button>
+                          )}
                         </div>
                       ) : (
                         <div className="ai-video-actions" style={{ marginTop: "12px" }}>
-                          <button className="secondary-button compact" onClick={() => { setSelectedMemories(message.retrievedMemories || []); success(`Added ${message.retrievedMemories?.length || 0} memories to context`); }}>View memories</button>
+                          <button className="secondary-button compact" onClick={() => handleViewVideoMemories(message, index)}>View memories</button>
                         </div>
                       )}
                       {message.retrievedMemories?.length > 0 && (
@@ -2006,13 +2098,15 @@ function AskMemoryWeaverPage() {
       />
 
       {previewDocInfo && (
-        <DocumentPreviewModal
-          documentId={previewDocInfo.id}
-          memSpaceId={resolvedActiveMemSpaceId}
-          initialChunkIndex={previewDocInfo.chunkIndex}
-          initialPage={previewDocInfo.page}
-          onClose={() => setPreviewDocInfo(null)}
-        />
+        <Suspense fallback={null}>
+          <DocumentPreviewModal
+            documentId={previewDocInfo.id}
+            memSpaceId={resolvedActiveMemSpaceId}
+            initialChunkIndex={previewDocInfo.chunkIndex}
+            initialPage={previewDocInfo.page}
+            onClose={() => setPreviewDocInfo(null)}
+          />
+        </Suspense>
       )}
 
       {lightboxItem && (

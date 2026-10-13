@@ -267,6 +267,9 @@ function MemorySourcePickerModal({
   return (
     <div
       className="search-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Select memories"
       onClick={onClose}
       style={{
         position: "fixed",

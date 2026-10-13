@@ -1,9 +1,9 @@
 /* =========================================================
-   MEMORYWEAVER — AI WORKSPACE
+   MEMORYWEAVER â€” AI WORKSPACE
    Chat interface, memory context, RAG retrieval, video generation
    ========================================================= */
 
-/* ─── AI Workspace Layout ─── */
+/* â”€â”€â”€ AI Workspace Layout â”€â”€â”€ */
 .ai-workspace-container {
   display: flex;
   flex-direction: column;
@@ -85,7 +85,7 @@
   background: transparent;
 }
 
-/* ─── Ask Selected Sources Indicator ─── */
+/* â”€â”€â”€ Ask Selected Sources Indicator â”€â”€â”€ */
 .ask-selected-sources-bar {
   display: flex;
   align-items: center;
@@ -189,7 +189,7 @@
   color: #ef4444;
 }
 
-/* ─── History Group Section ─── */
+/* â”€â”€â”€ History Group Section â”€â”€â”€ */
 .ask-history-group {
   margin-bottom: 12px;
 }
@@ -203,7 +203,7 @@
   padding: 8px 12px 4px;
 }
 
-/* ─── Create Journal Button ─── */
+/* â”€â”€â”€ Create Journal Button â”€â”€â”€ */
 .ask-create-journal-btn {
   background: var(--accent-gradient);
   color: #ffffff;
@@ -225,7 +225,7 @@
   transform: translateY(-1px);
 }
 
-/* ─── MemSpace Indicator ─── */
+/* â”€â”€â”€ MemSpace Indicator â”€â”€â”€ */
 .ai-memspace-indicator {
   padding: 16px 24px;
   background: var(--bg-card);
@@ -236,7 +236,7 @@
   gap: 8px;
 }
 
-/* ─── MemSpace Loading Skeleton ─── */
+/* â”€â”€â”€ MemSpace Loading Skeleton â”€â”€â”€ */
 .ai-memspace-skeleton {
   display: inline-block;
   width: 120px;
@@ -258,7 +258,7 @@
   100% { background-position: -200% 0; }
 }
 
-/* ─── Chat Messages Area ─── */
+/* â”€â”€â”€ Chat Messages Area â”€â”€â”€ */
 .ai-chat-messages {
   flex: 1;
   overflow-y: auto;
@@ -268,7 +268,7 @@
   gap: 24px;
 }
 
-/* ─── Empty State ─── */
+/* â”€â”€â”€ Empty State â”€â”€â”€ */
 .ai-empty-state {
   display: flex;
   flex-direction: column;
@@ -310,7 +310,7 @@
   margin: 0;
 }
 
-/* ─── Chat Messages ─── */
+/* â”€â”€â”€ Chat Messages â”€â”€â”€ */
 .ai-message {
   display: flex;
   flex-direction: column;
@@ -350,7 +350,7 @@
   border-radius: 16px 16px 16px 4px;
 }
 
-/* ─── AI Message Header ─── */
+/* â”€â”€â”€ AI Message Header â”€â”€â”€ */
 .ai-message-header {
   display: flex;
   align-items: center;
@@ -375,7 +375,7 @@
   color: var(--accent-primary);
 }
 
-/* ─── Retrieved Memories Section ─── */
+/* â”€â”€â”€ Retrieved Memories Section â”€â”€â”€ */
 .ai-retrieved-memories {
   margin-top: 8px;
   display: flex;
@@ -395,7 +395,7 @@
   gap: 12px;
 }
 
-/* ─── Memory Card in Chat ─── */
+/* â”€â”€â”€ Memory Card in Chat â”€â”€â”€ */
 .ai-memory-card {
   background: var(--bg-card);
   border: 1px solid var(--border-color);
@@ -436,7 +436,7 @@
   margin: 0;
 }
 
-/* ─── Generated Video Section ─── */
+/* â”€â”€â”€ Generated Video Section â”€â”€â”€ */
 .ai-generated-video {
   margin-top: 12px;
   background: var(--bg-card);
@@ -487,7 +487,7 @@
   gap: 8px;
 }
 
-/* ─── Loading State ─── */
+/* â”€â”€â”€ Loading State â”€â”€â”€ */
 .ai-loading-state {
   display: flex;
   flex-direction: column;
@@ -509,7 +509,7 @@
   margin: 0;
 }
 
-/* ─── Suggested Prompts ─── */
+/* â”€â”€â”€ Suggested Prompts â”€â”€â”€ */
 .ai-suggested-prompts {
   padding: 0 24px 16px;
   display: flex;
@@ -546,7 +546,7 @@
   outline-offset: 2px;
 }
 
-/* ─── Chat Composer — Outer Container ─── */
+/* â”€â”€â”€ Chat Composer â€” Outer Container â”€â”€â”€ */
 .ai-chat-composer {
   width: 100%;
   max-width: 760px;
@@ -556,8 +556,8 @@
   flex-shrink: 0;
 }
 
-/* ─── Composer Inner Card ─── */
-/* Always renders as a light surface — the glass card is intentionally
+/* â”€â”€â”€ Composer Inner Card â”€â”€â”€ */
+/* Always renders as a light surface â€” the glass card is intentionally
    light regardless of the active app theme so text is always readable. */
 .ai-composer-inner {
   background: rgba(255, 255, 255, 0.94);
@@ -582,7 +582,7 @@
     0 0 0 3px rgba(124, 58, 237, 0.08);
 }
 
-/* ─── Composer Textarea ─── */
+/* â”€â”€â”€ Composer Textarea â”€â”€â”€ */
 .ai-composer-textarea {
   width: 100%;
   min-height: 72px;
@@ -612,7 +612,7 @@
   cursor: not-allowed;
 }
 
-/* ─── Composer Actions Row ─── */
+/* â”€â”€â”€ Composer Actions Row â”€â”€â”€ */
 .ai-composer-actions {
   display: flex;
   align-items: center;
@@ -620,7 +620,7 @@
   gap: 8px;
 }
 
-/* ─── Microphone Button ─── */
+/* â”€â”€â”€ Microphone Button â”€â”€â”€ */
 .ai-composer-mic-btn {
   width: 44px;
   height: 44px;
@@ -686,7 +686,7 @@
   50%       { box-shadow: 0 0 0 5px rgba(239, 68, 68, 0.08); }
 }
 
-/* ─── Send Button ─── */
+/* â”€â”€â”€ Send Button â”€â”€â”€ */
 .ai-composer-send-btn {
   width: 44px;
   height: 44px;
@@ -728,7 +728,7 @@
   transform: none;
 }
 
-/* ─── Composer Hint ─── */
+/* â”€â”€â”€ Composer Hint â”€â”€â”€ */
 .ai-composer-hint {
   font-size: 0.72rem;
   color: #8E93B0;
@@ -738,7 +738,7 @@
   line-height: 1.4;
 }
 
-/* ─── Recording Area ─── */
+/* â”€â”€â”€ Recording Area â”€â”€â”€ */
 /* Replaces the textarea when recording is active */
 .ai-recording-area {
   display: flex;
@@ -754,7 +754,7 @@
   gap: 8px;
 }
 
-/* Pulsing red dot — indicates live recording */
+/* Pulsing red dot â€” indicates live recording */
 .ai-recording-dot {
   width: 8px;
   height: 8px;
@@ -792,7 +792,7 @@
   line-height: 1.4;
 }
 
-/* ─── Audio Preview (after recording stops) ─── */
+/* â”€â”€â”€ Audio Preview (after recording stops) â”€â”€â”€ */
 .ai-audio-preview {
   min-height: 52px;
   display: flex;
@@ -904,7 +904,7 @@
   outline-offset: 2px;
 }
 
-/* ─── Spin Animation ─── */
+/* â”€â”€â”€ Spin Animation â”€â”€â”€ */
 .spin {
   animation: spin 1s linear infinite;
 }
@@ -914,10 +914,37 @@
   to   { transform: rotate(360deg); }
 }
 
-/* ─── Responsive Design ─── */
+/* â”€â”€â”€ Responsive Design â”€â”€â”€ */
 @media (max-width: 768px) {
+  .dashboard-layout.is-ask-page .dashboard-main {
+    height: calc(100vh - 65px) !important;
+    height: calc(100dvh - 65px) !important;
+    padding: 12px 14px 8px !important;
+    margin-bottom: 65px;
+  }
+
+  .ask-history-drawer {
+    position: absolute !important;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 85% !important;
+    max-width: 320px !important;
+    min-width: 0 !important;
+    z-index: 50;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+    transform: translateX(0);
+    transition: transform 0.25s ease;
+  }
+
+  .ask-history-drawer.is-collapsed {
+    transform: translateX(-100%) !important;
+    width: 85% !important;
+    min-width: 0 !important;
+  }
+
   .ai-workspace-container {
-    height: calc(100vh - 140px);
+    height: 100%;
   }
 
   .ai-chat-messages {
@@ -969,7 +996,7 @@
   }
 
   .ai-chat-composer {
-    padding: 10px 16px 16px;
+    padding: 10px 14px 12px;
   }
 
   .ai-composer-textarea {
@@ -985,29 +1012,63 @@
 }
 
 @media (max-width: 480px) {
-  .ai-workspace-container {
-    height: calc(100vh - 120px);
+  .dashboard-layout.is-ask-page .dashboard-main {
+    height: calc(100vh - 60px) !important;
+    height: calc(100dvh - 60px) !important;
+    padding: 8px 10px 6px !important;
+    margin-bottom: 60px;
+  }
+
+  .ask-compact-header {
+    gap: 8px;
+    padding-bottom: 4px;
+  }
+
+  .ask-header-title {
+    font-size: 1.15rem;
+  }
+
+  .ask-header-subtitle {
+    display: none;
+  }
+
+  .ask-header-actions {
+    gap: 6px;
+  }
+
+  .ask-history-toggle-btn span:not(.ask-history-badge),
+  .ask-new-chat-btn span {
+    display: none;
+  }
+
+  .ask-history-toggle-btn,
+  .ask-new-chat-btn {
+    padding: 6px 10px;
+  }
+
+  .ai-composer-hint {
+    display: none;
   }
 
   .ai-chat-messages {
-    padding: 12px;
-    gap: 16px;
+    padding: 10px 8px;
+    gap: 14px;
   }
 
   .ai-message {
-    max-width: 90%;
+    max-width: 95%;
   }
 
   .ai-retrieved-memories-grid {
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   }
 
   .ai-chat-composer {
-    padding: 8px 12px 14px;
+    padding: 6px 8px 8px;
   }
 
   .ai-suggested-prompts {
-    padding: 0 12px 12px;
+    padding: 0 8px 8px;
   }
 
   .ai-video-preview {
@@ -1022,7 +1083,12 @@
 
   .ai-composer-inner {
     border-radius: 14px;
-    padding: 12px 12px 10px;
+    padding: 10px 10px 8px;
+  }
+
+  .ai-evidence-doc-card {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }
 
@@ -1030,7 +1096,7 @@
    P1: ASK MEMORYWEAVER UX ENHANCEMENTS
    ========================================================= */
 
-/* ─── Interactive Citation Badges ─── */
+/* â”€â”€â”€ Interactive Citation Badges â”€â”€â”€ */
 .ai-citation-badge {
   display: inline-flex;
   align-items: center;
@@ -1077,7 +1143,7 @@
   border-color: #3b82f6;
 }
 
-/* ─── Target Context Badges ─── */
+/* â”€â”€â”€ Target Context Badges â”€â”€â”€ */
 .ai-target-feedback-card {
   display: flex;
   flex-direction: column;
@@ -1133,7 +1199,7 @@
   font-weight: 600;
 }
 
-/* ─── Evidence & Sources Container ─── */
+/* â”€â”€â”€ Evidence & Sources Container â”€â”€â”€ */
 .ai-evidence-container {
   width: 100%;
   border-radius: 12px;
@@ -1201,7 +1267,7 @@
   padding: 12px;
 }
 
-/* ─── Photo Evidence Grid ─── */
+/* â”€â”€â”€ Photo Evidence Grid â”€â”€â”€ */
 .ai-evidence-photos-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
@@ -1262,7 +1328,7 @@
   max-width: 100%;
 }
 
-/* ─── Document Evidence Cards ─── */
+/* â”€â”€â”€ Document Evidence Cards â”€â”€â”€ */
 .ai-evidence-doc-list {
   display: flex;
   flex-direction: column;
@@ -1329,7 +1395,7 @@
   overflow: hidden;
 }
 
-/* ─── Memory Evidence Cards ─── */
+/* â”€â”€â”€ Memory Evidence Cards â”€â”€â”€ */
 .ai-evidence-mem-list {
   display: flex;
   flex-direction: column;
@@ -1407,7 +1473,7 @@
   overflow: hidden;
 }
 
-/* ─── Empty & Error Callouts ─── */
+/* â”€â”€â”€ Empty & Error Callouts â”€â”€â”€ */
 .ai-no-context-card {
   width: 100%;
   padding: 16px;
@@ -1477,7 +1543,7 @@
   justify-content: center;
 }
 
-/* ─── Compact Ask-Specific Header & Workspace Cleanup ─── */
+/* â”€â”€â”€ Compact Ask-Specific Header & Workspace Cleanup â”€â”€â”€ */
 .ask-page-container {
   display: flex;
   flex-direction: column;
@@ -1581,7 +1647,7 @@
   font-weight: 700;
 }
 
-/* ─── Ask Conversation Shell & History Drawer ─── */
+/* â”€â”€â”€ Ask Conversation Shell & History Drawer â”€â”€â”€ */
 .ask-conversation-shell {
   display: flex;
   flex: 1;
@@ -1719,4 +1785,4 @@
   overflow: hidden;
   background: var(--bg-primary);
 }
-
+
