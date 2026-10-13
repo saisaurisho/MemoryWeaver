@@ -83,6 +83,8 @@ playwright-report/
 test-results/
 tests/ui/playwright-report/
 tests/ui/results.json
+tests/ui/UI_ACCEPTANCE_TEST_RESULTS.md
+tests/ui/responsive-audit-results.json
 tests/ui/.auth/
 
 # ===========================================

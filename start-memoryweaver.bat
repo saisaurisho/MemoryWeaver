@@ -80,31 +80,26 @@ if not exist "%ROOT_DIR%\AI\.env" (
 echo [OK] Preflight checks passed.
 echo.
 
-REM 6. Message Broker Check and Launch - Redis or RabbitMQ
+REM 6. Message Broker Check and Launch - Redis
 echo Checking Message Broker...
 netstat -ano | findstr :6379 | findstr LISTENING >nul 2>&1
 if %ERRORLEVEL% equ 0 (
     echo [OK] Redis message broker is already active on port 6379.
 ) else (
-    netstat -ano | findstr :5672 | findstr LISTENING >nul 2>&1
-    if %ERRORLEVEL% equ 0 (
-        echo [OK] RabbitMQ message broker is already active on port 5672.
+    set "REDIS_BIN="
+    if exist "C:\Program Files\Redis\redis-server.exe" (
+        set "REDIS_BIN=C:\Program Files\Redis\redis-server.exe"
     ) else (
-        set "REDIS_BIN="
-        if exist "C:\Program Files\Redis\redis-server.exe" (
-            set "REDIS_BIN=C:\Program Files\Redis\redis-server.exe"
-        ) else (
-            where redis-server >nul 2>&1 && set "REDIS_BIN=redis-server"
-        )
+        where redis-server >nul 2>&1 && set "REDIS_BIN=redis-server"
+    )
 
-        if defined REDIS_BIN (
-            echo [STARTING] Redis Message Broker on port 6379...
-            start "MemoryWeaver - Redis" cmd /k "!REDIS_BIN!"
-            ping -n 3 127.0.0.1 >nul
-        ) else (
-            echo [WARN] No active message broker detected on port 6379 for Redis or 5672 for RabbitMQ.
-            echo        Celery workers will attempt to connect based on CELERY_BROKER_URL in AI\.env.
-        )
+    if defined REDIS_BIN (
+        echo [STARTING] Redis Message Broker on port 6379...
+        start "MemoryWeaver - Redis" cmd /k ""!REDIS_BIN!""
+        ping -n 3 127.0.0.1 >nul
+    ) else (
+        echo [WARN] No Redis server detected on port 6379.
+        echo        Start Redis before running MemoryWeaver workers.
     )
 )
 
@@ -128,19 +123,19 @@ if %ERRORLEVEL% equ 0 (
 REM 8. Start Flask AI Trigger and Retrieval Microservice
 echo.
 echo [STARTING] Flask AI Service on port 6001...
-start "MemoryWeaver - Flask AI Service" /D "%ROOT_DIR%\AI" cmd /k .venv\Scripts\python.exe trigger_service.py
+start "MemoryWeaver - Flask AI Service" /D "%ROOT_DIR%\AI" cmd /k ""%PYTHON_EXE%" trigger_service.py"
 ping -n 3 127.0.0.1 >nul
 
 REM 9. Start Isolated Celery Workers
 echo.
 echo [STARTING] Worker 1: Metadata Worker - Queues: metadata_extraction_queue, celery...
-start "MemoryWeaver - Metadata Worker" /D "%ROOT_DIR%\AI" cmd /k .venv\Scripts\celery.exe -A celery_app worker -Q metadata_extraction_queue,celery -n metadata_worker@localhost -l INFO -P solo
+start "MemoryWeaver - Metadata Worker" /D "%ROOT_DIR%\AI" cmd /k ""%CELERY_EXE%" -A celery_app worker -Q metadata_extraction_queue,celery -n metadata_worker@localhost -l INFO -P solo"
 
 echo [STARTING] Worker 2: Video Metadata Worker - Queue: video_metadata_queue...
-start "MemoryWeaver - Video Metadata Worker" /D "%ROOT_DIR%\AI" cmd /k .venv\Scripts\celery.exe -A celery_app worker -Q video_metadata_queue -n video_metadata_worker@localhost -l INFO -P solo
+start "MemoryWeaver - Video Metadata Worker" /D "%ROOT_DIR%\AI" cmd /k ""%CELERY_EXE%" -A celery_app worker -Q video_metadata_queue -n video_metadata_worker@localhost -l INFO -P solo"
 
 echo [STARTING] Worker 3: Video Journal Worker - Queues: video_journal_generation, video_journal_queue...
-start "MemoryWeaver - Video Journal Worker" /D "%ROOT_DIR%\AI" cmd /k .venv\Scripts\celery.exe -A celery_app worker -Q video_journal_generation,video_journal_queue -n video_journal_worker@localhost -l INFO -P solo
+start "MemoryWeaver - Video Journal Worker" /D "%ROOT_DIR%\AI" cmd /k ""%CELERY_EXE%" -A celery_app worker -Q video_journal_generation,video_journal_queue -n video_journal_worker@localhost -l INFO -P solo"
 ping -n 3 127.0.0.1 >nul
 
 REM 10. Start Node.js Express Backend

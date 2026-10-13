@@ -10,11 +10,11 @@
     "seed": "node scripts/seed.js",
     "clear": "node scripts/clear.js",
     "backfill:documents": "node scripts/backfillDocuments.js",
-    "test": "node tests/targetRetrieval.test.mjs",
+    "test": "node tests/targetRetrieval.test.mjs && node tests/videoJournalSources.test.mjs && node tests/videoStreamSecurity.test.mjs && node tests/memoryDispatchFailure.test.mjs && node tests/cloudinaryMediaSecurity.test.mjs && node tests/errorHandlingHardening.test.mjs",
+    "test:media-security": "node tests/cloudinaryMediaSecurity.test.mjs",
     "test:targets": "node tests/targetRetrieval.test.mjs"
   },
   "dependencies": {
-    "amqplib": "^2.0.1",
     "bcryptjs": "^2.4.3",
     "cloudinary": "^2.10.0",
     "cors": "^2.8.5",

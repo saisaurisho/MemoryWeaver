@@ -10,7 +10,10 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "npm --prefix server test"
+    "test": "npm --prefix server test",
+    "test:targets": "npm --prefix server run test:targets",
+    "verify:all": "node scripts/verify_all.mjs",
+    "verify:all:e2e": "node scripts/verify_all.mjs --e2e"
   },
   "dependencies": {
     "@react-oauth/google": "^0.13.5",

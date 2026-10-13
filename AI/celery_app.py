@@ -14,7 +14,7 @@ load_dotenv()
 
 # Default to local Redis for current Windows development environment;
 # production deployments can override CELERY_BROKER_URL via environment variables.
-CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "amqp://guest:guest@localhost:5672//")
+CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "redis://localhost:6379/0")
 
 from kombu import Queue
 

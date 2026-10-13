@@ -40,6 +40,7 @@ paddlepaddle==3.3.1
 
 faster-whisper
 ffmpeg-python
+imageio-ffmpeg
 torchaudio
 panns-inference
 

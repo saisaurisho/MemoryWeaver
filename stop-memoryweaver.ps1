@@ -9,8 +9,8 @@ Write-Host ""
 
 $killedPids = [System.Collections.Generic.HashSet[int]]::new()
 
-# 1. Stop processes on known application ports (5000: Backend, 5173: Frontend, 6001: Flask AI)
-$ports = @(5000, 5173, 6001)
+# 1. Stop processes on known application ports (5000: Backend, 5173/5174: Frontend, 6001: Flask AI)
+$ports = @(5000, 5173, 5174, 6001)
 foreach ($port in $ports) {
     try {
         $conns = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue
@@ -51,6 +51,17 @@ try {
     if ($aiProcesses) {
         foreach ($proc in $aiProcesses) {
             if (-not $killedPids.Contains($proc.ProcessId)) {
+                # Stop parent wrapper cmd process if applicable
+                try {
+                    if ($proc.ParentProcessId -gt 4 -and -not $killedPids.Contains($proc.ParentProcessId)) {
+                        $parent = Get-CimInstance Win32_Process -Filter "ProcessId = $($proc.ParentProcessId)" -ErrorAction SilentlyContinue
+                        if ($parent -and $parent.ProcessName -eq "cmd.exe") {
+                            Stop-Process -Id $parent.ProcessId -Force -ErrorAction SilentlyContinue
+                            $null = $killedPids.Add($parent.ProcessId)
+                        }
+                    }
+                } catch {}
+
                 Write-Host "[STOPPING] Celery / AI worker (PID: $($proc.ProcessId), Name: $($proc.ProcessName))" -ForegroundColor Yellow
                 Stop-Process -Id $proc.ProcessId -Force -ErrorAction SilentlyContinue
                 $null = $killedPids.Add($proc.ProcessId)

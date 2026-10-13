@@ -24,8 +24,10 @@ for %%T in (
     "MemoryWeaver - Metadata Worker"
     "MemoryWeaver - Video Metadata Worker"
     "MemoryWeaver - Video Journal Worker"
+    "MemoryWeaver - Redis"
+    "MemoryWeaver - Ollama"
 ) do (
-    taskkill /FI "WINDOWTITLE eq %%~T*" /F >nul 2>&1
+    taskkill /FI "WINDOWTITLE eq %%~T*" /IM cmd.exe /T /F >nul 2>&1
 )
 
 echo Done.
