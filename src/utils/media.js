@@ -171,7 +171,9 @@ export const normalizeMemoryRecord = (memory = {}) => {
     favorite: memory.favorite ?? memory.isFavorite ?? false,
     archived: memory.archived ?? memory.isArchived ?? false,
     media,
-    mediaCount: typeof memory.mediaCount === "number" ? memory.mediaCount : media.length,
+    // Derive this from the same deduplicated media list used by the memory
+    // detail/library views. Stored mediaCount can be stale on older imports.
+    mediaCount: media.length,
     coverMedia,
   };
 };
@@ -185,6 +187,10 @@ export const getVideoPosterUrl = (item = {}) => {
   }
   
   const url = item.url;
+  // If the URL is already an authenticated / signed Cloudinary URL, preserve it
+  if (url.includes("/authenticated/")) {
+    return item.thumbnailUrl || url;
+  }
   
   // Handle Cloudinary video URLs with proper transformation
   if (url.includes("res.cloudinary.com")) {

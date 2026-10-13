@@ -63,18 +63,22 @@ export const upload = multer({
 
 // Uploads a single in-memory file buffer to Cloudinary and resolves with
 // Cloudinary's response (which includes secure_url and public_id).
-export function uploadBufferToCloudinary(file, folder) {
+// Defaults to authenticated delivery type for protected user media.
+export function uploadBufferToCloudinary(file, folder, options = {}) {
   return new Promise((resolve, reject) => {
-    const resourceType = getCloudinaryResourceType({
+    const resourceType = options.resource_type || getCloudinaryResourceType({
       mimetype: file.mimetype,
       originalname: file.originalname,
     });
+    const deliveryType = options.type || "authenticated";
 
     const stream = cloudinary.uploader.upload_stream(
       {
         folder,
         resource_type: resourceType,
+        type: deliveryType,
         timeout: 120000, // 2-minute timeout for Cloudinary upload
+        ...options,
       },
       (error, result) => {
         if (error) return reject(error);

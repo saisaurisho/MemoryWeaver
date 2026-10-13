@@ -1,5 +1,8 @@
 import express from "express";
+import mongoose from "mongoose";
 import Memory from "../models/Memory.js";
+import MemSpace from "../models/MemSpace.js";
+import { sanitizeErrorMessage } from "../middleware/errorHandler.js";
 import ImageMetadata from "../models/ImageMetadata.js";
 import UniquePics from "../models/UniquePics.js";
 import { protect } from "../middleware/auth.js";
@@ -19,6 +22,12 @@ import { getMediaItems, selectBestCoverMedia, countUniqueMediaItems, getMediaKin
 import { extractMediaMetadata } from "../utils/exif.js";
 import { buildTimelineEvents } from "../utils/timeline.js";
 import { triggerCeleryTask } from "../services/celeryClient.js";
+import { markMemoryDispatchFailed } from "../utils/memoryProcessing.js";
+import {
+  signMediaItem,
+  signMemoryRecord,
+  generateSignedVideoPosterUrl,
+} from "../utils/cloudinarySecurity.js";
 
 const router = express.Router();
 
@@ -87,7 +96,7 @@ async function triggerDocumentPipeline(documentId) {
 /**
  * Detects video media items from an uploaded media list and dispatches one
  * `process_video_metadata` Celery task per video to `video_metadata_queue`
- * via RabbitMQ. Runs fire-and-forget — never throws to the caller.
+ * via the Redis-backed Celery trigger service. Runs fire-and-forget — never throws to the caller.
  *
  * @param {Object} memory      - Saved Memory mongoose document
  * @param {Array}  mediaItems  - Array of MediaItem objects just uploaded
@@ -132,7 +141,7 @@ async function triggerVideoMetadataTasks(memory, mediaItems) {
       "video_metadata_queue"
     ).catch((err) => {
       console.warn(
-        `[VideoMetadata] RabbitMQ dispatch failed for video ${item.id}: ${err.message}`
+        `[VideoMetadata] Celery dispatch failed for video ${item.id}: ${err.message}`
       );
     });
   }
@@ -180,7 +189,7 @@ async function triggerAiPipeline(memoryId) {
     let detail = responseText.trim();
     try {
       const payload = JSON.parse(responseText);
-      detail = payload?.message || payload?.error || detail;
+      detail = payload?.detail || payload?.message || payload?.error || detail;
     } catch {
       // Keep the plain response text when Flask did not return JSON.
     }
@@ -249,25 +258,25 @@ function extractCloudinaryPublicId(urlOrItem) {
 async function deleteFromCloudinary(publicId, url = "") {
   if (!publicId) return;
 
-  const isVideo = url && (/\.(mp4|mov|avi|mkv|webm)$/i.test(url) || url.includes("/video/upload/"));
-  const isRaw = url && (/\.(pdf|docx|pptx|xlsx|txt|csv|doc|ppt|xls)$/i.test(url) || url.includes("/raw/upload/"));
+  const isVideo = url && (/\.(mp4|mov|avi|mkv|webm)$/i.test(url) || url.includes("/video/"));
+  const isRaw = url && (/\.(pdf|docx|pptx|xlsx|txt|csv|doc|ppt|xls)$/i.test(url) || url.includes("/raw/"));
 
   let primaryType = "image";
   if (isVideo) primaryType = "video";
   else if (isRaw) primaryType = "raw";
 
-  const fallbackTypes = ["image", "video", "raw"].filter((t) => t !== primaryType);
+  const deliveryTypes = url.includes("/authenticated/") ? ["authenticated", "upload"] : ["upload", "authenticated"];
+  const resourceTypes = [primaryType, ...["image", "video", "raw"].filter((t) => t !== primaryType)];
 
-  try {
-    const res = await cloudinary.uploader.destroy(publicId, { resource_type: primaryType });
-    if (res && res.result === "not found") {
-      for (const fallback of fallbackTypes) {
-        const fallbackRes = await cloudinary.uploader.destroy(publicId, { resource_type: fallback });
-        if (fallbackRes && fallbackRes.result === "ok") break;
+  for (const dType of deliveryTypes) {
+    for (const rType of resourceTypes) {
+      try {
+        const res = await cloudinary.uploader.destroy(publicId, { resource_type: rType, type: dType });
+        if (res && res.result === "ok") return;
+      } catch (err) {
+        // Continue to fallback
       }
     }
-  } catch (err) {
-    console.error(`Failed to delete Cloudinary file (${publicId}):`, err.message);
   }
 }
 
@@ -317,7 +326,7 @@ router.get("/", protect, async (req, res) => {
       query.memSpaceId = memSpaceId;
     }
     const memories = await Memory.find(query).sort({ createdAt: -1 });
-    return res.json(memories);
+    return res.json(memories.map((m) => signMemoryRecord(m)));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -330,6 +339,10 @@ router.get("/:id", protect, async (req, res) => {
   const requesterId = req.user._id.toString();
   const { id } = req.params;
 
+  if (!mongoose.isValidObjectId(id)) {
+    return res.status(404).json({ message: "Memory not found" });
+  }
+
   try {
     const memory = await Memory.findById(id);
     if (!memory) {
@@ -337,8 +350,8 @@ router.get("/:id", protect, async (req, res) => {
     }
 
     // Owner always has access
-    if (memory.userId === requesterId) {
-      return res.json(memory);
+    if (String(memory.userId) === requesterId) {
+      return res.json(signMemoryRecord(memory));
     }
 
     // Not the owner -> must be an accepted friend
@@ -348,14 +361,67 @@ router.get("/:id", protect, async (req, res) => {
     }
 
     // Friend, but check if owner has restricted this specific requester
-    if (memory.restrictedUsers.includes(requesterId)) {
+    if ((memory.restrictedUsers || []).map(String).includes(requesterId)) {
       return res.status(403).json({ message: "Access to this memory has been restricted" });
     }
 
-    return res.json(memory);
+    return res.json(signMemoryRecord(memory));
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    if (error.name === "CastError") {
+      return res.status(404).json({ message: "Memory not found" });
+    }
+    console.error("Failed to fetch memory:", error);
+    res.status(500).json({ message: sanitizeErrorMessage(error, "Failed to retrieve memory") });
   }
+});
+
+// @desc    Get authenticated/signed delivery URL for a specific media item (owner or non-restricted friend)
+// @route   GET /api/memories/:id/media/:mediaId/stream
+// @access  Private (supports Authorization header or ?token=)
+router.get("/:id/media/:mediaId/stream", async (req, res, next) => {
+  if (!req.headers.authorization && req.query.token) {
+    req.headers.authorization = `Bearer ${req.query.token}`;
+  }
+  return protect(req, res, async () => {
+    try {
+      const { id, mediaId } = req.params;
+      const requesterId = req.user._id.toString();
+
+      const memory = await Memory.findById(id);
+      if (!memory) return res.status(404).json({ message: "Memory not found" });
+
+      const isOwner = String(memory.userId) === requesterId;
+      if (!isOwner) {
+        const friends = await areFriends(memory.userId, requesterId);
+        if (!friends) return res.status(403).json({ message: "Not authorized to view this memory" });
+        if ((memory.restrictedUsers || []).map(String).includes(requesterId)) {
+          return res.status(403).json({ message: "Access to this memory has been restricted" });
+        }
+      }
+
+      // Find the media item in media or timeline.media
+      const allItems = [...(memory.media || [])];
+      (memory.timeline || []).forEach((e) => {
+        if (Array.isArray(e.media)) allItems.push(...e.media);
+      });
+
+      const target = allItems.find(
+        (m) => String(m.id || m._id) === String(mediaId) || m.publicId === mediaId
+      );
+      if (!target) return res.status(404).json({ message: "Media item not found" });
+
+      const signedItem = signMediaItem(target);
+      if (!signedItem?.url) return res.status(404).json({ message: "Media URL unavailable" });
+
+      if (req.query.redirect === "false") {
+        return res.json({ url: signedItem.url, thumbnailUrl: signedItem.thumbnailUrl });
+      }
+
+      return res.redirect(307, signedItem.url);
+    } catch (err) {
+      next(err);
+    }
+  });
 });
 
 
@@ -414,7 +480,7 @@ router.patch("/:id/restrictions", protect, async (req, res) => {
     if (!memory) {
       return res.status(404).json({ message: "Memory not found" });
     }
-    return res.json(memory);
+    return res.json(signMemoryRecord(memory));
   } catch (error) {
     res.status(400).json({ message: error.message });
   }
@@ -424,21 +490,32 @@ router.patch("/:id/restrictions", protect, async (req, res) => {
 // @access  Private
 router.post("/", protect, async (req, res) => {
   const userId = req.user._id.toString();
-  const { memSpaceId, ...rest } = req.body;
+  const { memSpaceId } = req.body;
 
   if (!memSpaceId) {
     return res.status(400).json({ message: "memSpaceId is required" });
   }
 
-  const memoryData = {
-    ...rest,
-    userId,
-    memSpaceId,
-    status: (rest.media && rest.media.length > 0) ? "Processing" : (rest.status || "Ready"),
-  };
-
   try {
+    const ownedSpace = await MemSpace.findOne({ _id: memSpaceId, userId }).select("_id").lean();
+    if (!ownedSpace) {
+      return res.status(403).json({ message: "You do not own this MemSpace" });
+    }
+
+    const allowedFields = [
+      "title", "subtitle", "description", "coverImage", "coverMimeType", "location",
+      "dateFormatted", "mediaCount", "media", "timeline", "aiSummary", "sources",
+      "peopleIds", "tags", "isFavorite", "isArchived", "requestId",
+    ];
+    const memoryData = Object.fromEntries(
+      allowedFields.filter((field) => Object.hasOwn(req.body, field)).map((field) => [field, req.body[field]])
+    );
+    memoryData.userId = userId;
+    memoryData.memSpaceId = memSpaceId;
+    memoryData.status = Array.isArray(memoryData.media) && memoryData.media.length > 0 ? "Processing" : "Ready";
+
     const memory = await Memory.create(memoryData);
+    let dispatchError = null;
 
     if (memory.media && memory.media.length > 0) {
       try {
@@ -453,21 +530,16 @@ router.post("/", protect, async (req, res) => {
         };
         await memory.save();
       } catch (err) {
+        dispatchError = err;
         console.error(`[AI Pipeline] Trigger failed for memory ${memory._id}:`, err.message || err);
-        memory.status = "Failed";
-        memory.processingError = `AI trigger failed: ${(err.message || "Unknown trigger error").slice(0, 500)}`;
-        memory.pipelineProgress = {
-          stage: "failed",
-          failedStage: "processing",
-          overallProgress: 20,
-          message: `AI service dispatch failed: ${(err.message || "trigger unavailable").slice(0, 200)}`,
-          updatedAt: new Date(),
-        };
+        markMemoryDispatchFailed(memory, err);
         await memory.save();
       }
     }
 
-    return res.status(201).json(memory);
+    return dispatchError
+      ? res.status(503).json({ message: memory.processingError, memory })
+      : res.status(201).json(memory);
   } catch (error) {
     res.status(400).json({ message: error.message });
   }
@@ -488,12 +560,10 @@ router.post("/:id/trigger", protect, async (req, res) => {
 
     try {
       await triggerAiPipeline(memory._id);
-    } catch (flaskErr) {
-      try {
-        await triggerCeleryTask("process_album", [memory._id.toString()]);
-      } catch (celeryErr) {
-        throw new Error(`Failed to dispatch AI trigger via Flask (${flaskErr.message}) and RabbitMQ (${celeryErr.message})`);
-      }
+    } catch (dispatchError) {
+      markMemoryDispatchFailed(memory, dispatchError);
+      await memory.save();
+      return res.status(503).json({ message: memory.processingError, memory });
     }
     memory.status = "Processing";
     memory.processingError = undefined;
@@ -506,7 +576,7 @@ router.post("/:id/trigger", protect, async (req, res) => {
     };
     await memory.save();
 
-    return res.json({ message: "AI pipeline triggered", memory });
+    return res.json({ message: "AI pipeline triggered", memory: signMemoryRecord(memory) });
   } catch (err) {
     return res.status(500).json({ message: err.message || "Failed to trigger pipeline" });
   }
@@ -543,6 +613,11 @@ router.post(
 
     const uploadedAssets = [];
     try {
+      const ownedSpace = await MemSpace.findOne({ _id: memSpaceId, userId }).select("_id").lean();
+      if (!ownedSpace) {
+        return res.status(403).json({ message: "You do not own this MemSpace" });
+      }
+
       // --- Idempotency check -------------------------------------------------
       if (requestId) {
         const existing = await Memory.findOne({ userId, requestId });
@@ -582,28 +657,13 @@ router.post(
         const isVideo = !isAudio && (rawResourceType === "video" || (file.mimetype || "").startsWith("video/"));
         const resourceType = isAudio ? "audio" : (isVideo ? "video" : "image");
         
-        // 3. Generate Cloudinary video poster URL using transformation
+        // 3. Generate Cloudinary video poster URL using signed transformation
         let thumbnailUrl = "";
-        if (isVideo && result.secure_url) {
-          try {
-            if (result.secure_url.includes("/video/upload/")) {
-              const urlParts = result.secure_url.split("/video/upload/");
-              if (urlParts.length === 2) {
-                const baseUrl = urlParts[0];
-                const pathPart = urlParts[1];
-                const pathWithoutVersion = pathPart.replace(/^v\d+\//, "");
-                const publicId = pathWithoutVersion.replace(/\.[^.]+$/, "");
-                thumbnailUrl = `${baseUrl}/video/upload/so_auto,w_800,h_600,c_fill/${publicId}.jpg`;
-              } else {
-                thumbnailUrl = result.secure_url.replace(/\.[^.]+$/, ".jpg");
-              }
-            } else {
-              thumbnailUrl = result.secure_url.replace(/\.[^.]+$/, ".jpg");
-            }
-          } catch (err) {
-            console.error("Error generating Cloudinary thumbnail URL:", err);
-            thumbnailUrl = result.secure_url.replace(/\.[^.]+$/, ".jpg");
-          }
+        if (isVideo && result.public_id) {
+          thumbnailUrl = generateSignedVideoPosterUrl({
+            publicId: result.public_id,
+            deliveryType: "authenticated",
+          });
         }
         
         // 4. Determine capturedAt and sourceMediaId
@@ -749,34 +809,31 @@ router.post(
         if (err.code === 11000 && requestId) {
           const winner = await Memory.findOne({ userId, requestId });
           if (winner) {
-            return res.status(200).json(winner);
+            return res.status(200).json(signMemoryRecord(winner));
           }
         }
         throw err;
       }
 
-      // Directly dispatch Celery task to RabbitMQ queue 'celery'
-      console.log(`Triggered Celery of memory "${memory.album}"`);
-      memory.status = "Processing";
-      memory.processingError = undefined;
-      memory.pipelineProgress = {
-        stage: "processing",
-        stageProgress: 10,
-        overallProgress: 20,
-        message: "Upload complete. Processing pipeline dispatched.",
-        updatedAt: new Date(),
-      };
+      let dispatchError = null;
+      try {
+        await triggerAiPipeline(memory._id);
+        console.log(`[AI Pipeline] Dispatched memory "${memory.title}" to Celery`);
+        memory.status = "Processing";
+        memory.processingError = undefined;
+        memory.pipelineProgress = {
+          stage: "processing",
+          stageProgress: 10,
+          overallProgress: 20,
+          message: "Upload complete. AI processing queued.",
+          updatedAt: new Date(),
+        };
+      } catch (err) {
+        dispatchError = err;
+        console.error(`[AI Pipeline] Dispatch failed for memory ${memory._id}:`, err.message || err);
+        markMemoryDispatchFailed(memory, err);
+      }
       await memory.save();
-
-      triggerCeleryTask("process_album", [memory._id.toString()]).catch(async (err) => {
-        console.warn("[AI Pipeline] Direct RabbitMQ trigger failed:", err.message || err);
-        try {
-          memory.processingError = `AI trigger queued/waiting: ${err.message}`;
-          await memory.save();
-        } catch (saveErr) {
-          console.error("Failed to update status on trigger issue:", saveErr);
-        }
-      });
 
       // Dispatch video metadata tasks for any video items in the upload
       triggerVideoMetadataTasks(memory, allMediaItems);
@@ -796,11 +853,13 @@ router.post(
         ).catch((pErr) => console.warn(`[Place Association] Failed for memory ${memory._id}:`, pErr.message));
       }
 
-      return res.status(201).json(memory);
+      return dispatchError
+        ? res.status(503).json({ message: memory.processingError, memory: signMemoryRecord(memory) })
+        : res.status(201).json(signMemoryRecord(memory));
     } catch (error) {
       await cleanupUploadedAssets(uploadedAssets);
       console.error("Memory upload failed:", error);
-      res.status(400).json({ message: error.message });
+      res.status(400).json({ message: sanitizeErrorMessage(error, "Couldn't upload this memory. Your existing memories are safe. Try again.") });
     }
   }
 );
@@ -839,26 +898,11 @@ router.post(
         const isVideo = resourceType === "video" || (file.mimetype || "").startsWith("video/");
         
         let thumbnailUrl = "";
-        if (isVideo && result.secure_url) {
-          try {
-            if (result.secure_url.includes("/video/upload/")) {
-              const urlParts = result.secure_url.split("/video/upload/");
-              if (urlParts.length === 2) {
-                const baseUrl = urlParts[0];
-                const pathPart = urlParts[1];
-                const pathWithoutVersion = pathPart.replace(/^v\d+\//, "");
-                const publicId = pathWithoutVersion.replace(/\.[^.]+$/, "");
-                thumbnailUrl = `${baseUrl}/video/upload/so_auto,w_800,h_600,c_fill/${publicId}.jpg`;
-              } else {
-                thumbnailUrl = result.secure_url.replace(/\.[^.]+$/, ".jpg");
-              }
-            } else {
-              thumbnailUrl = result.secure_url.replace(/\.[^.]+$/, ".jpg");
-            }
-          } catch (err) {
-            console.error("Error generating Cloudinary thumbnail URL:", err);
-            thumbnailUrl = result.secure_url.replace(/\.[^.]+$/, ".jpg");
-          }
+        if (isVideo && result.public_id) {
+          thumbnailUrl = generateSignedVideoPosterUrl({
+            publicId: result.public_id,
+            deliveryType: "authenticated",
+          });
         }
         
         const capturedAt = exifData.capturedAt || new Date().toISOString();
@@ -906,22 +950,25 @@ router.post(
 
       await memory.save();
 
-      // Directly dispatch Celery task to RabbitMQ queue 'celery'
-      console.log(`Triggered Celery of memory "${memory.album}"`);
-      memory.status = "Processing";
-      memory.processingError = undefined;
-      memory.pipelineProgress = {
-        stage: "processing",
-        stageProgress: 10,
-        overallProgress: 20,
-        message: "Media upload complete. Processing pipeline dispatched.",
-        updatedAt: new Date(),
-      };
+      let dispatchError = null;
+      try {
+        await triggerAiPipeline(memory._id);
+        console.log(`[AI Pipeline] Dispatched updated memory "${memory.title}" to Celery`);
+        memory.status = "Processing";
+        memory.processingError = undefined;
+        memory.pipelineProgress = {
+          stage: "processing",
+          stageProgress: 10,
+          overallProgress: 20,
+          message: "Media upload complete. AI processing queued.",
+          updatedAt: new Date(),
+        };
+      } catch (err) {
+        dispatchError = err;
+        console.error(`[AI Pipeline] Dispatch failed for updated memory ${memory._id}:`, err.message || err);
+        markMemoryDispatchFailed(memory, err);
+      }
       await memory.save();
-
-      triggerCeleryTask("process_album", [memory._id.toString()]).catch((err) => {
-        console.warn("[AI Pipeline] Direct RabbitMQ trigger on added media failed:", err.message);
-      });
 
       // Dispatch video metadata tasks for any video items just added
       triggerVideoMetadataTasks(memory, uploadedMedia);
@@ -932,7 +979,9 @@ router.post(
         catch (error) { console.warn(`[Document Pipeline] Trigger deferred for ${document._id}:`, error.message); }
       }));
 
-      return res.json(memory);
+      return dispatchError
+        ? res.status(503).json({ message: memory.processingError, memory: signMemoryRecord(memory) })
+        : res.json(signMemoryRecord(memory));
     } catch (error) {
       await cleanupUploadedAssets(uploadedAssets);
       console.error("Memory media upload failed:", error);
@@ -954,14 +1003,18 @@ router.get("/:id/ai-metadata", protect, async (req, res) => {
       return res.status(404).json({ message: "Memory not found" });
     }
 
-    if (memory.userId !== requesterId) {
+    if (String(memory.userId) !== requesterId) {
       const friends = await areFriends(memory.userId, requesterId);
-      if (!friends || memory.restrictedUsers.includes(requesterId)) {
+      if (!friends || (memory.restrictedUsers || []).map(String).includes(requesterId)) {
         return res.status(403).json({ message: "Not authorized to view AI metadata for this memory" });
       }
     }
 
-    const metadataList = await ImageMetadata.find({ memoryId: id });
+    const metadataList = await ImageMetadata.find({
+      memoryId: id,
+      userId: memory.userId,
+      memSpaceId: memory.memSpaceId,
+    });
     const byImageId = {};
     for (const item of metadataList) {
       byImageId[item.imageId] = item;
@@ -974,7 +1027,11 @@ router.get("/:id/ai-metadata", protect, async (req, res) => {
       byImageId,
     });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    if (error.name === "CastError") {
+      return res.status(404).json({ message: "Memory not found" });
+    }
+    console.error("Failed to get image metadata:", error);
+    res.status(500).json({ message: sanitizeErrorMessage(error, "Failed to retrieve metadata") });
   }
 });
 
@@ -991,16 +1048,30 @@ router.put("/:id", protect, async (req, res) => {
       return res.status(404).json({ message: "Memory not found" });
     }
 
+    const allowedFields = [
+      "title", "subtitle", "description", "coverImage", "coverMimeType", "location",
+      "dateFormatted", "mediaCount", "media", "timeline", "aiSummary", "sources",
+      "peopleIds", "tags", "isFavorite", "isArchived", "memSpaceId",
+    ];
+    const updates = Object.fromEntries(
+      allowedFields.filter((field) => Object.hasOwn(req.body, field)).map((field) => [field, req.body[field]])
+    );
+
+    if (updates.memSpaceId !== undefined) {
+      const ownedSpace = await MemSpace.findOne({ _id: updates.memSpaceId, userId }).select("_id").lean();
+      if (!ownedSpace) return res.status(403).json({ message: "You do not own this MemSpace" });
+    }
+
     const memory = await Memory.findOneAndUpdate(
       { _id: id, userId },
-      req.body,
+      { $set: updates },
       { new: true, runValidators: true }
     );
 
     // If peopleIds changed, reconcile Person.sharedMemories
-    if (Array.isArray(req.body.peopleIds)) {
+    if (Array.isArray(updates.peopleIds)) {
       const oldPeople = new Set((existingMemory.peopleIds || []).map(String));
-      const newPeople = new Set(req.body.peopleIds.map(String));
+      const newPeople = new Set(updates.peopleIds.map(String));
 
       const added = [...newPeople].filter((p) => !oldPeople.has(p));
       const removed = [...oldPeople].filter((p) => !newPeople.has(p));
@@ -1032,7 +1103,7 @@ router.put("/:id", protect, async (req, res) => {
     }
 
     // If location changed, synchronize Place.memoryIds
-    if (req.body.location !== undefined && req.body.location !== existingMemory.location) {
+    if (updates.location !== undefined && updates.location !== existingMemory.location) {
       if (existingMemory.location && existingMemory.location.trim()) {
         const oldLoc = existingMemory.location.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         await Place.updateMany(
@@ -1050,13 +1121,13 @@ router.put("/:id", protect, async (req, res) => {
     }
 
     // Trigger Neo4j graph resync if title, location, people, or date changed
-    if (req.body.title || req.body.location || req.body.peopleIds || req.body.dateFormatted) {
+    if (updates.title || updates.location || updates.peopleIds || updates.dateFormatted) {
       triggerCeleryTask("sync_memory_graph", [id, userId, memory.memSpaceId]).catch((err) => {
         console.warn(`[Graph Sync] Failed to enqueue resync after memory update for ${id}:`, err.message);
       });
     }
 
-    return res.json(memory);
+    return res.json(signMemoryRecord(memory));
   } catch (error) {
     res.status(400).json({ message: error.message });
   }
@@ -1083,7 +1154,11 @@ router.patch("/:id/viewed", protect, async (req, res) => {
 
     return res.json({ viewedAt: memory.viewedAt });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    if (error.name === "CastError") {
+      return res.status(404).json({ message: "Memory not found" });
+    }
+    console.error("Failed to mark memory as viewed:", error);
+    res.status(500).json({ message: sanitizeErrorMessage(error, "Failed to update memory status") });
   }
 });
 
@@ -1184,9 +1259,13 @@ router.delete("/:id/media/:mediaId", protect, async (req, res) => {
       console.warn(`[Graph Cleanup] Failed to enqueue media deletion cleanup for ${mediaId}:`, err.message);
     });
 
-    return res.json({ message: "Media deleted", memory });
+    return res.json({ message: "Media deleted", memory: signMemoryRecord(memory) });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    if (error.name === "CastError") {
+      return res.status(404).json({ message: "Memory not found" });
+    }
+    console.error("Failed to delete media item:", error);
+    res.status(500).json({ message: sanitizeErrorMessage(error, "Failed to delete media item") });
   }
 });
 
@@ -1196,6 +1275,10 @@ router.delete("/:id/media/:mediaId", protect, async (req, res) => {
 router.delete("/:id", protect, async (req, res) => {
   const userId = req.user._id.toString();
   const { id } = req.params;
+
+  if (!mongoose.isValidObjectId(id)) {
+    return res.status(404).json({ message: "Memory not found" });
+  }
 
   try {
     const memory = await Memory.findById(id);
@@ -1321,8 +1404,11 @@ router.delete("/:id", protect, async (req, res) => {
 
     return res.json({ message: "Memory and associated media deleted successfully" });
   } catch (error) {
+    if (error.name === "CastError") {
+      return res.status(404).json({ message: "Memory not found" });
+    }
     console.error("Failed to delete memory:", error);
-    res.status(500).json({ message: error.message });
+    res.status(500).json({ message: sanitizeErrorMessage(error, "Failed to delete memory") });
   }
 });
 
