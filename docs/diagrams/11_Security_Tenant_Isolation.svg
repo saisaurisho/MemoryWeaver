@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" width="100%" height="100%">
+  <defs>
+    <linearGradient id="headerGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#A855F7"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#38BDF8" />
+    </marker>
+    <marker id="arrow-emerald" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#34D399" />
+    </marker>
+    <marker id="arrow-purple" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#A855F7" />
+    </marker>
+    <marker id="arrow-rose" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#FB7185" />
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#FBBF24" />
+    </marker>
+    <marker id="arrow-muted" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#94A3B8" />
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1200" height="720" fill="#0F172A"/>
+
+  <!-- Title Block -->
+  <rect x="40" y="24" width="1120" height="70" rx="10" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+  <text x="64" y="55" font-family="Inter, system-ui, sans-serif" font-weight="700" font-size="22" fill="url(#headerGrad)">11 · Security &amp; Tenant Isolation Architecture</text>
+  <text x="64" y="78" font-family="Inter, system-ui, sans-serif" font-size="13" fill="#94A3B8">End-to-end multi-tenant isolation, signed media delivery, and grandfathered legacy asset handling</text>
+
+  <!-- Main Content -->
+  <g id="diagram-content">
+
+    <rect x="60" y="130" width="240" height="140" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="76" y="156" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">Incoming Request</text>
+    <rect x="210" y="142" width="78" height="20" rx="4" fill="#60A5FA"/><text x="249" y="156" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">AUTH</text>
+    <text x="76" y="174" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">HTTP / REST Request</text>
+
+<text x="76" y="195" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Authorization: Bearer JWT</text>
+<text x="76" y="215" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Verified user identity</text>
+<text x="76" y="235" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• memSpaceId header/query</text>
+
+    <rect x="340" y="130" width="260" height="140" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="356" y="156" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">Tenant Authorization</text>
+    <rect x="510" y="142" width="78" height="20" rx="4" fill="#38BDF8"/><text x="549" y="156" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">GATEKEEPER</text>
+    <text x="356" y="174" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">server/middleware/auth.js</text>
+
+<text x="356" y="195" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• req.user extracted &amp; verified</text>
+<text x="356" y="215" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• MemSpace owner / contributor check</text>
+<text x="356" y="235" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• ObjectId validity enforcement</text>
+
+    <rect x="640" y="130" width="500" height="140" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="656" y="156" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">Multi-Tenant Scoped Persistence Layer</text>
+    <rect x="1050" y="142" width="78" height="20" rx="4" fill="#34D399"/><text x="1089" y="156" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">ISOLATION</text>
+    <text x="656" y="174" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Zero Cross-Space Leakage Guarantee</text>
+
+<text x="656" y="195" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• MongoDB Queries: ALWAYS scoped by { userId, memSpaceId }</text>
+<text x="656" y="215" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Neo4j AuraDB Queries: MATCH using userId:memSpaceId:* graph keys</text>
+<text x="656" y="235" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Milvus Lite Queries: Expr filtered by expr="memSpaceId == '{id}'"</text>
+
+    <line x1="300" y1="200" x2="340" y2="200" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrow)" />
+
+
+
+    <line x1="600" y1="200" x2="640" y2="200" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrow)" />
+
+
+
+    <rect x="60" y="330" width="340" height="220" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="76" y="356" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">Friendship Authorization</text>
+    <rect x="310" y="342" width="78" height="20" rx="4" fill="#A855F7"/><text x="349" y="356" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">FRIENDS</text>
+    <text x="76" y="374" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Read-Only Social Sharing</text>
+
+<text x="76" y="395" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• areFriends(userId, friendId) verification</text>
+<text x="76" y="420" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• restrictedUsers filter: owner can hide memories</text>
+<text x="76" y="445" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• READ-ONLY ACCESS: friends CANNOT mutate</text>
+<text x="76" y="470" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Strangers blocked before querying database</text>
+<text x="76" y="495" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Friend memories selectable for video journals</text>
+
+    <rect x="430" y="330" width="370" height="220" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="446" y="356" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">Cloudinary Media Protection</text>
+    <rect x="710" y="342" width="78" height="20" rx="4" fill="#FBBF24"/><text x="749" y="356" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">MEDIA</text>
+    <text x="446" y="374" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Signed URLs &amp; Grandfathering Policy</text>
+
+<text x="446" y="395" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• NEW MEDIA: uploaded with type="authenticated"</text>
+<text x="446" y="420" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Direct unsigned URLs return 401 Unauthorized</text>
+<text x="446" y="445" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Server signs URLs with 24-hour expiration</text>
+<text x="446" y="470" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• LEGACY MEDIA: historical assets (95 observed) grandfathered</text>
+<text x="446" y="495" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Avatars remain public; raw download URLs signed</text>
+
+    <rect x="830" y="330" width="310" height="220" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="846" y="356" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">Streaming &amp; API Hardening</text>
+    <rect x="1050" y="342" width="78" height="20" rx="4" fill="#FB7185"/><text x="1089" y="356" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">HARDENING</text>
+    <text x="846" y="374" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Infrastructure Protection</text>
+
+<text x="846" y="395" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Signed video streaming (HMAC signature)</text>
+<text x="846" y="420" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Range header 206 Partial Content streaming</text>
+<text x="846" y="445" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Sanitized server errors (zero DB leakage)</text>
+<text x="846" y="470" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Secrets protection (API_SECRET never exposed)</text>
+<text x="846" y="495" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Client 401 auth-expiry event dispatch</text>
+  </g>
+
+  <!-- Legend -->
+  <g id="legend"><rect x="40" y="672" width="1120" height="34" rx="6" fill="#111827" stroke="#374151" stroke-width="1"/><rect x="60" y="685" width="14" height="14" rx="3" fill="#60A5FA"/><text x="82" y="697" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">JWT Auth</text><rect x="230" y="685" width="14" height="14" rx="3" fill="#38BDF8"/><text x="252" y="697" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Tenant Scoping</text><rect x="400" y="685" width="14" height="14" rx="3" fill="#34D399"/><text x="422" y="697" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Database Isolation</text><rect x="570" y="685" width="14" height="14" rx="3" fill="#A855F7"/><text x="592" y="697" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Friend Security</text><rect x="740" y="685" width="14" height="14" rx="3" fill="#FBBF24"/><text x="762" y="697" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Cloudinary Signing</text><rect x="910" y="685" width="14" height="14" rx="3" fill="#FB7185"/><text x="932" y="697" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">API Hardening</text></g>
+</svg>

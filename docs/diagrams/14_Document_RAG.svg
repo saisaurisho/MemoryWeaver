@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 680" width="100%" height="100%">
+  <defs>
+    <linearGradient id="headerGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#A855F7"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#38BDF8" />
+    </marker>
+    <marker id="arrow-emerald" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#34D399" />
+    </marker>
+    <marker id="arrow-purple" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#A855F7" />
+    </marker>
+    <marker id="arrow-rose" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#FB7185" />
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#FBBF24" />
+    </marker>
+    <marker id="arrow-muted" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#94A3B8" />
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1200" height="680" fill="#0F172A"/>
+
+  <!-- Title Block -->
+  <rect x="40" y="24" width="1120" height="70" rx="10" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+  <text x="64" y="55" font-family="Inter, system-ui, sans-serif" font-weight="700" font-size="22" fill="url(#headerGrad)">14 · Document RAG Pipeline</text>
+  <text x="64" y="78" font-family="Inter, system-ui, sans-serif" font-size="13" fill="#94A3B8">PDF ingestion, OCR extraction, semantic chunking, Milvus dense vector indexing, and page-level citations</text>
+
+  <!-- Main Content -->
+  <g id="diagram-content">
+
+    <rect x="60" y="140" width="220" height="130" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="76" y="166" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">1. Document Upload</text>
+    <rect x="190" y="152" width="78" height="20" rx="4" fill="#60A5FA"/><text x="229" y="166" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">INTAKE</text>
+    <text x="76" y="184" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">POST /api/documents/upload</text>
+
+<text x="76" y="205" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• PDF upload to Cloudinary (raw)</text>
+<text x="76" y="225" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Mongoose Document created</text>
+<text x="76" y="245" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• status: "uploaded"</text>
+
+    <rect x="320" y="140" width="260" height="130" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="336" y="166" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">2. Extraction &amp; OCR</text>
+    <rect x="490" y="152" width="78" height="20" rx="4" fill="#38BDF8"/><text x="529" y="166" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">EXTRACTION</text>
+    <text x="336" y="184" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Celery process_document</text>
+
+<text x="336" y="205" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• PyMuPDF native text extraction</text>
+<text x="336" y="225" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• PaddleOCR for scanned pages</text>
+<text x="336" y="245" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• DocumentPage tracking</text>
+
+    <rect x="620" y="140" width="260" height="130" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="636" y="166" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">3. Semantic Chunking</text>
+    <rect x="790" y="152" width="78" height="20" rx="4" fill="#A855F7"/><text x="829" y="166" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">CHUNKING</text>
+    <text x="636" y="184" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Page-Aware Chunking</text>
+
+<text x="636" y="205" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• ~500 chars with 100 overlap</text>
+<text x="636" y="225" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• pageStart &amp; pageEnd preserved</text>
+<text x="636" y="245" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• DocumentChunk Schema</text>
+
+    <rect x="920" y="140" width="220" height="130" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="936" y="166" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">4. Dense Vector Index</text>
+    <rect x="1050" y="152" width="78" height="20" rx="4" fill="#34D399"/><text x="1089" y="166" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">VECTORS</text>
+    <text x="936" y="184" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Milvus Lite (384d)</text>
+
+<text x="936" y="205" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• all-MiniLM-L6-v2 embeddings</text>
+<text x="936" y="225" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Multi-tenant expr filtering</text>
+<text x="936" y="245" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Document status: "ready"</text>
+
+    <line x1="280" y1="205" x2="320" y2="205" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrow)" />
+
+
+
+    <line x1="580" y1="205" x2="620" y2="205" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrow)" />
+
+
+
+    <line x1="880" y1="205" x2="920" y2="205" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrow)" />
+
+
+
+    <rect x="160" y="360" width="400" height="180" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="176" y="386" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">5. Unified Document Retrieval</text>
+    <rect x="470" y="372" width="78" height="20" rx="4" fill="#FBBF24"/><text x="509" y="386" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">QUERY</text>
+    <text x="176" y="404" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">DocumentRetrievalProvider.js</text>
+
+<text x="176" y="425" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• User query in Ask MemoryWeaver</text>
+<text x="176" y="450" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Python /retrieve/documents service call</text>
+<text x="176" y="475" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Scoped by userId &amp; memSpaceId (Zero leak)</text>
+<text x="176" y="500" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• matchType: "semantic_vector"</text>
+
+    <rect x="640" y="360" width="400" height="180" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="656" y="386" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">6. Grounded Answer &amp; Citations</text>
+    <rect x="950" y="372" width="78" height="20" rx="4" fill="#34D399"/><text x="989" y="386" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">CITATION</text>
+    <text x="656" y="404" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">LLM Grounding &amp; UI Response</text>
+
+<text x="656" y="425" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Grounded LLM answer based strictly on doc text</text>
+<text x="656" y="450" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Page-level citations: "Document.pdf (Pages 2-3)"</text>
+<text x="656" y="475" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Signed download link for original raw PDF</text>
+<text x="656" y="500" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Zero hallucination: fails if content missing</text>
+
+    <line x1="1030" y1="270" x2="480" y2="360" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrow)" />
+    <text x="755.0" y="307.0" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#94A3B8" text-anchor="middle">Indexed Vectors</text>
+
+
+    <line x1="560" y1="450" x2="640" y2="450" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrow)" />
+    <text x="600.0" y="442.0" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#94A3B8" text-anchor="middle">Retrieved Chunks</text>
+
+  </g>
+
+  <!-- Legend -->
+  <g id="legend"><rect x="40" y="632" width="1120" height="34" rx="6" fill="#111827" stroke="#374151" stroke-width="1"/><rect x="60" y="645" width="14" height="14" rx="3" fill="#60A5FA"/><text x="82" y="657" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Upload</text><rect x="230" y="645" width="14" height="14" rx="3" fill="#38BDF8"/><text x="252" y="657" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">OCR &amp; Extraction</text><rect x="400" y="645" width="14" height="14" rx="3" fill="#A855F7"/><text x="422" y="657" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Chunking</text><rect x="570" y="645" width="14" height="14" rx="3" fill="#34D399"/><text x="592" y="657" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Milvus Vectors</text><rect x="740" y="645" width="14" height="14" rx="3" fill="#FBBF24"/><text x="762" y="657" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Retrieval Provider</text></g>
+</svg>

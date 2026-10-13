@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" width="100%" height="100%">
+  <defs>
+    <linearGradient id="headerGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#A855F7"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#38BDF8" />
+    </marker>
+    <marker id="arrow-emerald" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#34D399" />
+    </marker>
+    <marker id="arrow-purple" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#A855F7" />
+    </marker>
+    <marker id="arrow-rose" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#FB7185" />
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#FBBF24" />
+    </marker>
+    <marker id="arrow-muted" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#94A3B8" />
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1200" height="720" fill="#0F172A"/>
+
+  <!-- Title Block -->
+  <rect x="40" y="24" width="1120" height="70" rx="10" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+  <text x="64" y="55" font-family="Inter, system-ui, sans-serif" font-weight="700" font-size="22" fill="url(#headerGrad)">04 · AI Processing Pipeline</text>
+  <text x="64" y="78" font-family="Inter, system-ui, sans-serif" font-size="13" fill="#94A3B8">Specialized vision, biometric, OCR, and clustering pipelines producing structured metadata</text>
+
+  <!-- Main Content -->
+  <g id="diagram-content">
+
+    <rect x="60" y="140" width="220" height="180" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="76" y="166" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">Media Ingestion</text>
+    <rect x="190" y="152" width="78" height="20" rx="4" fill="#60A5FA"/><text x="229" y="166" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">INPUT</text>
+    <text x="76" y="184" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Photos, Videos, Documents</text>
+
+<text x="76" y="215" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• High-res JPEG / PNG</text>
+<text x="76" y="237" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• MP4 video keyframes</text>
+<text x="76" y="259" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Multi-page PDF docs</text>
+<text x="76" y="281" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• EXIF metadata parsing</text>
+
+    <rect x="320" y="140" width="195" height="230" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="336" y="166" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#38BDF8">Vision &amp; Captions</text>
+
+    <text x="336" y="184" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Florence-2 &amp; OpenCLIP</text>
+
+<text x="332" y="215" font-family="Inter, sans-serif" font-size="11" fill="#CBD5E1">• Florence-2 dense captions</text>
+<text x="332" y="239" font-family="Inter, sans-serif" font-size="11" fill="#CBD5E1">• OpenCLIP 512d embeddings</text>
+<text x="332" y="263" font-family="Inter, sans-serif" font-size="11" fill="#CBD5E1">• Visual concept tags</text>
+<text x="332" y="287" font-family="Inter, sans-serif" font-size="11" fill="#CBD5E1">• Scene classification</text>
+
+    <rect x="530" y="140" width="195" height="230" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="546" y="166" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#34D399">Object &amp; Quality</text>
+
+    <text x="546" y="184" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">YOLO11 &amp; LAION</text>
+
+<text x="542" y="215" font-family="Inter, sans-serif" font-size="11" fill="#CBD5E1">• YOLO11 object detection</text>
+<text x="542" y="239" font-family="Inter, sans-serif" font-size="11" fill="#CBD5E1">• 80 COCO concept classes</text>
+<text x="542" y="263" font-family="Inter, sans-serif" font-size="11" fill="#CBD5E1">• Bounding box normalization</text>
+<text x="542" y="287" font-family="Inter, sans-serif" font-size="11" fill="#CBD5E1">• LAION aesthetic score (0-1)</text>
+
+    <rect x="740" y="140" width="195" height="230" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="756" y="166" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#A855F7">Biometrics &amp; Identity</text>
+
+    <text x="756" y="184" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">InsightFace &amp; DeepFace</text>
+
+<text x="752" y="215" font-family="Inter, sans-serif" font-size="11" fill="#CBD5E1">• InsightFace 512d face embeds</text>
+<text x="752" y="239" font-family="Inter, sans-serif" font-size="11" fill="#CBD5E1">• DeepFace verification</text>
+<text x="752" y="263" font-family="Inter, sans-serif" font-size="11" fill="#CBD5E1">• Pose &amp; frontal filtering</text>
+<text x="752" y="287" font-family="Inter, sans-serif" font-size="11" fill="#CBD5E1">• DBSCAN FaceClustering</text>
+
+    <rect x="950" y="140" width="195" height="230" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="966" y="166" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#FBBF24">Text &amp; Document OCR</text>
+
+    <text x="966" y="184" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">PaddleOCR &amp; PyMuPDF</text>
+
+<text x="962" y="215" font-family="Inter, sans-serif" font-size="11" fill="#CBD5E1">• PyMuPDF native text</text>
+<text x="962" y="239" font-family="Inter, sans-serif" font-size="11" fill="#CBD5E1">• PaddleOCR scanned fallback</text>
+<text x="962" y="263" font-family="Inter, sans-serif" font-size="11" fill="#CBD5E1">• Page-level extraction</text>
+<text x="962" y="287" font-family="Inter, sans-serif" font-size="11" fill="#CBD5E1">• MiniLM-L6 dense embeddings</text>
+
+    <line x1="280" y1="230" x2="320" y2="230" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrow)" />
+
+
+
+    <line x1="280" y1="230" x2="530" y2="230" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrow)" />
+
+
+
+    <line x1="280" y1="230" x2="740" y2="230" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrow)" />
+
+
+
+    <line x1="280" y1="230" x2="950" y2="230" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrow)" />
+
+
+
+    <rect x="160" y="450" width="400" height="170" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="176" y="476" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">MongoDB Metadata &amp; Clusters</text>
+    <rect x="470" y="462" width="78" height="20" rx="4" fill="#34D399"/><text x="509" y="476" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">PRIMARY</text>
+    <text x="176" y="494" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Mongoose Persistence</text>
+
+<text x="176" y="520" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• ImageMetadata: caption, clip, objects, faces, ocr</text>
+<text x="176" y="542" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• FaceCluster: centroid, personId, occurrences</text>
+<text x="176" y="564" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Event: reconciled cluster, dateStart, mediaIds</text>
+<text x="176" y="586" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Document: pages[], chunks[], embeddingStatus</text>
+
+    <rect x="640" y="450" width="440" height="170" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="656" y="476" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">Multi-Index Storage Layer</text>
+    <rect x="990" y="462" width="78" height="20" rx="4" fill="#A855F7"/><text x="1029" y="476" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">RETRIEVAL</text>
+    <text x="656" y="494" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Vector &amp; Graph Systems</text>
+
+<text x="656" y="520" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Milvus Lite: 384d document chunk vectors</text>
+<text x="656" y="542" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Neo4j AuraDB: live GraphRAG knowledge graph</text>
+<text x="656" y="564" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Graph Sync: userId:memSpaceId:type:localId keys</text>
+<text x="656" y="586" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Resilient Fallback: offline-safe retrieval</text>
+
+    <line x1="530" y1="370" x2="360" y2="450" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrow)" />
+    <text x="445.0" y="402.0" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#94A3B8" text-anchor="middle">Persist</text>
+
+
+    <line x1="740" y1="370" x2="860" y2="450" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrow)" />
+    <text x="800.0" y="402.0" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#94A3B8" text-anchor="middle">Index</text>
+
+  </g>
+
+  <!-- Legend -->
+  <g id="legend"><rect x="40" y="672" width="1120" height="34" rx="6" fill="#111827" stroke="#374151" stroke-width="1"/><rect x="60" y="685" width="14" height="14" rx="3" fill="#60A5FA"/><text x="82" y="697" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Input</text><rect x="230" y="685" width="14" height="14" rx="3" fill="#38BDF8"/><text x="252" y="697" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Vision</text><rect x="400" y="685" width="14" height="14" rx="3" fill="#34D399"/><text x="422" y="697" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Objects &amp; DB</text><rect x="570" y="685" width="14" height="14" rx="3" fill="#A855F7"/><text x="592" y="697" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Faces &amp; Graph</text><rect x="740" y="685" width="14" height="14" rx="3" fill="#FBBF24"/><text x="762" y="697" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">OCR &amp; Docs</text></g>
+</svg>

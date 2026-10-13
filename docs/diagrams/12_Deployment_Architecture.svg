@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 750" width="100%" height="100%">
+  <defs>
+    <linearGradient id="headerGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#A855F7"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#38BDF8" />
+    </marker>
+    <marker id="arrow-emerald" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#34D399" />
+    </marker>
+    <marker id="arrow-purple" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#A855F7" />
+    </marker>
+    <marker id="arrow-rose" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#FB7185" />
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#FBBF24" />
+    </marker>
+    <marker id="arrow-muted" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#94A3B8" />
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1200" height="750" fill="#0F172A"/>
+
+  <!-- Title Block -->
+  <rect x="40" y="24" width="1120" height="70" rx="10" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+  <text x="64" y="55" font-family="Inter, system-ui, sans-serif" font-weight="700" font-size="22" fill="url(#headerGrad)">12 · Deployment Architecture</text>
+  <text x="64" y="78" font-family="Inter, system-ui, sans-serif" font-size="13" fill="#94A3B8">Verified deployment topology specifying actual runtime ports, process boundaries, and cloud services</text>
+
+  <!-- Main Content -->
+  <g id="diagram-content">
+
+    <rect x="60" y="140" width="260" height="220" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="76" y="166" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">Client Layer</text>
+    <rect x="230" y="152" width="78" height="20" rx="4" fill="#60A5FA"/><text x="269" y="166" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">BROWSER</text>
+    <text x="76" y="184" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">User Environment</text>
+
+<text x="76" y="210" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Desktop &amp; Mobile Browsers</text>
+<text x="76" y="235" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• React 19 SPA (Vite Dev / Prod Dist)</text>
+<text x="76" y="260" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Default Port: 5173</text>
+<text x="76" y="285" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Responsive editorial theme</text>
+<text x="76" y="310" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• HTML5 Video Player</text>
+
+    <rect x="380" y="140" width="360" height="220" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="396" y="166" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">API &amp; Trigger Services</text>
+    <rect x="650" y="152" width="78" height="20" rx="4" fill="#38BDF8"/><text x="689" y="166" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">SERVICES</text>
+    <text x="396" y="184" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Node.js &amp; Python Services</text>
+
+<text x="396" y="210" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Express API Server (Port 5000)</text>
+<text x="396" y="235" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Flask AI Trigger Service (Port 6001)</text>
+<text x="396" y="260" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Secured via SERVICE_API_KEY</text>
+<text x="396" y="285" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Local Ollama (Optional Port 11434)</text>
+<text x="396" y="310" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Start script: start-memoryweaver.bat</text>
+
+    <rect x="800" y="140" width="340" height="220" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="816" y="166" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">Cloud Managed Services</text>
+    <rect x="1050" y="152" width="78" height="20" rx="4" fill="#FBBF24"/><text x="1089" y="166" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">CLOUD SAAS</text>
+    <text x="816" y="184" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">SaaS Infrastructure</text>
+
+<text x="816" y="210" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• MongoDB Atlas (Replica Set)</text>
+<text x="816" y="235" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Neo4j AuraDB (Cloud Instance)</text>
+<text x="816" y="260" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Cloudinary CDN (Media &amp; Streaming)</text>
+<text x="816" y="285" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• OpenAI API (Grounded LLM Synthesizer)</text>
+
+    <line x1="320" y1="230" x2="380" y2="230" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrow)" />
+    <text x="350.0" y="222.0" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#94A3B8" text-anchor="middle">HTTP / REST</text>
+
+
+    <line x1="740" y1="230" x2="800" y2="230" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrow)" />
+    <text x="770.0" y="222.0" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#94A3B8" text-anchor="middle">Cloud Connections</text>
+
+
+    <rect x="200" y="440" width="360" height="180" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="216" y="466" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">Redis Message Broker</text>
+    <rect x="470" y="452" width="78" height="20" rx="4" fill="#FB7185"/><text x="509" y="466" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">BROKER</text>
+    <text x="216" y="484" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">In-Memory Broker (Port 6379)</text>
+
+<text x="216" y="505" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Local Redis Server on Windows</text>
+<text x="216" y="530" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• CELERY_BROKER_URL: redis://localhost:6379/0</text>
+<text x="216" y="555" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• AMQP / RabbitMQ: NOT USED (Deprecated)</text>
+<text x="216" y="580" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Queues: metadata, video_journal, video_metadata</text>
+
+    <rect x="640" y="440" width="420" height="180" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="656" y="466" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">Celery Workers &amp; Vector Store</text>
+    <rect x="970" y="452" width="78" height="20" rx="4" fill="#34D399"/><text x="1009" y="466" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">WORKERS</text>
+    <text x="656" y="484" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Local Python AI Workers</text>
+
+<text x="656" y="505" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Celery Worker: celery_app.py</text>
+<text x="656" y="530" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Milvus Lite: local SQLite vector file (memory.db)</text>
+<text x="656" y="555" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• PyTorch &amp; Vision Models in AI/.venv</text>
+<text x="656" y="580" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Generated videos: AI/assets/video_journals/</text>
+
+    <line x1="540" y1="360" x2="380" y2="440" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrow)" />
+    <text x="460.0" y="392.0" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#94A3B8" text-anchor="middle">Dispatch Task</text>
+
+
+    <line x1="560" y1="520" x2="640" y2="520" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrow)" />
+    <text x="600.0" y="512.0" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#94A3B8" text-anchor="middle">Consume Task</text>
+
+  </g>
+
+  <!-- Legend -->
+  <g id="legend"><rect x="40" y="702" width="1120" height="34" rx="6" fill="#111827" stroke="#374151" stroke-width="1"/><rect x="60" y="715" width="14" height="14" rx="3" fill="#60A5FA"/><text x="82" y="727" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Client</text><rect x="230" y="715" width="14" height="14" rx="3" fill="#38BDF8"/><text x="252" y="727" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">API &amp; Trigger</text><rect x="400" y="715" width="14" height="14" rx="3" fill="#FB7185"/><text x="422" y="727" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Redis Broker</text><rect x="570" y="715" width="14" height="14" rx="3" fill="#34D399"/><text x="592" y="727" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Celery &amp; Milvus</text><rect x="740" y="715" width="14" height="14" rx="3" fill="#FBBF24"/><text x="762" y="727" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Cloud SaaS</text></g>
+</svg>

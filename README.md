@@ -150,15 +150,21 @@ MemoryWeaver/
 │   ├── celery_app.py            # Celery application configuration
 │   ├── requirements.txt         # Python AI dependencies
 │   └── trigger_service.py       # Flask microservice (Port 6001)
-├── Documents/                   # Authoritative Specifications & Architecture Docs
-│   ├── API_REFERENCE.md         # Comprehensive REST endpoints contract
-│   ├── ARCHITECTURE.md          # Deep dive system architecture & data flows
-│   ├── DATA_MODEL.md            # Complete Mongoose schemas & Milvus Lite vector specs
-│   ├── DESIGN_RULES.md          # Canonical visual & styling guidelines
-│   ├── DEVELOPMENT_RULES.md     # Code guidelines, idempotency & lifecycle rules
-│   ├── FEATURES.md              # Feature status matrix and functional capabilities
-│   ├── README_UI_UX.md          # UI component hierarchy & UX patterns
-│   └── RoadMap_Future.md        # Feature tracking and upcoming milestones
+├── docs/                        # 📚 Canonical v2.0 Architecture, Specifications, and Runbooks
+│   ├── README.md                # Master Truth Hierarchy & Documentation Index
+│   ├── Architecture.md          # Multi-Process Boundaries & Asynchronous Pipelines
+│   ├── System_Design.md         # Target-Aware GraphRAG & AI Synthesis Design
+│   ├── Data_Model.md            # Mongoose Schemas & Milvus Vector Data Model
+│   ├── API_Reference.md         # REST Endpoints & Internal Microservice Contracts
+│   ├── Development.md           # Engineering Invariants & Design Token System
+│   ├── Deployment.md            # Multi-Process Startup Runbook & Healthchecks
+│   ├── Testing.md               # Operational Test Matrix & Commands
+│   ├── Testing_Report.md        # 11/11 Verification Test Audit & Ground-Truth Benchmarks
+│   ├── Troubleshooting.md       # Known Issues, Recovery Workflows & Fallbacks
+│   ├── MemoryWeaver_SRS_Final_v2.0.docx # Canonical Software Requirements Specification (v2.0)
+│   ├── MemoryWeaver_SRS_Final_v2.0.pdf  # Compiled v2.0 SRS Document
+│   ├── MemoryWeaver_Final_Presentation_v2.0.pptx # 19-Slide Defense Presentation
+│   └── diagrams/                # 14 Clean System SVG Diagrams & Mermaid Sources
 ├── server/                      # Node.js / Express Backend (Port 5000)
 │   ├── middleware/              # JWT auth, service protection, file uploads
 │   ├── models/                  # Mongoose data models
@@ -188,7 +194,7 @@ MemoryWeaver/
 - **Node.js**: `20.19+` or `22.12+`
 - **Python**: `3.11.x`
 - **MongoDB**: Community Server running locally on port `27017` or via MongoDB Atlas
-- **RabbitMQ / Redis**: Message broker running locally (e.g., RabbitMQ on port `5672`)
+- **Redis**: In-memory data store and task queue broker running locally on port `6379` (RabbitMQ is not used)
 - **Ollama** *(Optional for local AI)*: Downloaded and running locally on port `11434`
 
 ---
@@ -243,7 +249,7 @@ Create `.env` in the `AI/` directory:
 ```bash
 API_BASE_URL=http://localhost:5000/api
 SERVICE_API_KEY=your_shared_internal_service_key
-CELERY_BROKER_URL=amqp://guest:guest@localhost:5672//
+CELERY_BROKER_URL=redis://localhost:6379/0
 MONGODB_URI=mongodb://localhost:27017/memoryweaver
 MILVUS_DB_PATH=vector_store/milvus_demo.db
 ```
@@ -329,20 +335,26 @@ This verifies:
 
 ---
 
-## 📚 Documentation Directory
+## 📚 Documentation & Specifications
 
-Explore the exhaustive engineering documentation in the [`Documents/`](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/Documents) directory:
+The definitive v2.0 system documentation, architecture diagrams, and requirements specifications are maintained in the [`docs/`](docs/) directory:
 
 | Document | Description |
 |---|---|
-| [**API_REFERENCE.md**](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/Documents/API_REFERENCE.md) | Complete REST API reference, request/response bodies, status codes, and auth headers. |
-| [**DATA_MODEL.md**](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/Documents/DATA_MODEL.md) | Authoritative Mongoose schemas, compound indexes, and Milvus Lite vector structures. |
-| [**ARCHITECTURE.md**](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/Documents/ARCHITECTURE.md) | Deep dive into system boundaries, multi-modal pipelines, and lifecycle cascades. |
-| [**FEATURES.md**](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/Documents/FEATURES.md) | Feature matrix, status registry, and user interaction capabilities. |
-| [**DESIGN_RULES.md**](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/Documents/DESIGN_RULES.md) | The warm ivory + purple design system, tokens, surface rules, and typography. |
-| [**DEVELOPMENT_RULES.md**](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/Documents/DEVELOPMENT_RULES.md) | Engineering standards, code reuse rules, idempotency, and safe modification practices. |
-| [**README_UI_UX.md**](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/Documents/README_UI_UX.md) | UI/UX implementation guide for chat, cards, modals, and social components. |
-| [**RoadMap_Future.md**](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/Documents/RoadMap_Future.md) | Progress tracking, active items, and upcoming milestones. |
+| [**docs/README.md**](docs/README.md) | **Master Documentation Hub**: Source-of-truth hierarchy, capability matrices, and verification status. |
+| [**docs/Architecture.md**](docs/Architecture.md) | **System Architecture**: Detailed component boundaries, multi-tenant MemSpace isolation, and async queue flows. |
+| [**docs/System_Design.md**](docs/System_Design.md) | **System Design**: Target-Aware GraphRAG scoring formulas, candidate fusion, agentic video synthesis, and friend security. |
+| [**docs/Data_Model.md**](docs/Data_Model.md) | **Data Model**: Mongoose models, logical entity hierarchy, and Milvus Lite vector collection schemas. |
+| [**docs/API_Reference.md**](docs/API_Reference.md) | **API Reference**: REST API endpoints, JWT authentication standards, and internal microservice contracts. |
+| [**docs/Development.md**](docs/Development.md) | **Development & Design**: Engineering invariants, design tokens, warm editorial aesthetics, and UI/UX contracts. |
+| [**docs/Deployment.md**](docs/Deployment.md) | **Deployment Runbook**: Port assignments, background processes, `.env` configurations, and operational setup. |
+| [**docs/Testing.md**](docs/Testing.md) | **Testing Guide**: Test suite matrix, unit and integration commands, and ablation benchmark instructions. |
+| [**docs/Testing_Report.md**](docs/Testing_Report.md) | **Verification Audit & Benchmarks**: 11/11 automated test suite logs, scoring ablation metrics, and live service health. |
+| [**docs/Troubleshooting.md**](docs/Troubleshooting.md) | **Troubleshooting Runbook**: Recovery steps for Neo4j AuraDB pause, Milvus Lite locks, Redis, and Cloudinary. |
+| [**docs/diagrams/**](docs/diagrams/) | **14 Architecture Diagrams**: High-resolution SVG diagrams and Mermaid specs covering ingestion, GraphRAG, security, and flows. |
+| [**docs/MemoryWeaver_SRS_Final_v2.0.docx**](docs/MemoryWeaver_SRS_Final_v2.0.docx) | **Canonical v2.0 SRS (DOCX)**: Updated requirements specification synchronized with the current verified codebase. |
+| [**docs/MemoryWeaver_SRS_Final_v2.0.pdf**](docs/MemoryWeaver_SRS_Final_v2.0.pdf) | **Canonical v2.0 SRS (PDF)**: Compiled PDF edition formatted with exact section numbering. |
+| [**docs/MemoryWeaver_Final_Presentation_v2.0.pptx**](docs/MemoryWeaver_Final_Presentation_v2.0.pptx) | **Defense Presentation Deck**: 19-slide comprehensive presentation covering problem, architecture, AI pipelines, and results. |
 
 ---
 
@@ -351,7 +363,7 @@ Explore the exhaustive engineering documentation in the [`Documents/`](file:///c
 Contributions are welcome! Please follow these steps:
 1. Fork the repository.
 2. Create a feature branch (`git checkout -b feature/amazing-feature`).
-3. Ensure your changes follow the [DEVELOPMENT_RULES.md](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/Documents/DEVELOPMENT_RULES.md) and [DESIGN_RULES.md](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/Documents/DESIGN_RULES.md).
+3. Ensure your changes follow the [Development Guide](docs/Development.md).
 4. Verify builds and lints pass:
    ```bash
    npm run lint
@@ -387,7 +399,7 @@ The codebase undergoes periodic redundancy analysis to identify:
 - Identified client/server media utility duplication for future consolidation
 - Optimized CSS import structure in global styles
 
-For detailed development guidelines, see [DEVELOPMENT_RULES.md](file:///c:/Users/saisa/Documents/Coding/Projects/MemoryWeaver/Documents/DEVELOPMENT_RULES.md).
+For detailed development guidelines, see [docs/Development.md](docs/Development.md).
 
 ---
 

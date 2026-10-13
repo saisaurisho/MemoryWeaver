@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 650" width="100%" height="100%">
+  <defs>
+    <linearGradient id="headerGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#A855F7"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#38BDF8" />
+    </marker>
+    <marker id="arrow-emerald" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#34D399" />
+    </marker>
+    <marker id="arrow-purple" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#A855F7" />
+    </marker>
+    <marker id="arrow-rose" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#FB7185" />
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#FBBF24" />
+    </marker>
+    <marker id="arrow-muted" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#94A3B8" />
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1200" height="650" fill="#0F172A"/>
+
+  <!-- Title Block -->
+  <rect x="40" y="24" width="1120" height="70" rx="10" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+  <text x="64" y="55" font-family="Inter, system-ui, sans-serif" font-weight="700" font-size="22" fill="url(#headerGrad)">03 · Memory Ingestion Pipeline</text>
+  <text x="64" y="78" font-family="Inter, system-ui, sans-serif" font-size="13" fill="#94A3B8">Synchronous intake, secure authenticated media upload, and asynchronous worker orchestration</text>
+
+  <!-- Main Content -->
+  <g id="diagram-content">
+
+    <rect x="60" y="150" width="190" height="140" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="76" y="176" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">1. Upload &amp; Validate</text>
+    <rect x="160" y="162" width="78" height="20" rx="4" fill="#60A5FA"/><text x="199" y="176" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">Client Upload</text>
+
+
+<text x="74" y="215" font-family="Inter, sans-serif" font-size="11" fill="#CBD5E1">• MemSpace &amp; File Validation</text>
+<text x="74" y="235" font-family="Inter, sans-serif" font-size="11" fill="#CBD5E1">• Idempotency (requestId)</text>
+
+    <rect x="290" y="150" width="190" height="140" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="306" y="176" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">2. Cloudinary Store</text>
+    <rect x="390" y="162" width="78" height="20" rx="4" fill="#FBBF24"/><text x="429" y="176" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">Asset Ingestion</text>
+
+
+<text x="304" y="215" font-family="Inter, sans-serif" font-size="11" fill="#CBD5E1">• Upload type: authenticated</text>
+<text x="304" y="235" font-family="Inter, sans-serif" font-size="11" fill="#CBD5E1">• Public ID: memoryweaver/*</text>
+
+    <rect x="520" y="150" width="190" height="140" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="536" y="176" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">3. Memory Draft</text>
+    <rect x="620" y="162" width="78" height="20" rx="4" fill="#38BDF8"/><text x="659" y="176" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">Mongo Record</text>
+
+
+<text x="534" y="215" font-family="Inter, sans-serif" font-size="11" fill="#CBD5E1">• status: Creating</text>
+<text x="534" y="235" font-family="Inter, sans-serif" font-size="11" fill="#CBD5E1">• Initial Media Items saved</text>
+
+    <rect x="750" y="150" width="190" height="140" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="766" y="176" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">4. Async Dispatch</text>
+    <rect x="850" y="162" width="78" height="20" rx="4" fill="#FB7185"/><text x="889" y="176" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">Flask / Redis</text>
+
+
+<text x="764" y="215" font-family="Inter, sans-serif" font-size="11" fill="#CBD5E1">• POST /trigger/album</text>
+<text x="764" y="235" font-family="Inter, sans-serif" font-size="11" fill="#CBD5E1">• metadata_extraction_queue</text>
+
+    <rect x="980" y="150" width="190" height="140" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="996" y="176" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">5. Processing Ready</text>
+    <rect x="1080" y="162" width="78" height="20" rx="4" fill="#34D399"/><text x="1119" y="176" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">State Finalized</text>
+
+
+<text x="994" y="215" font-family="Inter, sans-serif" font-size="11" fill="#CBD5E1">• status: Ready</text>
+<text x="994" y="235" font-family="Inter, sans-serif" font-size="11" fill="#CBD5E1">• Embeddings &amp; KG Synced</text>
+
+    <line x1="250" y1="220" x2="290" y2="220" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrow)" />
+
+
+
+    <line x1="480" y1="220" x2="520" y2="220" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrow)" />
+
+
+
+    <line x1="710" y1="220" x2="750" y2="220" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrow)" />
+
+
+
+    <line x1="940" y1="220" x2="980" y2="220" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrow)" />
+
+
+
+    <rect x="160" y="340" width="880" height="210" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="176" y="366" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">Detailed Async Processing Substeps (Celery Worker: process_album)</text>
+    <rect x="950" y="352" width="78" height="20" rx="4" fill="#A855F7"/><text x="989" y="366" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">CELERY PIPELINE</text>
+    <text x="176" y="384" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Idempotent extraction and reconciliation</text>
+
+
+    <rect x="190" y="400" width="195" height="120" rx="8" fill="#0B1329" stroke="#334155" stroke-width="1.5"/>
+    <text x="206" y="426" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#38BDF8">A. Vision &amp; Captions</text>
+
+
+
+<text x="200" y="445" font-family="Inter, sans-serif" font-size="11" fill="#94A3B8">• Florence-2 dense captions</text>
+<text x="200" y="465" font-family="Inter, sans-serif" font-size="11" fill="#94A3B8">• YOLO11 object bounding boxes</text>
+
+    <rect x="400" y="400" width="195" height="120" rx="8" fill="#0B1329" stroke="#334155" stroke-width="1.5"/>
+    <text x="416" y="426" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#38BDF8">B. Faces &amp; People</text>
+
+
+
+<text x="410" y="445" font-family="Inter, sans-serif" font-size="11" fill="#94A3B8">• InsightFace 512d embeddings</text>
+<text x="410" y="465" font-family="Inter, sans-serif" font-size="11" fill="#94A3B8">• DeepFace verification &amp; DBSCAN</text>
+
+    <rect x="610" y="400" width="195" height="120" rx="8" fill="#0B1329" stroke="#334155" stroke-width="1.5"/>
+    <text x="626" y="426" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#38BDF8">C. Text Extraction</text>
+
+
+
+<text x="620" y="445" font-family="Inter, sans-serif" font-size="11" fill="#94A3B8">• PaddleOCR text on photos</text>
+<text x="620" y="465" font-family="Inter, sans-serif" font-size="11" fill="#94A3B8">• EXIF datetime &amp; GPS extraction</text>
+
+    <rect x="820" y="400" width="195" height="120" rx="8" fill="#0B1329" stroke="#334155" stroke-width="1.5"/>
+    <text x="836" y="426" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#38BDF8">D. Event &amp; Graph Sync</text>
+
+
+
+<text x="830" y="445" font-family="Inter, sans-serif" font-size="11" fill="#94A3B8">• Temporal clustering &amp; Events</text>
+<text x="830" y="465" font-family="Inter, sans-serif" font-size="11" fill="#94A3B8">• Neo4j graph write &amp; reconcil.</text>
+  </g>
+
+  <!-- Legend -->
+  <g id="legend"><rect x="40" y="602" width="1120" height="34" rx="6" fill="#111827" stroke="#374151" stroke-width="1"/><rect x="60" y="615" width="14" height="14" rx="3" fill="#60A5FA"/><text x="82" y="627" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Client Validation</text><rect x="230" y="615" width="14" height="14" rx="3" fill="#FBBF24"/><text x="252" y="627" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Cloudinary</text><rect x="400" y="615" width="14" height="14" rx="3" fill="#38BDF8"/><text x="422" y="627" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">MongoDB</text><rect x="570" y="615" width="14" height="14" rx="3" fill="#FB7185"/><text x="592" y="627" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Queue Dispatch</text><rect x="740" y="615" width="14" height="14" rx="3" fill="#A855F7"/><text x="762" y="627" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">AI Processing</text><rect x="910" y="615" width="14" height="14" rx="3" fill="#34D399"/><text x="932" y="627" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Ready State</text></g>
+</svg>

@@ -1,0 +1,145 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 750" width="100%" height="100%">
+  <defs>
+    <linearGradient id="headerGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#A855F7"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#38BDF8" />
+    </marker>
+    <marker id="arrow-emerald" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#34D399" />
+    </marker>
+    <marker id="arrow-purple" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#A855F7" />
+    </marker>
+    <marker id="arrow-rose" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#FB7185" />
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#FBBF24" />
+    </marker>
+    <marker id="arrow-muted" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#94A3B8" />
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1200" height="750" fill="#0F172A"/>
+
+  <!-- Title Block -->
+  <rect x="40" y="24" width="1120" height="70" rx="10" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+  <text x="64" y="55" font-family="Inter, system-ui, sans-serif" font-weight="700" font-size="22" fill="url(#headerGrad)">01 · System Architecture</text>
+  <text x="64" y="78" font-family="Inter, system-ui, sans-serif" font-size="13" fill="#94A3B8">Verified multi-tier architecture with Redis-backed Celery async processing and multi-tenant scoping</text>
+
+  <!-- Main Content -->
+  <g id="diagram-content">
+
+    <rect x="60" y="130" width="320" height="170" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="76" y="156" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">Frontend Client</text>
+    <rect x="290" y="142" width="78" height="20" rx="4" fill="#60A5FA"/><text x="329" y="156" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">CLIENT</text>
+    <text x="76" y="174" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">React 19 + Vite SPA (Port 5173)</text>
+
+<text x="76" y="210" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Contexts: Auth, MemSpace, Toast</text>
+<text x="76" y="232" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Pages: Dashboard, Memories, Ask, Journals</text>
+<text x="76" y="254" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Modals: Video Player, Source Picker, Detail</text>
+<text x="76" y="276" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• REST &amp; Signed Media Streaming (JWT)</text>
+
+    <rect x="440" y="130" width="420" height="250" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="456" y="156" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">Express Backend API</text>
+    <rect x="770" y="142" width="78" height="20" rx="4" fill="#38BDF8"/><text x="809" y="156" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">CORE API</text>
+    <text x="456" y="174" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Node.js + Express (Port 5000)</text>
+
+<text x="456" y="210" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Route Scoping: userId + memSpaceId</text>
+<text x="456" y="232" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Unified Retrieval Orchestrator (6 Providers)</text>
+<text x="456" y="254" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Target Resolver &amp; Relevance Scorer (Person/Rel)</text>
+<text x="456" y="276" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Ask Conversations &amp; Message Persistence</text>
+<text x="456" y="298" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Friendship Authorization &amp; Cloudinary Signing</text>
+<text x="456" y="320" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Swappable LLM Provider (OpenAI / Ollama)</text>
+<text x="456" y="342" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Signed Streaming Endpoints &amp; Error Sanitizer</text>
+
+    <rect x="920" y="130" width="220" height="100" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="936" y="156" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">MongoDB Atlas</text>
+    <rect x="1050" y="142" width="78" height="20" rx="4" fill="#34D399"/><text x="1089" y="156" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">DATABASE</text>
+    <text x="936" y="174" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Primary Document Store</text>
+
+
+    <rect x="920" y="250" width="220" height="100" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="936" y="276" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">Cloudinary CDN</text>
+    <rect x="1050" y="262" width="78" height="20" rx="4" fill="#FBBF24"/><text x="1089" y="276" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">MEDIA</text>
+    <text x="936" y="294" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Authenticated Asset Storage</text>
+
+
+    <rect x="920" y="370" width="220" height="100" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="936" y="396" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">Neo4j AuraDB</text>
+    <rect x="1050" y="382" width="78" height="20" rx="4" fill="#A855F7"/><text x="1089" y="396" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">GRAPH</text>
+    <text x="936" y="414" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Knowledge Graph (GraphRAG)</text>
+
+
+    <rect x="440" y="420" width="420" height="95" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="456" y="446" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">Flask Trigger Service</text>
+    <rect x="770" y="432" width="78" height="20" rx="4" fill="#60A5FA"/><text x="809" y="446" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">GATEWAY</text>
+    <text x="456" y="464" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Python Microservice (Port 6001)</text>
+
+<text x="456" y="480" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Authenticated task dispatch via X-Service-Key</text>
+<text x="456" y="500" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Python RAG bridge (/retrieve/rag, /milvus/legacy)</text>
+
+    <rect x="60" y="560" width="320" height="120" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="76" y="586" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">Redis Message Broker</text>
+    <rect x="290" y="572" width="78" height="20" rx="4" fill="#FB7185"/><text x="329" y="586" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">BROKER</text>
+    <text x="76" y="604" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Task Queue (Port 6379)</text>
+
+<text x="76" y="625" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Broker URL: redis://localhost:6379/0</text>
+<text x="76" y="645" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Queues: metadata, video_journal, video_metadata</text>
+
+    <rect x="440" y="560" width="420" height="120" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="456" y="586" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">Celery AI Workers</text>
+    <rect x="770" y="572" width="78" height="20" rx="4" fill="#34D399"/><text x="809" y="586" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">ASYNC</text>
+    <text x="456" y="604" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Asynchronous Processing &amp; Compilation</text>
+
+<text x="456" y="625" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Vision: Florence-2, YOLO11, InsightFace, DeepFace</text>
+<text x="456" y="645" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Text/Doc: PaddleOCR, PyMuPDF, MiniLM-L6</text>
+<text x="456" y="665" font-family="Inter, sans-serif" font-size="12" fill="#CBD5E1">• Video: Memory Selection + Story Agent + Composer</text>
+
+    <rect x="920" y="560" width="220" height="120" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>
+    <text x="936" y="586" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="14" fill="#F8FAFC">Milvus Lite</text>
+    <rect x="1050" y="572" width="78" height="20" rx="4" fill="#38BDF8"/><text x="1089" y="586" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#FFFFFF" text-anchor="middle">VECTORS</text>
+    <text x="936" y="604" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Local Vector Store (384d)</text>
+
+
+    <line x1="380" y1="210" x2="440" y2="210" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrow)" />
+    <text x="410.0" y="202.0" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#94A3B8" text-anchor="middle">REST / JWT</text>
+
+
+    <line x1="860" y1="180" x2="920" y2="180" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrow)" />
+    <text x="890.0" y="172.0" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#94A3B8" text-anchor="middle">Mongoose</text>
+
+
+    <line x1="860" y1="290" x2="920" y2="290" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrow)" />
+    <text x="890.0" y="282.0" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#94A3B8" text-anchor="middle">SDK / Signed</text>
+
+
+    <line x1="860" y1="390" x2="920" y2="390" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrow)" />
+    <text x="890.0" y="382.0" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#94A3B8" text-anchor="middle">Live / Fallback</text>
+
+
+    <line x1="650" y1="380" x2="650" y2="420" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrow)" />
+    <text x="650.0" y="392.0" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#94A3B8" text-anchor="middle">HTTP Trigger (Key)</text>
+
+
+    <line x1="440" y1="470" x2="220" y2="560" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrow)" />
+    <text x="330.0" y="507.0" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#94A3B8" text-anchor="middle">Enqueue Task</text>
+
+
+    <line x1="380" y1="620" x2="440" y2="620" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrow)" />
+    <text x="410.0" y="612.0" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#94A3B8" text-anchor="middle">Consume Task</text>
+
+
+    <line x1="860" y1="620" x2="920" y2="620" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrow)" />
+    <text x="890.0" y="612.0" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#94A3B8" text-anchor="middle">Dense Search</text>
+
+  </g>
+
+  <!-- Legend -->
+  <g id="legend"><rect x="40" y="702" width="1120" height="34" rx="6" fill="#111827" stroke="#374151" stroke-width="1"/><rect x="60" y="715" width="14" height="14" rx="3" fill="#60A5FA"/><text x="82" y="727" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Frontend</text><rect x="230" y="715" width="14" height="14" rx="3" fill="#38BDF8"/><text x="252" y="727" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Express API</text><rect x="400" y="715" width="14" height="14" rx="3" fill="#FB7185"/><text x="422" y="727" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Redis Broker</text><rect x="570" y="715" width="14" height="14" rx="3" fill="#34D399"/><text x="592" y="727" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Workers &amp; DB</text><rect x="740" y="715" width="14" height="14" rx="3" fill="#A855F7"/><text x="762" y="727" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Neo4j AuraDB</text><rect x="910" y="715" width="14" height="14" rx="3" fill="#FBBF24"/><text x="932" y="727" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#94A3B8">Cloudinary</text></g>
+</svg>
