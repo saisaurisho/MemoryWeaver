@@ -31,9 +31,8 @@ for the full reasoning; the short version:
 | `NEO4J_USER` | `neo4j` | Neo4j auth |
 | `NEO4J_PASSWORD` | `neo4j` | Neo4j auth |
 
-These aren't currently set anywhere in the repo's `.env` files - this
-module has never been wired into a running environment (per
-`Documents/FEATURES.md`, it's `[IMPLEMENTED BUT STANDALONE]`). Add them to
+These can be configured in the repo's `.env` files (see
+`docs/README.md` and `docs/Deployment.md`). Add them to
 whichever `.env` the AI process loads, or pass `--uri`/`--user`/
 `--password` on the CLI.
 

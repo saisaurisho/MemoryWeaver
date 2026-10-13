@@ -48,7 +48,8 @@ STOP_WORDS = {
     "my", "and", "the", "albums", "album", "pics", "photos", "photo", "images",
     "image", "about", "any", "all", "our", "their", "here", "there", "some", "a", "an",
     "of", "to", "in", "on", "at", "by", "want", "like", "need", "please", "can", "you",
-    "give", "find", "get", "bring", "up", "together", "each", "every", "into"
+    "give", "find", "get", "bring", "up", "together", "each", "every", "into",
+    "memories", "memory"
 }
 
 RELATION_SYNONYMS = {
@@ -156,6 +157,10 @@ def _extract_query_entities(query_text: str):
         if w in RELATION_SYNONYMS:
             rel_terms.update(RELATION_SYNONYMS[w])
 
+    # If 'with' accompanies a relationship term, include self/me co-presence
+    if "with" in raw_words and rel_terms:
+        rel_terms.update(RELATION_SYNONYMS.get("me", ["me", "myself", "self"]))
+
     return keywords, list(rel_terms), mentioned_albums
 
 
@@ -202,9 +207,10 @@ def _fetch_media_from_album_doc(doc, is_uniquepics=False, seen_urls=None):
             "capturedAt": str(captured_at),
             "tags": [],
             "people": [],
-            "graphScore": 35.0,
-            "score": 35.0,
-            "source": "knowledge_graph",
+            "graphScore": 0.0,
+            "score": 10.0,
+            "source": "mongo_fallback",
+            "matchType": "entity_lookup",
         })
     return items
 
@@ -214,7 +220,13 @@ def _mongo_entity_fallback(keywords, rel_terms, user_id, mem_space_id, top_k=10,
     Fallback graph entity matching in MongoDB when Neo4j has no edges yet or is unreachable.
     Guarantees retrieval of photos from ALL albums mentioned in the prompt,
     plus matching persons, face clusters, and text keywords.
+    Strictly scoped to (user_id, mem_space_id).
     """
+    clean_user = str(user_id or "").strip()
+    clean_space = str(mem_space_id or "").strip()
+    if not clean_user or not clean_space:
+        return []
+
     if not get_mongo_db:
         return []
 
@@ -230,15 +242,26 @@ def _mongo_entity_fallback(keywords, rel_terms, user_id, mem_space_id, top_k=10,
         # Retrieve media from EVERY single mentioned album across uniquepics & memories.
         all_albums_to_check = list(mentioned_albums or [])
 
+        # Build multi-tenant scope filter for albums
+        user_filter_list = [clean_user]
+        try:
+            user_filter_list.append(ObjectId(clean_user))
+        except Exception:
+            pass
+        album_scope_filter = {
+            "userId": {"$in": user_filter_list},
+            "$or": [{"memSpaceId": clean_space}, {"memSpaceId": {"$exists": False}}],
+        }
+
         # If no quoted albums, also check if any known album title appears in search keywords
         if not all_albums_to_check and keywords:
             try:
-                for u in db["uniquepics"].find({}, {"albumName": 1}):
+                for u in db["uniquepics"].find(album_scope_filter, {"albumName": 1}):
                     an = u.get("albumName")
                     if an and any(w.lower() in an.lower() for w in keywords if len(w) > 3):
                         if an not in all_albums_to_check:
                             all_albums_to_check.append(an)
-                for m in db["memories"].find({}, {"title": 1}):
+                for m in db["memories"].find(album_scope_filter, {"title": 1}):
                     mt = m.get("title")
                     if mt and any(w.lower() in mt.lower() for w in keywords if len(w) > 3):
                         if mt not in all_albums_to_check:
@@ -251,13 +274,15 @@ def _mongo_entity_fallback(keywords, rel_terms, user_id, mem_space_id, top_k=10,
             for alb_name in all_albums_to_check:
                 alb_items = []
                 alb_regex = {"$regex": re.escape(alb_name), "$options": "i"}
+                q_u = {"albumName": alb_regex, **album_scope_filter}
+                q_m = {"title": alb_regex, **album_scope_filter}
 
                 # Check uniquepics collection
-                for u_doc in db["uniquepics"].find({"albumName": alb_regex}):
+                for u_doc in db["uniquepics"].find(q_u):
                     alb_items.extend(_fetch_media_from_album_doc(u_doc, is_uniquepics=True, seen_urls=seen_urls))
 
                 # Check memories collection
-                for m_doc in db["memories"].find({"title": alb_regex}):
+                for m_doc in db["memories"].find(q_m):
                     alb_items.extend(_fetch_media_from_album_doc(m_doc, is_uniquepics=False, seen_urls=seen_urls))
 
                 if alb_items:
@@ -328,17 +353,16 @@ def _mongo_entity_fallback(keywords, rel_terms, user_id, mem_space_id, top_k=10,
                     person_aware_memory_ids.add(str(mem_id))
 
             # Also get memories where peopleIds contains resolved person keys
-            for mem in db["memories"].find({"userId": str(user_id)}):
+            for mem in db["memories"].find({"userId": clean_user, "$or": [{"memSpaceId": clean_space}, {"memSpaceId": {"$exists": False}}]}):
                 people_ids = mem.get("peopleIds", [])
                 if any(pid in person_keys for pid in people_ids):
                     person_aware_memory_ids.add(str(mem.get("_id")))
 
         # 4. Retrieve media items from memories collection
-        filter_q = {}
-        if user_id:
-            filter_q["userId"] = str(user_id)
-        if mem_space_id and mem_space_id != "default":
-            filter_q["$or"] = [{"memSpaceId": str(mem_space_id)}, {"memSpaceId": {"$exists": False}}]
+        filter_q = {
+            "userId": clean_user,
+            "$or": [{"memSpaceId": clean_space}, {"memSpaceId": {"$exists": False}}],
+        }
 
         # If we have resolved people, restrict to their associated memories
         if person_aware_memory_ids:
@@ -400,11 +424,13 @@ def _mongo_entity_fallback(keywords, rel_terms, user_id, mem_space_id, top_k=10,
                         "eventTitle": mem_title,
                         "tags": tags_found,
                         "people": list(person_keys),
-                        "graphScore": score,
-                        "source": "knowledge_graph",
+                        "graphScore": 0.0,
+                        "score": score,
+                        "source": "mongo_fallback",
+                        "matchType": "entity_lookup",
                     })
 
-        matched_items.sort(key=lambda x: x.get("graphScore", 0.0), reverse=True)
+        matched_items.sort(key=lambda x: x.get("score", 0.0), reverse=True)
         try:
             from image_deduplication import deduplicate_and_diversify_images
         except ImportError:
@@ -429,7 +455,22 @@ def retrieve_knowledge_graph(query_text: str, user_id: str = "", mem_space_id: s
     Traverses Knowledge Graph (Neo4j with Mongo fallback) for user's memories matching terms in query_text.
     Supports both live sync schema (ObjectConcept/ObjectDetection) and standalone schema (Tag/DEPICTS).
     Returns matching nodes, relationships, and retrieved media items with graph context.
+    Strictly scoped to authenticated user and resolved mem_space_id.
     """
+    clean_user_id = str(user_id or "").strip()
+    clean_mem_space_id = str(mem_space_id or "").strip()
+
+    # ISSUE 4: Validate parameters before graph query
+    # Both userId and memSpaceId must be present, non-empty, and cannot be wildcards
+    if not clean_user_id or not clean_mem_space_id:
+        return {
+            "nodes": [],
+            "relationships": [],
+            "media_results": [],
+            "is_fallback": False,
+            "source": "knowledge_graph",
+        }
+
     keywords, rel_terms, mentioned_albums = _extract_query_entities(query_text)
     if album_names:
         for an in album_names:
@@ -442,7 +483,7 @@ def retrieve_knowledge_graph(query_text: str, user_id: str = "", mem_space_id: s
             with driver.session() as session:
                 cypher = """
                 MATCH (m:Media)
-                WHERE (m.memSpaceId = $mem_space_id OR m.userId = $user_id OR $mem_space_id = "default" OR $user_id = "")
+                WHERE m.userId = $user_id AND m.memSpaceId = $mem_space_id
 
                 // Event containment
                 OPTIONAL MATCH (m)-[:PART_OF]->(e:Event)
@@ -512,8 +553,8 @@ def retrieve_knowledge_graph(query_text: str, user_id: str = "", mem_space_id: s
 
                 result = session.run(
                     cypher,
-                    mem_space_id=str(mem_space_id or "default"),
-                    user_id=str(user_id or ""),
+                    mem_space_id=clean_mem_space_id,
+                    user_id=clean_user_id,
                     words=keywords,
                     rel_terms=rel_terms,
                     album_names=mentioned_albums,
@@ -561,21 +602,22 @@ def retrieve_knowledge_graph(query_text: str, user_id: str = "", mem_space_id: s
                             "score": score,
                             "graphScore": score,
                             "source": "knowledge_graph",
+                            "matchType": "graph_traversal",
                         })
 
-                        nodes.append({"id": media_id, "type": "Media", "label": rec["fileName"] or media_id})
+                        nodes.append({"id": media_id, "type": "Media", "label": rec["fileName"] or media_id, "isFallback": False})
                         if location:
-                            nodes.append({"id": f"place_{location}", "type": "Place", "label": location})
-                            relationships.append({"source": media_id, "target": f"place_{location}", "type": "LOCATED_AT"})
+                            nodes.append({"id": f"place_{location}", "type": "Place", "label": location, "isFallback": False})
+                            relationships.append({"source": media_id, "target": f"place_{location}", "type": "LOCATED_AT", "isFallback": False})
                         if event_title:
-                            nodes.append({"id": f"event_{event_title}", "type": "Event", "label": event_title})
-                            relationships.append({"source": media_id, "target": f"event_{event_title}", "type": "PART_OF"})
+                            nodes.append({"id": f"event_{event_title}", "type": "Event", "label": event_title, "isFallback": False})
+                            relationships.append({"source": media_id, "target": f"event_{event_title}", "type": "PART_OF", "isFallback": False})
                         for t in tags:
-                            nodes.append({"id": f"tag_{t}", "type": "Tag", "label": t})
-                            relationships.append({"source": media_id, "target": f"tag_{t}", "type": "DEPICTS"})
+                            nodes.append({"id": f"tag_{t}", "type": "Tag", "label": t, "isFallback": False})
+                            relationships.append({"source": media_id, "target": f"tag_{t}", "type": "DEPICTS", "isFallback": False})
                         for p in people:
-                            nodes.append({"id": f"person_{p}", "type": "Person", "label": p})
-                            relationships.append({"source": f"person_{p}", "target": media_id, "type": "APPEARS_IN"})
+                            nodes.append({"id": f"person_{p}", "type": "Person", "label": p, "isFallback": False})
+                            relationships.append({"source": f"person_{p}", "target": media_id, "type": "APPEARS_IN", "isFallback": False})
 
                     unique_nodes = {n["id"]: n for n in nodes}.values()
 
@@ -583,31 +625,34 @@ def retrieve_knowledge_graph(query_text: str, user_id: str = "", mem_space_id: s
                         "nodes": list(unique_nodes),
                         "relationships": relationships,
                         "media_results": media_results,
+                        "is_fallback": False,
+                        "source": "knowledge_graph",
                     }
 
         except Exception as e:
             print(f"[graph_retrieval] Neo4j traversal notice: {e}")
 
     # Fallback to MongoDB knowledge graph entities if Neo4j returns 0 items or is unavailable
-    fallback_media = _mongo_entity_fallback(keywords, rel_terms, user_id, mem_space_id, top_k, mentioned_albums=mentioned_albums)
+    fallback_media = _mongo_entity_fallback(keywords, rel_terms, clean_user_id, clean_mem_space_id, top_k, mentioned_albums=mentioned_albums)
 
-    # Build Graph nodes and relationships from fallback media so the knowledge graph result structure is complete
+    # Build Graph nodes and relationships from fallback media so the knowledge graph result structure is complete,
+    # but explicitly mark every relationship as derived/fallback so caller never treats them as genuine Neo4j graph edges.
     nodes = []
     relationships = []
     for item in fallback_media:
         m_id = str(item.get("id") or item.get("mediaId") or item.get("url"))
-        nodes.append({"id": m_id, "type": "Media", "label": item.get("fileName") or m_id})
+        nodes.append({"id": m_id, "type": "Media", "label": item.get("fileName") or m_id, "isFallback": True})
         ev = item.get("eventTitle") or item.get("albumName")
         if ev:
-            nodes.append({"id": f"event_{ev}", "type": "Event", "label": ev})
-            relationships.append({"source": m_id, "target": f"event_{ev}", "type": "PART_OF"})
+            nodes.append({"id": f"event_{ev}", "type": "Event", "label": ev, "isFallback": True})
+            relationships.append({"source": m_id, "target": f"event_{ev}", "type": "PART_OF", "isFallback": True, "derived": True})
         loc = item.get("location")
         if loc:
-            nodes.append({"id": f"place_{loc}", "type": "Place", "label": loc})
-            relationships.append({"source": m_id, "target": f"place_{loc}", "type": "LOCATED_AT"})
+            nodes.append({"id": f"place_{loc}", "type": "Place", "label": loc, "isFallback": True})
+            relationships.append({"source": m_id, "target": f"place_{loc}", "type": "LOCATED_AT", "isFallback": True, "derived": True})
         for p in item.get("people", []):
-            nodes.append({"id": f"person_{p}", "type": "Person", "label": str(p)})
-            relationships.append({"source": f"person_{p}", "target": m_id, "type": "APPEARS_IN"})
+            nodes.append({"id": f"person_{p}", "type": "Person", "label": str(p), "isFallback": True})
+            relationships.append({"source": f"person_{p}", "target": m_id, "type": "APPEARS_IN", "isFallback": True, "derived": True})
 
     unique_nodes = list({n["id"]: n for n in nodes}.values())
 
@@ -615,4 +660,6 @@ def retrieve_knowledge_graph(query_text: str, user_id: str = "", mem_space_id: s
         "nodes": unique_nodes,
         "relationships": relationships,
         "media_results": fallback_media,
+        "is_fallback": True,
+        "source": "mongo_fallback",
     }

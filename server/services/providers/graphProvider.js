@@ -101,8 +101,11 @@ export class GraphRetrievalProvider {
       }
     }
 
+    const cleanUserId = userId ? userId.toString().trim() : "";
+    const cleanMemSpaceId = memSpaceId ? memSpaceId.toString().trim() : "";
+
     // 2. If unconfigured or missing query/context:
-    if (!this.triggerUrl || !query?.trim() || !userId || !memSpaceId) {
+    if (!this.triggerUrl || !query?.trim() || !cleanUserId || !cleanMemSpaceId) {
       return this._getUnconfiguredResult(
         "not_configured",
         "GraphRAG/Neo4j retrieval layer is not yet configured or query parameters are missing."
@@ -113,8 +116,8 @@ export class GraphRetrievalProvider {
     const endpoint = `${this.triggerUrl.replace(/\/$/, "")}/retrieve/rag`;
     const payload = {
       query: query.trim(),
-      user_id: userId.toString(),
-      mem_space_id: memSpaceId.toString(),
+      user_id: cleanUserId,
+      mem_space_id: cleanMemSpaceId,
       limit: Math.max(1, Math.min(20, limit || 8)),
     };
 
@@ -162,15 +165,22 @@ export class GraphRetrievalProvider {
     const rawMedia = Array.isArray(kg.media_results) ? kg.media_results : [];
     const rawImages = Array.isArray(rawData.image_results) ? rawData.image_results : [];
 
+    const isMongoFallback =
+      rawData.is_fallback === true ||
+      kg.is_fallback === true ||
+      rawData.source === "mongo_fallback" ||
+      kg.source === "mongo_fallback" ||
+      (rawMedia.length > 0 && rawMedia.every((m) => m.source === "mongo_fallback"));
+
     // Extract Graph Entities
     const peopleMap = new Map();
     const eventMap = new Map();
 
     for (const node of rawNodes) {
       if (node.type === "Person") {
-        peopleMap.set(node.id, { id: node.id, name: node.label, label: node.label });
+        peopleMap.set(node.id, { id: node.id, name: node.label, label: node.label, isFallback: Boolean(node.isFallback || isMongoFallback) });
       } else if (node.type === "Event") {
-        eventMap.set(node.id, { id: node.id, title: node.label, label: node.label });
+        eventMap.set(node.id, { id: node.id, title: node.label, label: node.label, isFallback: Boolean(node.isFallback || isMongoFallback) });
       }
     }
 
@@ -178,12 +188,12 @@ export class GraphRetrievalProvider {
       if (Array.isArray(m.people)) {
         for (const p of m.people) {
           if (!peopleMap.has(p)) {
-            peopleMap.set(p, { id: p, name: p, label: p });
+            peopleMap.set(p, { id: p, name: p, label: p, isFallback: Boolean(m.source === "mongo_fallback" || isMongoFallback) });
           }
         }
       }
       if (m.eventTitle && !eventMap.has(m.eventTitle)) {
-        eventMap.set(m.eventTitle, { id: m.eventTitle, title: m.eventTitle, label: m.eventTitle });
+        eventMap.set(m.eventTitle, { id: m.eventTitle, title: m.eventTitle, label: m.eventTitle, isFallback: Boolean(m.source === "mongo_fallback" || isMongoFallback) });
       }
     }
 
@@ -191,6 +201,7 @@ export class GraphRetrievalProvider {
       source: r.source,
       target: r.target,
       type: r.type,
+      ...(r.isFallback || isMongoFallback ? { isFallback: true, derived: true } : {}),
     }));
 
     // Group media results by memoryId
@@ -263,42 +274,49 @@ export class GraphRetrievalProvider {
       // Check if both targets are present across different media in this memory
       const hasBothInMemory = hasBothInAnyMedia || (hasAInMem && hasBInMem);
 
-      // Build evidence structure matching relevanceScorer expectations
+      const isItemFallback = isMongoFallback || bestItem.source === "mongo_fallback";
+
+      // Build evidence structure matching relevanceScorer expectations.
+      // Genuine Neo4j graph relationships allow relationship bonuses;
+      // MongoDB fallback must NEVER claim graph relationship bonuses.
       let relationshipStrength = undefined;
       let presenceScore = undefined;
 
-      if (isRelationshipMode) {
-        if (hasBothInAnyMedia) {
-          relationshipStrength = 0.95;
-        } else if (hasBothInMemory) {
-          relationshipStrength = 0.85;
-        } else if (hasAInMem || hasBInMem) {
-          relationshipStrength = 0.30;
+      if (!isItemFallback) {
+        if (isRelationshipMode) {
+          if (hasBothInAnyMedia) {
+            relationshipStrength = 0.95;
+          } else if (hasBothInMemory) {
+            relationshipStrength = 0.85;
+          } else if (hasAInMem || hasBInMem) {
+            relationshipStrength = 0.30;
+          }
+        } else if (targets.length >= 1 && hasAInMem) {
+          presenceScore = 1.0;
         }
-      } else if (targets.length >= 1 && hasAInMem) {
-        presenceScore = 1.0;
       }
 
       // Only push evidence if real graph signal exists for this memory
-      if (relationshipStrength !== undefined || presenceScore !== undefined || maxGraphScore > 0) {
+      if (relationshipStrength !== undefined || presenceScore !== undefined || (!isItemFallback && maxGraphScore > 0)) {
         normalizedEvidence.push({
           memoryId: memId,
           ...(relationshipStrength !== undefined ? { relationshipStrength } : {}),
           ...(presenceScore !== undefined ? { presenceScore } : {}),
           evidence: {
             people: Array.from(allPeopleInMem),
-            graphScore: maxGraphScore,
+            graphScore: isItemFallback ? 0 : maxGraphScore,
             bothInSameMedia: hasBothInAnyMedia,
             bothInSameMemory: hasBothInMemory,
             eventTitle: bestItem.eventTitle || "",
+            isFallback: isItemFallback,
           },
         });
       }
 
       // Build candidate memory representation for candidate fusion
-      const isMongoFallback = bestItem.source === "mongo_fallback";
-      const labelPrefix = isMongoFallback ? "Document Match" : "Knowledge Graph Match";
-      const matchType = isMongoFallback ? "mongo_fallback" : "graph_traversal";
+      const labelPrefix = isItemFallback ? "Entity Match" : "Knowledge Graph Match";
+      const matchType = isItemFallback ? "entity_lookup" : "graph_traversal";
+      const candidateSource = isItemFallback ? "mongo_fallback" : "knowledge_graph";
 
       candidateMemories.push({
         sourceType: "memory",
@@ -307,8 +325,8 @@ export class GraphRetrievalProvider {
         mediaId: bestItem.mediaId || bestItem.id,
         userId: userId?.toString(),
         memSpaceId: memSpaceId?.toString(),
-        memoryTitle: bestItem.eventTitle || (isMongoFallback ? "Document Memory" : "Knowledge Graph Memory"),
-        title: bestItem.eventTitle || (isMongoFallback ? "Document Memory" : "Knowledge Graph Memory"),
+        memoryTitle: bestItem.eventTitle || (isItemFallback ? "Entity Memory" : "Knowledge Graph Memory"),
+        title: bestItem.eventTitle || (isItemFallback ? "Entity Memory" : "Knowledge Graph Memory"),
         snippet: bestItem.caption
           ? `${labelPrefix}: ${bestItem.caption}`
           : `${labelPrefix}: ${bestItem.eventTitle || "Memory"}`,
@@ -318,8 +336,13 @@ export class GraphRetrievalProvider {
         personNames: Array.from(allPeopleInMem),
         bothInSameMedia: hasBothInAnyMedia,
         bothInSameMemory: hasBothInMemory,
-        score: hasBothInAnyMedia ? 0.98 : hasBothInMemory ? 0.92 : 0.85,
+        score: isItemFallback
+          ? (typeof bestItem.score === "number" && bestItem.score <= 1.0
+              ? bestItem.score
+              : (hasBothInAnyMedia ? 0.70 : hasBothInMemory ? 0.60 : 0.50))
+          : (hasBothInAnyMedia ? 0.98 : hasBothInMemory ? 0.92 : 0.85),
         matchType: matchType,
+        source: candidateSource,
       });
     }
 

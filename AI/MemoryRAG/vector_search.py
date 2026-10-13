@@ -211,11 +211,24 @@ def _local_vector_search_fallback(collection, query_vector, user_id, mem_space_i
             query_filter["userId"] = {"$in": user_filter}
 
         if mem_space_id_str:
-            query_filter["$or"] = [
-                {"memSpaceId": mem_space_id_str},
-                {"memSpaceId": {"$exists": False}},
-                {"memSpaceId": None},
-            ]
+            space_memory_ids = []
+            space_filter = {
+                "userId": {"$in": user_filter},
+                "memSpaceId": {"$in": [mem_space_id_str, ObjectId(mem_space_id_str)] if ObjectId.is_valid(mem_space_id_str) else [mem_space_id_str]},
+            }
+            try:
+                for m in db["memories"].find(space_filter, {"_id": 1}):
+                    space_memory_ids.append(str(m["_id"]))
+                    space_memory_ids.append(m["_id"])
+            except Exception:
+                pass
+
+            space_clauses = [{"memSpaceId": mem_space_id_str}]
+            if ObjectId.is_valid(mem_space_id_str):
+                space_clauses.append({"memSpaceId": ObjectId(mem_space_id_str)})
+            if space_memory_ids:
+                space_clauses.append({"memoryId": {"$in": space_memory_ids}})
+            query_filter["$or"] = space_clauses
 
         # If specific album URLs were resolved (including from friend albums), include them in find query
         if target_album_urls:
@@ -224,11 +237,6 @@ def _local_vector_search_fallback(collection, query_vector, user_id, mem_space_i
             find_query = query_filter
 
         docs = list(collection.find(find_query))
-        if not docs and user_id_str:
-            docs = list(collection.find({"userId": {"$in": user_filter}}))
-        if not docs:
-            docs = list(collection.find({}).limit(50))
-
         if not docs:
             return []
 
@@ -262,6 +270,12 @@ def _local_vector_search_fallback(collection, query_vector, user_id, mem_space_i
 
             doc_url = doc.get("url")
             assigned_album = url_to_album.get(doc_url) or doc.get("caption") or "Memory"
+            aesthetic = doc.get("aesthetic")
+            if isinstance(aesthetic, dict):
+                aesthetic = aesthetic.get("score")
+            aesthetic_score = doc.get("aestheticScore")
+            if not isinstance(aesthetic_score, (int, float)):
+                aesthetic_score = aesthetic if isinstance(aesthetic, (int, float)) else 0.0
 
             item = {
                 "imageId": doc.get("imageId") or str(doc.get("_id", "")),
@@ -276,7 +290,7 @@ def _local_vector_search_fallback(collection, query_vector, user_id, mem_space_i
                 "objects": doc.get("objects"),
                 "ocr": doc.get("ocr"),
                 "aesthetic": doc.get("aesthetic"),
-                "aestheticScore": float(doc.get("aestheticScore") or doc.get("aesthetic") or 0.0),
+                "aestheticScore": float(aesthetic_score),
                 "embedding": emb,
                 "timestamp": str(doc.get("timestamp") or doc.get("capturedAt") or doc.get("createdAt") or ""),
                 "date": str(doc.get("timestamp") or doc.get("capturedAt") or doc.get("createdAt") or ""),
@@ -315,5 +329,5 @@ def _local_vector_search_fallback(collection, query_vector, user_id, mem_space_i
         return diversified_results[:target_limit]
     except Exception as err:
         print(f"[vector_search] Local fallback search failed: {err}")
-        return []
+        raise RuntimeError(f"Local image vector fallback failed: {err}") from err
 
