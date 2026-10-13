@@ -17,6 +17,7 @@ import {
 import { selectTargetContext } from "../services/targetContextSelector.js";
 import { UnifiedRetrievalOrchestrator } from "../services/unifiedRetrieval.js";
 import { GraphRetrievalProvider } from "../services/providers/graphProvider.js";
+import { generateConversationTitle } from "../services/conversationContext.js";
 
 async function runTests() {
   console.log("====================================================");
@@ -577,6 +578,159 @@ async function runTests() {
       targetContext: { mode: "person", targets: [] },
     });
     assert.equal(emptyTargetPayload.targetContext, undefined, "Empty targets array must be stripped");
+  });
+
+  // ----------------------------------------------------
+  // TEST N: Relationship Journal Query ("Create a journal of memories with my sister")
+  // ----------------------------------------------------
+  await runAsync("TEST N: Relationship journal query ('Create a journal of memories with my sister' -> Me + Sister)", async () => {
+    const res = await resolveTargetContext({
+      query: "Create a journal of memories with my sister",
+      userId: "P01",
+      currentUser: mockUser,
+      knownPeople: mockPeople,
+    });
+
+    assert.equal(res.resolved, true);
+    assert.equal(res.mode, TargetMode.RELATIONSHIP);
+    assert.equal(res.targets.length, 2);
+    assert.equal(res.targets[0].isSelf, true);
+    assert.equal(res.targets[1].relation, "sister");
+    assert.equal(res.targets[1].personId, "P02");
+
+    // Retrieval ranking with relationship evidence
+    const candidates = [
+      {
+        id: "M1",
+        title: "Beach with Sister",
+        peopleIds: ["P01", "P02"],
+        bothInSameMedia: true,
+        score: 0.8,
+        matchType: "entity_match",
+      },
+      {
+        id: "M2",
+        title: "Sister Solo",
+        peopleIds: ["P02"],
+        bothInSameMedia: false,
+        score: 0.9,
+        matchType: "entity_match",
+      },
+    ];
+
+    const scored = scoreCandidates(candidates, { targetContext: res });
+    assert.ok(scored[0].score > scored[1].score, "Co-presence candidate M1 must rank higher than solo M2");
+    assert.equal(scored[0].category, CandidateCategory.DIRECT_SHARED);
+  });
+
+  // ----------------------------------------------------
+  // TEST O: Data-driven Conversation Title Generation
+  // ----------------------------------------------------
+  run("TEST O: Data-driven Conversation Title Generation", () => {
+    // 1. Person target title
+    const tPerson = generateConversationTitle(
+      "Show me photos of my sister",
+      { mode: TargetMode.PERSON, targets: [{ relation: "sister", name: "Tulasi", isSelf: false }] }
+    );
+    assert.equal(tPerson, "Photos of Sister");
+
+    // 2. Relationship mode title
+    const tRel = generateConversationTitle(
+      "Photos with my sister",
+      { mode: TargetMode.RELATIONSHIP, targets: [{ isSelf: true, name: "Me" }, { relation: "sister", name: "Tulasi", isSelf: false }] }
+    );
+    assert.equal(tRel, "Memories with Sister");
+
+    // 3. Relationship journal title
+    const tJournal = generateConversationTitle(
+      "Create a journal of memories with my sister",
+      { mode: TargetMode.RELATIONSHIP, targets: [{ isSelf: true, name: "Me" }, { relation: "sister", name: "Tulasi", isSelf: false }] }
+    );
+    assert.equal(tJournal, "Memories with Sister");
+
+    // 4. Arbitrary relationship not in a hardcoded list
+    const tMentor = generateConversationTitle(
+      "Photos of my mentor",
+      { mode: TargetMode.PERSON, targets: [{ relation: "mentor", name: "Dr. Smith", isSelf: false }] }
+    );
+    assert.equal(tMentor, "Photos of Mentor");
+
+    const tRoommate = generateConversationTitle(
+      "Memories with my roommate",
+      { mode: TargetMode.RELATIONSHIP, targets: [{ isSelf: true, name: "Me" }, { relation: "roommate", name: "Alex", isSelf: false }] }
+    );
+    assert.equal(tRoommate, "Memories with Roommate");
+
+    const tTwoPeople = generateConversationTitle(
+      "Memories with Sarah and John",
+      { mode: TargetMode.RELATIONSHIP, targets: [{ name: "Sarah", isSelf: false }, { name: "John", isSelf: false }] }
+    );
+    assert.equal(tTwoPeople, "Memories with Sarah and John");
+
+    // 5. Arbitrary place not in a hardcoded list (when structured metadata exists)
+    const tPlace = generateConversationTitle(
+      "Show me memories from Kyoto",
+      null,
+      [{ location: "Kyoto, Japan", type: "memory" }]
+    );
+    assert.equal(tPlace, "Kyoto Memories");
+
+    const tTrip = generateConversationTitle(
+      "Our Reykjavik trip",
+      null,
+      [{ location: "Reykjavik", type: "memory" }]
+    );
+    assert.equal(tTrip, "Reykjavik Trip");
+
+    // 6. Person + arbitrary place from structured metadata
+    const tPersonPlace = generateConversationTitle(
+      "Show me photos of my mentor in Kyoto",
+      { mode: TargetMode.PERSON, targets: [{ relation: "mentor", name: "Dr. Smith", isSelf: false }] },
+      [{ location: "Kyoto, Japan" }]
+    );
+    assert.equal(tPersonPlace, "Photos of Mentor in Kyoto");
+
+    // 7. Place from activePlaces in conversationContext
+    const tActivePlace = generateConversationTitle(
+      "What happened on our trip?",
+      null,
+      [],
+      { activePlaces: ["Santorini"] }
+    );
+    assert.equal(tActivePlace, "Santorini Trip");
+
+    // 8. Document title from source metadata
+    const tDoc = generateConversationTitle(
+      "What does my CN document say about flow control?",
+      null,
+      [{ type: "document", documentName: "CN UNIT-2 NOTES.pdf" }]
+    );
+    assert.equal(tDoc, "Flow Control in CN UNIT-2 NOTES");
+
+    const tDocGeneral = generateConversationTitle(
+      "Summarize this document",
+      null,
+      [{ type: "document", documentName: "System Architecture.docx" }]
+    );
+    assert.equal(tDocGeneral, "System Architecture");
+
+    // 9. Generic fallback when structured context is unavailable
+    const tFallback1 = generateConversationTitle("What happened during my birthday?");
+    assert.equal(tFallback1, "During My Birthday");
+
+    const tFallback2 = generateConversationTitle("Can you please find my favorite recipes?");
+    assert.equal(tFallback2, "My Favorite Recipes");
+
+    const tLong = generateConversationTitle(
+      "A very long query with multiple descriptive words that exceeds the maximum conversation title character limit of MemoryWeaver"
+    );
+    assert.ok(tLong.length <= 45, `Long title should be capped <= 45 chars, got ${tLong.length}`);
+    assert.ok(tLong.endsWith("..."), "Long title should end with ellipsis");
+
+    // 10. Empty and whitespace queries
+    assert.equal(generateConversationTitle(""), "New Conversation");
+    assert.equal(generateConversationTitle("   "), "New Conversation");
+    assert.equal(generateConversationTitle(null), "New Conversation");
   });
 
   // ----------------------------------------------------
