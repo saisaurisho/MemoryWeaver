@@ -95,11 +95,18 @@ router.post("/", protect, async (req, res) => {
       return res.status(404).json({ message: "Target Memory not found" });
     }
 
-    const assignedMediaIds = Array.isArray(mediaIds) ? mediaIds : [];
+    if (memSpaceId && String(memSpaceId) !== String(memory.memSpaceId)) {
+      return res.status(403).json({ message: "Event MemSpace must match the parent memory" });
+    }
+    const availableMediaIds = new Set((memory.media || []).map((item) => String(item.id)));
+    const assignedMediaIds = Array.isArray(mediaIds) ? [...new Set(mediaIds.map(String))] : [];
+    if (assignedMediaIds.some((mediaId) => !availableMediaIds.has(mediaId))) {
+      return res.status(400).json({ message: "Event media must belong to the parent memory" });
+    }
 
     const newEvent = await Event.create({
       userId,
-      memSpaceId: memSpaceId || memory.memSpaceId || "default",
+      memSpaceId: memory.memSpaceId || "default",
       memoryId,
       title: title.trim(),
       dateStart: dateStart || null,
@@ -159,8 +166,17 @@ router.put("/:id", protect, async (req, res) => {
 
     // Synchronize media membership changes if provided
     if (Array.isArray(mediaIds)) {
+      const parentMemory = await Memory.findOne({
+        _id: event.memoryId,
+        userId,
+        memSpaceId: event.memSpaceId,
+      }).select("media").lean();
+      const availableMediaIds = new Set((parentMemory?.media || []).map((item) => String(item.id)));
+      if (mediaIds.some((mediaId) => !availableMediaIds.has(String(mediaId)))) {
+        return res.status(400).json({ message: "Event media must belong to the parent memory" });
+      }
       const oldMediaIds = event.mediaIds || [];
-      const newMediaIds = mediaIds;
+      const newMediaIds = [...new Set(mediaIds.map(String))];
       const removed = oldMediaIds.filter((mid) => !newMediaIds.includes(mid));
       const added = newMediaIds.filter((mid) => !oldMediaIds.includes(mid));
 

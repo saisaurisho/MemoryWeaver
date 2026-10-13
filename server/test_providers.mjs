@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
 dotenv.config();
+dotenv.config({ path: 'server/.env' });
 
 import DocumentRetrievalProvider from './services/providers/documentProvider.js';
 import MemoryStructuredProvider from './services/providers/memoryProvider.js';

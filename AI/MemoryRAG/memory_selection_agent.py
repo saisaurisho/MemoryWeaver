@@ -21,6 +21,7 @@ def select_memories(memories, max_images=6, similarity_threshold=0.90):
     """
 
     selected = []
+    selected_embeddings = []
 
     for memory in memories:
 
@@ -28,27 +29,34 @@ def select_memories(memories, max_images=6, similarity_threshold=0.90):
         if len(selected) >= max_images:
             break
 
-        current_embedding = memory["clip"]["embedding"]
+        clip = memory.get("clip")
+        if isinstance(clip, dict):
+            current_embedding = clip.get("embedding")
+        elif isinstance(clip, list):
+            current_embedding = clip
+        else:
+            current_embedding = memory.get("embedding")
 
         is_duplicate = False
 
-        # Compare current image with already selected images
-        for selected_memory in selected:
-
-            selected_embedding = selected_memory["clip"]["embedding"]
-
-            similarity = cosine_similarity(
-                [current_embedding],
-                [selected_embedding]
-            )[0][0]
-
-            if similarity >= similarity_threshold:
-                is_duplicate = True
-                break
+        # Compare only when both memories carry compatible embeddings.
+        if current_embedding:
+            for selected_embedding in selected_embeddings:
+                if len(current_embedding) != len(selected_embedding):
+                    continue
+                similarity = cosine_similarity(
+                    [current_embedding],
+                    [selected_embedding]
+                )[0][0]
+                if similarity >= similarity_threshold:
+                    is_duplicate = True
+                    break
 
         # Keep only non-redundant images
         if not is_duplicate:
             selected.append(memory)
+            if current_embedding:
+                selected_embeddings.append(current_embedding)
 
     return selected
 

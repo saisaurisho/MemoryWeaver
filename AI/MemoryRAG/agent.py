@@ -17,13 +17,7 @@ except ImportError:
     from AI.MemoryRAG.query_embedding import generate_query_embedding
     from AI.MemoryRAG.vector_search import search_similar_images
 
-try:
-    from retrieval.document.document_retrieval import retrieve_documents
-except ImportError:
-    try:
-        from AI.retrieval.document.document_retrieval import retrieve_documents
-    except ImportError:
-        retrieve_documents = None
+import requests
 
 
 def memory_rag_agent(user_prompt: str, user_id: str = "", mem_space_id: str = "", top_k: int = 5, album_names: list = None) -> dict:
@@ -59,7 +53,7 @@ def memory_rag_agent(user_prompt: str, user_id: str = "", mem_space_id: str = ""
         print(f"[MemoryRAG Agent] Query embedding failed: {e}")
 
     import re
-    quoted_albums = re.findall(r"['\"‘“]([^'\"’”]+)['\"’”]", user_prompt or "")
+    quoted_albums = re.findall(r"['\"â€˜â€œ]([^'\"â€™â€]+)['\"â€™â€]", user_prompt or "")
     mentioned_albums = [a.strip() for a in quoted_albums if a.strip()]
     if album_names:
         for an in album_names:
@@ -68,6 +62,8 @@ def memory_rag_agent(user_prompt: str, user_id: str = "", mem_space_id: str = ""
 
     # 3. Retrieve relevant images (MongoDB Atlas or local cosine similarity fallback)
     image_results = []
+    image_retrieval_status = "skipped" if not query_vector else "empty"
+    image_retrieval_error = None
     if query_vector:
         try:
             image_results = search_similar_images(
@@ -77,20 +73,34 @@ def memory_rag_agent(user_prompt: str, user_id: str = "", mem_space_id: str = ""
                 top_k=top_k,
                 album_names=mentioned_albums,
             )
+            image_retrieval_status = "ok" if image_results else "empty"
         except Exception as e:
+            image_retrieval_status = "error"
+            image_retrieval_error = str(e)
             print(f"[MemoryRAG Agent] Image vector search error: {e}")
 
     # 4. Retrieve relevant document chunks (Milvus Lite)
     document_results = []
-    if retrieve_documents and user_id and mem_space_id:
+    document_retrieval_status = "unavailable" if not user_id or not mem_space_id else "ok"
+    document_retrieval_error = None
+    if user_id and mem_space_id:
         try:
-            document_results = retrieve_documents(
-                query=refined_prompt,
-                user_id=user_id,
-                mem_space_id=mem_space_id,
-                limit=top_k,
+            trigger_url = os.environ.get("PYTHON_TRIGGER_URL", "http://127.0.0.1:6001").rstrip("/")
+            service_key = os.environ.get("SERVICE_API_KEY")
+            headers = {"Content-Type": "application/json"}
+            if service_key:
+                headers["X-Service-Key"] = service_key
+            response = requests.post(
+                f"{trigger_url}/retrieve/documents",
+                json={"query": refined_prompt, "user_id": user_id, "mem_space_id": mem_space_id, "limit": top_k},
+                headers=headers,
+                timeout=60,
             )
+            response.raise_for_status()
+            document_results = response.json().get("results", [])
         except Exception as e:
+            document_retrieval_status = "error"
+            document_retrieval_error = str(e)
             print(f"[MemoryRAG Agent] Document vector search error: {e}")
 
     # 5. Retrieve Knowledge Graph subgraph & media (Neo4j Cypher Traversal & MongoDB Fallback)
@@ -119,6 +129,10 @@ def memory_rag_agent(user_prompt: str, user_id: str = "", mem_space_id: str = ""
         "query_embedding_dimension": len(query_vector),
         "image_results": image_results,
         "document_results": document_results,
+        "image_retrieval_status": image_retrieval_status,
+        "image_retrieval_error": image_retrieval_error,
+        "document_retrieval_status": document_retrieval_status,
+        "document_retrieval_error": document_retrieval_error,
         "knowledge_graph_results": knowledge_graph_results,
     }
 
@@ -155,4 +169,4 @@ if __name__ == "__main__":
         print("Chunk:", doc.get("chunk_index"))
         print("Snippet:", doc.get("text"))
         print("Score:", doc.get("score"))
-        print()
+        print()

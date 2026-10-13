@@ -1,6 +1,7 @@
 import express from "express";
 import Place from "../models/Place.js";
 import { protect } from "../middleware/auth.js";
+import { sanitizeErrorMessage } from "../middleware/errorHandler.js";
 
 const router = express.Router();
 
@@ -20,7 +21,7 @@ router.get("/", protect, async (req, res) => {
     return res.json(places || []);
   } catch (error) {
     console.error("Error fetching places:", error);
-    res.status(500).json({ message: error.message });
+    res.status(500).json({ message: sanitizeErrorMessage(error, "Failed to retrieve places") });
   }
 });
 
@@ -44,7 +45,7 @@ router.get("/:key", protect, async (req, res) => {
     return res.json(place);
   } catch (error) {
     console.error("Error fetching place details:", error);
-    res.status(500).json({ message: error.message });
+    res.status(500).json({ message: sanitizeErrorMessage(error, "Failed to retrieve place details") });
   }
 });
 
