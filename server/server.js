@@ -28,12 +28,16 @@ import { errorHandler } from "./middleware/errorHandler.js";
 import Memory from "./models/Memory.js";
 import Document from "./models/Document.js";
 import { areFriends } from "./utils/friendship.js";
-
+import {
+  connectRateLimiterRedis,
+  createRateLimiters,
+} from "./middleware/rateLimiter.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+
 
 const CORS_ORIGINS = process.env.CORS_ORIGINS
   ? process.env.CORS_ORIGINS.split(",").map((origin) => origin.trim())
@@ -143,6 +147,28 @@ mongoose
     process.exit(1);
   });
 
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+
+async function startServer() {
+  try {
+    // 1. Connect to Redis first
+    await connectRateLimiterRedis();
+
+    // 2. Create rate limiters after Redis connects
+    const { memoryAdditionLimiter } = createRateLimiters();
+
+    // 3. Apply the general limiter before API routes
+    // app.use("/api", generalLimiter);
+
+    // 4. Start the server
+    app.listen(PORT, () => {
+      console.log(`Server running on port ${PORT}`);
+    });
+  } catch (error) {
+    console.error("Failed to start server:", error);
+    process.exit(1);
+  }
+}
+
+startServer();
+
+

@@ -29,6 +29,8 @@ import {
   generateSignedVideoPosterUrl,
 } from "../utils/cloudinarySecurity.js";
 
+import { memoryAdditionLimiter } from "../middleware/rateLimiter.js";
+
 const router = express.Router();
 
 async function createDocumentRecords(memory, mediaItems, userId) {
@@ -488,7 +490,7 @@ router.patch("/:id/restrictions", protect, async (req, res) => {
 // @desc    Create a new memory (JSON body)
 // @route   POST /api/memories
 // @access  Private
-router.post("/", protect, async (req, res) => {
+router.post("/", protect, memoryAdditionLimiter,async (req, res) => {
   const userId = req.user._id.toString();
   const { memSpaceId } = req.body;
 
@@ -588,6 +590,7 @@ router.post("/:id/trigger", protect, async (req, res) => {
 router.post(
   "/upload",
   protect,
+  memoryAdditionLimiter,
   upload.fields([
     { name: "media", maxCount: 200 },
     { name: "googleMedia", maxCount: 200 },
@@ -870,6 +873,7 @@ router.post(
 router.post(
   "/:id/media",
   protect,
+  memoryAdditionLimiter,
   upload.array("media", 200),
   async (req, res) => {
     const userId = req.user._id.toString();
