@@ -65,7 +65,7 @@ export function createRateLimiters() {
 //   });
   const memoryAdditionLimiter = rateLimit({
     windowMs: 60 * 1000, // 1 minute
-    limit: 3,            // 10 memory additions per minute
+    limit: 5,            // 10 memory additions per minute
     standardHeaders: "draft-8",
     legacyHeaders: false,
     store: createRedisStore(),
