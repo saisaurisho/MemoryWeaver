@@ -44,4 +44,4 @@ imageio-ffmpeg
 torchaudio
 panns-inference
 
-
+redis==6.4.0

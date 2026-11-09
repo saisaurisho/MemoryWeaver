@@ -134,35 +134,30 @@ app.use("/api/*", (req, res) => {
 app.use(errorHandler);
 
 // Database connection
+
+
 const PORT = process.env.PORT || 5000;
-const MONGODB_URI = process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/memoryweaver";
-
-mongoose
-  .connect(MONGODB_URI)
-  .then(() => {
-    console.log("MongoDB connected successfully");
-  })
-  .catch((err) => {
-    console.error("MongoDB connection failed:", err.message);
-    process.exit(1);
-  });
-
+const MONGODB_URI =
+  process.env.MONGODB_URI ||
+  "mongodb://127.0.0.1:27017/memoryweaver";
 
 async function startServer() {
   try {
-    // 1. Connect to Redis first
+    // 1. Connect to Redis
     await connectRateLimiterRedis();
 
-    // 2. Create rate limiters after Redis connects
-    const { memoryAdditionLimiter } = createRateLimiters();
+    // 2. Initialize rate limiters
+    createRateLimiters();
 
-    // 3. Apply the general limiter before API routes
-    // app.use("/api", generalLimiter);
+    // 3. Connect to MongoDB
+    await mongoose.connect(MONGODB_URI);
+    console.log("MongoDB connected successfully");
 
-    // 4. Start the server
+    // 4. Start server
     app.listen(PORT, () => {
       console.log(`Server running on port ${PORT}`);
     });
+
   } catch (error) {
     console.error("Failed to start server:", error);
     process.exit(1);
@@ -170,5 +165,6 @@ async function startServer() {
 }
 
 startServer();
+
 
 

@@ -25,7 +25,8 @@ function createRedisStore() {
     sendCommand: (...args) => redisClient.sendCommand(args),
   });
 }
-let memoryAdditionLimiterInstance;
+
+let memoryAdditionLimiterInstance = null;
 
 export function memoryAdditionLimiter(req, res, next) {
   if (!memoryAdditionLimiterInstance) {
@@ -42,38 +43,18 @@ export function createRateLimiters() {
     throw new Error("Redis must be connected before creating rate limiters");
   }
 
-//   const generalLimiter = rateLimit({
-//     windowMs: 60 * 1000,
-//     limit: 100,
-//     standardHeaders: "draft-8",
-//     legacyHeaders: false,
-//     store: createRedisStore(),
-//     message: {
-//       error: "Too many requests. Please try again later.",
-//     },
-//   });
 
-//   const aiLimiter = rateLimit({
-//     windowMs: 60 * 1000,
-//     limit: 10,
-//     standardHeaders: "draft-8",
-//     legacyHeaders: false,
-//     store: createRedisStore(),
-//     message: {
-//       error: "Too many AI requests. Please try again later.",
-//     },
-//   });
-  const memoryAdditionLimiter = rateLimit({
-    windowMs: 60 * 1000, // 1 minute
-    limit: 5,            // 10 memory additions per minute
+    memoryAdditionLimiterInstance = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 3,
     standardHeaders: "draft-8",
     legacyHeaders: false,
     store: createRedisStore(),
     message: {
-        error: "Too many memory additions. Please try again later.",
+      error: "Too many memory additions. Please try again later.",
     },
-    });
+  });
     
 
-  return { memoryAdditionLimiter};
+  return { memoryAdditionLimiterInstance};
 }
